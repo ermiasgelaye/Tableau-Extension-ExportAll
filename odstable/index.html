@@ -32,7 +32,7 @@
   .colpanel label { flex: 1 1 auto; display: flex; align-items: center; gap: 12px; cursor: pointer; }
   .colpanel input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--blue); flex: 0 0 auto; }
   .colpanel input[type=checkbox]:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
-  .colpanel .mv { width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; color: var(--ink); font: inherit; }
+  .colpanel .mv { width: 36px; height: 36px; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; color: var(--ink); font: inherit; }
   .colpanel .mv:hover { border-color: var(--ink); }
   .colpanel .mv:focus-visible { outline: 4px solid var(--focus); outline-offset: 1px; }
   .colpanel .mv svg { width: 16px; height: 16px; vertical-align: middle; }
@@ -125,14 +125,14 @@
           none: "No records match.", nav: "Table pages", scroll: "Scroll the table left or right",
           sortAsc: "sorted ascending", sortDesc: "sorted descending", sortHint: "Select to sort",
           loading: "Loading…", err: "The table could not be loaded.", na: /^(not available|no document available|)$/i,
-          cols: "Columns", colsHead: "Show or hide columns", first: "Move to first", last: "Move to last", reset: "Reset columns",
+          cols: "Columns", colsHead: "Show or hide columns", first: "Move to first", last: "Move to last", left: "Move left", right: "Move right", reset: "Reset columns",
           filt: function (n) { return "Filter " + n; }, clear: "Clear filters" },
     fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
           showing: function (a, b, n) { return "Affichage de " + a + " à " + b + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           none: "Aucun enregistrement ne correspond.", nav: "Pages du tableau", scroll: "Faire défiler le tableau vers la gauche ou la droite",
           sortAsc: "tri croissant", sortDesc: "tri décroissant", sortHint: "Sélectionner pour trier",
           loading: "Chargement…", err: "Le tableau n’a pas pu être chargé.", na: /^(non disponible|aucun document disponible|not available|)$/i,
-          cols: "Colonnes", colsHead: "Afficher ou masquer des colonnes", first: "Placer en premier", last: "Placer en dernier", reset: "Rétablir les colonnes",
+          cols: "Colonnes", colsHead: "Afficher ou masquer des colonnes", first: "Placer en premier", last: "Placer en dernier", left: "Déplacer à gauche", right: "Déplacer à droite", reset: "Rétablir les colonnes",
           filt: function (n) { return "Filtrer " + n; }, clear: "Effacer les filtres" }
   };
   var lang = "en", L = T.en;
@@ -346,12 +346,14 @@
     var sorted = cols.slice().sort(function (a, b) { return (pos[a.name] != null ? pos[a.name] : 999) - (pos[b.name] != null ? pos[b.name] : 999); });
     var sc = sortCol >= 0 ? cols[sortCol] : null; cols = sorted; sortCol = sc ? cols.indexOf(sc) : -1;
   }
-  function move(ci, toFirst) {
+  function move(ci, to) {
     var sc = sortCol >= 0 ? cols[sortCol] : null, c = cols.splice(ci, 1)[0];
-    if (toFirst) cols.unshift(c); else cols.push(c);
+    cols.splice(Math.max(0, Math.min(cols.length, to)), 0, c);
     sortCol = sc ? cols.indexOf(sc) : -1; orderOverride = cols.map(function (x) { return x.name; }); save(); apply(false); panel(true, c.name);
   }
   var icoFirst = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2v12M13 3L7 8l6 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  var icoLeft = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  var icoRight = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
   var icoLast = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 2v12M3 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
   function panel(open, focusName) {
     var p = $("colPanel"), b = $("colBtn");
@@ -365,10 +367,11 @@
       cb.disabled = cb.checked && shown === 1; cb.dataset.n = c.name;
       cb.addEventListener("change", function () { if (cb.checked) delete hiddenCols[c.name]; else hiddenCols[c.name] = 1; save(); apply(false); panel(true, c.name); });
       lb.appendChild(cb); lb.appendChild(document.createTextNode(c.name)); row.appendChild(lb);
-      [[true, icoFirst, L.first], [false, icoLast, L.last]].forEach(function (m) {
+      var n = cols.length;
+      [[0, icoFirst, L.first], [ci - 1, icoLeft, L.left], [ci + 1, icoRight, L.right], [n - 1, icoLast, L.last]].forEach(function (m) {
         var mb = document.createElement("button"); mb.type = "button"; mb.className = "mv"; mb.innerHTML = m[1];
         mb.setAttribute("aria-label", m[2] + ": " + c.name); mb.title = m[2];
-        mb.disabled = m[0] ? ci === 0 : ci === cols.length - 1; if (mb.disabled) mb.style.opacity = ".35";
+        mb.disabled = m[0] < 0 || m[0] > n - 1 || m[0] === ci; if (mb.disabled) mb.style.opacity = ".35";
         mb.addEventListener("click", function () { move(ci, m[0]); }); row.appendChild(mb);
       });
       p.appendChild(row);
