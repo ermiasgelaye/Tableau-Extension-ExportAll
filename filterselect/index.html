@@ -105,7 +105,13 @@
     if (selected.length === 1) { var o = options.filter(function (x) { return x.value === selected[0]; })[0]; return o ? o.label : String(selected[0]); }
     return L().many;
   }
-  function paint() { var s = summary(); txt.textContent = s; box.setAttribute("aria-label", label + " : " + s); }
+  window.addEventListener("resize", function () { try { if (txt.textContent) paint(); } catch (e) {} });
+  function paint() {
+    var s = summary(); txt.textContent = s; box.setAttribute("aria-label", label + " : " + s); box.title = s;
+    // a long value steps down to 18.67px, then 16px (ODS body size) before it is cut with "…"
+    txt.style.fontSize = "";
+    [18.667, 16].some(function (px) { if (txt.scrollWidth <= txt.clientWidth + 1) return true; txt.style.fontSize = px + "px"; return false; });
+  }
 
   // ---------- data
   function loadFilter() {
