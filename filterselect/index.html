@@ -134,6 +134,17 @@
     selected = String(param.currentValue.value) === allValue ? null : [param.currentValue.value];
     paint(); if (isOpen) render();
   }
+  // The selection is sent to Tableau only after the list has closed: Tableau handles calls one at a time,
+  // so sending the filter first would keep the enlarged zone on screen until the whole dashboard redrew.
+  var pending = false;
+  function apply() {
+    if (!pending) return; pending = false;
+    var p;
+    if (mode === "param") p = param.changeValueAsync(selected === null ? allValue : selected[0]);
+    else p = selected === null ? sheet.clearFilterAsync(fieldName)
+                               : sheet.applyFilterAsync(fieldName, selected, tableau.FilterUpdateType.Replace);
+    p.then(function () { say(L().set(summary())); }).catch(function () { say(L().missing); });
+  }
   function choose(o) {
     if (o.value === null) selected = null;
     else if (multi) {
@@ -141,13 +152,9 @@
       if (i >= 0) cur.splice(i, 1); else cur.push(o.value);
       selected = cur.length ? cur : null;
     } else selected = [o.value];
-    var p;
-    if (mode === "param") p = param.changeValueAsync(o.value === null ? allValue : o.value);
-    else p = selected === null ? sheet.clearFilterAsync(fieldName)
-                               : sheet.applyFilterAsync(fieldName, selected, tableau.FilterUpdateType.Replace);
-    paint();
-    if (multi && o.value !== null) render(); else close(true);
-    p.then(function () { say(L().set(summary())); }).catch(function () { say(L().missing); });
+    pending = true; paint();
+    if (multi && o.value !== null) render();   // multi-select: keep ticking; applied once when the list closes
+    else close(true);
   }
 
   // ---------- list
@@ -213,9 +220,18 @@
   function close(focusBox) {
     if (!isOpen) return;
     isOpen = false; box.setAttribute("aria-expanded", "false");
-    panel.hidden = true; ctl.classList.remove("open", "up"); box.style.height = "";
-    var r = rect0; rect0 = null;
-    (r ? resize(r).catch(function () {}) : Promise.resolve()).then(function () { if (focusBox) box.focus(); });
+    var r = rect0, up = ctl.classList.contains("up"); rect0 = null;
+    // until the zone has shrunk back, draw the box at its normal size and place (no tall box)
+    panel.hidden = true; ctl.classList.remove("open");
+    box.style.height = r ? r.height + "px" : "";
+    box.style.flex = "0 0 auto";
+    if (!up) ctl.classList.remove("up");
+    var shrink = r ? resize(r).catch(function () {}) : Promise.resolve();
+    shrink.then(function () {
+      ctl.classList.remove("up"); box.style.height = ""; box.style.flex = "";
+      if (focusBox) box.focus();
+      apply();
+    });
   }
 
   box.addEventListener("click", function () { if (isOpen) close(true); else open(""); });
