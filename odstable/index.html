@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ODS table</title>
+<style>
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: swap;
+    src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
+  :root { --row: 44px; --head: 52px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--ink);
+    font-family: "Open Sans", Arial, sans-serif; font-size: 16px; line-height: 1.5; }
+  .wrap { display: flex; flex-direction: column; height: 100%; }
+  /* toolbar: search + record count */
+  .bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 0 12px; }
+  .bar label { font-weight: 600; }
+  .search { display: flex; align-items: center; gap: 8px; }
+  .search input { height: 44px; width: 280px; max-width: 60vw; padding: 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); }
+  .search input:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
+  .count { margin-left: auto; font-size: 16px; }
+  /* top horizontal scrollbar, directly above the column headers */
+  .hscroll { flex: 0 0 auto; overflow-x: scroll; overflow-y: hidden; height: 18px; border: 1px solid var(--line); border-bottom: 0;
+    background: var(--grey); scrollbar-width: auto; scrollbar-color: #4d4d4d var(--grey); }
+  .hscroll::-webkit-scrollbar { height: 16px; }
+  .hscroll::-webkit-scrollbar-track { background: var(--grey); }
+  .hscroll::-webkit-scrollbar-thumb { background: #4d4d4d; border-radius: 8px; border: 3px solid var(--grey); }
+  .hscroll::-webkit-scrollbar-thumb:hover { background: var(--ink); }
+  .hscroll:focus-visible { outline: 4px solid var(--focus); outline-offset: -2px; }
+  .hscroll > div { height: 1px; }
+  .hscroll.none { visibility: hidden; }
+  /* table: no vertical scroll inside; its own horizontal scrollbar is hidden (the top one drives it) */
+  .grid { flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line);
+    scrollbar-width: none; }
+  .grid::-webkit-scrollbar { display: none; }
+  table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  th, td { height: var(--row); padding: 0 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { height: var(--head); background: var(--grey); font-weight: 700; border-bottom: 2px solid var(--ink); position: relative; }
+  th button { all: unset; display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; cursor: pointer; font-weight: 700;
+    overflow: hidden; text-overflow: ellipsis; }
+  th button span.t { overflow: hidden; text-overflow: ellipsis; }
+  th button:focus-visible { outline: 4px solid var(--focus); outline-offset: -4px; }
+  th svg { flex: 0 0 auto; width: 12px; height: 12px; opacity: .35; }
+  th[aria-sort] svg { opacity: 1; }
+  th[aria-sort="descending"] svg { transform: rotate(180deg); }
+  tbody tr:nth-child(even) td { background: #fafafa; }
+  tbody tr:hover td { background: #e8f0fa; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td a, td .lnk { color: var(--blue); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; }
+  td a:hover, td .lnk:hover { color: var(--blue-dark); }
+  td .lnk:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .empty { padding: 24px 12px; }
+  /* pagination */
+  .pager { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding-top: 12px; }
+  .pager button { min-width: 44px; height: 44px; padding: 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
+    color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+  .pager button:hover:not([disabled]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .pager button[aria-current="page"] { background: var(--blue); color: #fff; cursor: default; }
+  .pager button[disabled] { border-color: #ccc; color: #757575; background: #fff; cursor: default; }
+  .pager .gap { padding: 0 4px; }
+  .pager .info { width: 100%; text-align: center; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .msg { padding: 16px; }
+  @media (max-width: 600px) {
+    .search input { width: 100%; max-width: none; }
+    .search { flex: 1 1 100%; }
+    .count { margin-left: 0; }
+    .pager .num { display: none; }
+    .pager .num[aria-current="page"] { display: inline-block; }
+  }
+  @media (forced-colors: active) { th { border-bottom: 2px solid CanvasText; } .pager button[aria-current="page"] { outline: 2px solid Highlight; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <div class="bar" id="bar">
+    <div class="search" id="searchBox"><label for="q" id="qlbl">Search</label><input id="q" type="search" autocomplete="off"></div>
+    <div class="count" id="count" aria-live="polite"></div>
+  </div>
+  <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid"><div id="hsInner"></div></div>
+  <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+  <nav class="pager" id="pager"></nav>
+  <div class="msg" id="msg" hidden></div>
+</div>
+<script src="../filterselect/tableau.extensions.1.17.0.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var T = {
+    en: { search: "Search", searchPh: "Search this table", prev: "Previous", next: "Next", page: "Page", of: "of",
+          showing: function (a, b, n) { return "Showing " + a + "–" + b + " of " + n.toLocaleString("en-CA") + " records"; },
+          none: "No records match.", nav: "Table pages", scroll: "Scroll the table left or right",
+          sortAsc: "sorted ascending", sortDesc: "sorted descending", sortHint: "Select to sort",
+          loading: "Loading…", err: "The table could not be loaded.", na: /^(not available|no document available|)$/i },
+    fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
+          showing: function (a, b, n) { return "Affichage de " + a + " à " + b + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
+          none: "Aucun enregistrement ne correspond.", nav: "Pages du tableau", scroll: "Faire défiler le tableau vers la gauche ou la droite",
+          sortAsc: "tri croissant", sortDesc: "tri décroissant", sortHint: "Sélectionner pour trier",
+          loading: "Chargement…", err: "Le tableau n’a pas pu être chargé.", na: /^(non disponible|aucun document disponible|not available|)$/i }
+  };
+  var lang = "en", L = T.en;
+  var ws = null, cols = [], rows = [], view = [], page = 0, perPage = 10, sortCol = -1, sortDir = 1, term = "";
+  var showSearch = true;
+
+  // ---------- settings written by Tableau's own Table extension (kept as-is) ----------
+  function readSettings() {
+    var all = tableau.extensions.settings.getAll(), cs = [], ts = {};
+    Object.keys(all).forEach(function (k) {
+      if (k.indexOf("column-setting") === 0) { try { cs.push(JSON.parse(all[k])); } catch (e) {} }
+      if (k === "table-settings") { try { ts = JSON.parse(all[k]); } catch (e) {} }
+    });
+    lang = (all.lang || "").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
+    return { cols: cs, table: ts };
+  }
+  function parseJSON(s) { try { return typeof s === "string" ? JSON.parse(s) : (s || {}); } catch (e) { return {}; } }
+  function norm(s) { return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function key(id) { return String(id || "").replace(/\s+/g, "").toLowerCase(); }
+
+  // ---------- data ----------
+  function load() {
+    $("msg").hidden = true;
+    var st = readSettings(); L = T[lang]; document.documentElement.lang = lang;
+    showSearch = st.table.showSearch !== false;
+    $("searchBox").hidden = !showSearch; $("qlbl").textContent = L.search; $("q").placeholder = L.searchPh;
+    $("hs").setAttribute("aria-label", L.scroll); $("pager").setAttribute("aria-label", L.nav);
+    return ws.getSummaryDataReaderAsync(undefined, { ignoreSelection: true }).then(function (reader) {
+      return reader.getAllPagesAsync().then(function (dt) { return reader.releaseAsync().then(function () { return dt; }, function () { return dt; }); });
+    }).then(function (dt) {
+      var byId = {};
+      st.cols.forEach(function (c) { byId[key(c["field-id"])] = c; });
+      var list = [];
+      dt.columns.forEach(function (c, i) {
+        var s = byId[key(c.fieldId)] || null;
+        if (!s) { // fall back to the header text when field ids differ
+          s = st.cols.filter(function (x) { return x["column-header"] && norm(x["column-header"]) === norm(c.fieldName); })[0] || null;
+        }
+        if (/^(Measure Names|Measure Values|Noms de mesures|Valeurs de mesures)$/i.test(c.fieldName)) return;
+        if (s && s["is-hidden"] === "true") return;
+        var gf = parseJSON(s && s["general-formatting"]), hf = parseJSON(s && s["header-formatting"]);
+        var hl = parseJSON(s && s["data-highlighter"]);
+        var link = !!(gf.font && gf.font.isUnderlined);
+        var naRule = (hl.rules || []).filter(function (r) { return r.params && r.params.valueInputString; })[0];
+        list.push({
+          i: i, name: (s && s["column-header"]) || c.fieldName.replace(/^(ATTR|AGG|SUM|MIN|MAX|AVG)\((.*)\)$/, "$2"),
+          order: s && s["column-index"] != null ? Number(s["column-index"]) : 1000 + i,
+          width: Math.max(96, Math.min(560, Number((s && s["column-width"]) || 180))),
+          link: link, na: naRule ? new RegExp(naRule.params.valueInputString, "i") : L.na,
+          num: c.dataType === "int" || c.dataType === "float",
+          align: (hf.alignment && hf.alignment.horizontal) || null, sortable: true
+        });
+      });
+      list.sort(function (a, b) { return a.order - b.order; });
+      cols = list;
+      var before = rows.length;
+      rows = dt.data.map(function (r, ri) {
+        return { cells: r, tuple: dt.marksInfo && dt.marksInfo[ri] ? dt.marksInfo[ri].tupleId : null };
+      });
+      // a dashboard filter changes the row count: go back to page 1; a refresh with the same rows keeps the page
+      apply(rows.length !== before);
+    }).catch(function (e) {
+      $("msg").hidden = false; $("msg").textContent = L.err; if (window.console) console.error(e);
+    });
+  }
+
+  // ---------- search + sort ----------
+  function apply(resetPage) {
+    var t = norm(term.trim());
+    view = !t ? rows.slice() : rows.filter(function (r) {
+      return cols.some(function (c) { return norm(r.cells[c.i].formattedValue).indexOf(t) >= 0; });
+    });
+    if (sortCol >= 0) {
+      var c = cols[sortCol];
+      view.sort(function (a, b) {
+        var x = a.cells[c.i], y = b.cells[c.i], vx = x.nativeValue != null ? x.nativeValue : x.value, vy = y.nativeValue != null ? y.nativeValue : y.value;
+        if (vx == null || vx === "%null%") return 1; if (vy == null || vy === "%null%") return -1;
+        if (typeof vx === "number" && typeof vy === "number") return (vx - vy) * sortDir;
+        if (vx instanceof Date && vy instanceof Date) return (vx - vy) * sortDir;
+        return String(x.formattedValue).localeCompare(String(y.formattedValue), lang, { numeric: true, sensitivity: "base" }) * sortDir;
+      });
+    }
+    if (resetPage) page = 0;
+    buildHead(); fit();
+  }
+
+  // ---------- rendering ----------
+  function buildHead() {
+    var cg = $("cg"), th = $("th"), tr = document.createElement("tr"), total = 0;
+    cg.textContent = ""; th.textContent = "";
+    cols.forEach(function (c, ci) {
+      var col = document.createElement("col"); col.style.width = c.width + "px"; cg.appendChild(col); total += c.width;
+      var h = document.createElement("th"); h.scope = "col"; h.title = c.name;
+      if (ci === sortCol) h.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending");
+      var b = document.createElement("button"); b.type = "button";
+      var s = document.createElement("span"); s.className = "t"; s.textContent = c.name; b.appendChild(s);
+      b.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4" fill="none" stroke="#1a1a1a" stroke-width="2"/></svg>');
+      b.setAttribute("aria-label", c.name + (ci === sortCol ? ", " + (sortDir > 0 ? L.sortAsc : L.sortDesc) : ". " + L.sortHint));
+      b.addEventListener("click", function () { if (sortCol === ci) sortDir = -sortDir; else { sortCol = ci; sortDir = 1; } apply(true); say(c.name + ", " + (sortDir > 0 ? L.sortAsc : L.sortDesc)); });
+      h.appendChild(b); tr.appendChild(h);
+    });
+    th.appendChild(tr);
+    $("tbl").style.width = total + "px";
+    $("hsInner").style.width = total + "px";
+  }
+  // rows per page = whatever fits in the table area, so the table never scrolls vertically
+  function fit() {
+    var cs = getComputedStyle(document.documentElement);
+    var rowH = parseFloat(cs.getPropertyValue("--row")) || 44, headH = parseFloat(cs.getPropertyValue("--head")) || 52;
+    $("pager").style.display = "flex"; renderPager(9999); // provisional, to measure its height
+    var avail = window.innerHeight - $("bar").offsetHeight - $("hs").offsetHeight - $("pager").offsetHeight - headH - 4;
+    perPage = Math.max(3, Math.floor(avail / rowH));
+    var pages = Math.max(1, Math.ceil(view.length / perPage));
+    if (page > pages - 1) page = pages - 1;
+    renderBody(); renderPager(pages); syncScroll();
+  }
+  function renderBody() {
+    var tb = $("tb"); tb.textContent = "";
+    var start = page * perPage, slice = view.slice(start, start + perPage);
+    if (!slice.length) {
+      var tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = Math.max(1, cols.length); td.className = "empty"; td.textContent = L.none; tr.appendChild(td); tb.appendChild(tr);
+    }
+    slice.forEach(function (r) {
+      var tr = document.createElement("tr");
+      cols.forEach(function (c) {
+        var td = document.createElement("td"), v = r.cells[c.i], txt = v.formattedValue == null ? "" : String(v.formattedValue);
+        if (txt === "Null" || txt === "%null%") txt = "";
+        if (c.num) td.className = "num";
+        if (c.align === "right") td.style.textAlign = "right";
+        if (c.link && r.tuple != null && !c.na.test(txt.trim())) {
+          var b = document.createElement("button"); b.type = "button"; b.className = "lnk"; b.textContent = txt;
+          b.addEventListener("click", function () { openRow(r); });
+          td.appendChild(b);
+        } else td.textContent = txt;
+        td.title = txt;
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + perPage);
+    $("count").textContent = L.showing(a, z, n);
+    $("cap").textContent = L.showing(a, z, n);
+  }
+  function btn(label, aria, on, cur, dis, cls) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    if (aria) b.setAttribute("aria-label", aria);
+    if (cls) b.className = cls;
+    if (cur) b.setAttribute("aria-current", "page");
+    if (dis) b.disabled = true; else if (!cur) b.addEventListener("click", on);
+    return b;
+  }
+  function renderPager(pages) {
+    var p = $("pager"); p.textContent = "";
+    if (pages <= 1) { p.style.display = pages === 9999 ? "flex" : "none"; if (pages === 9999) p.appendChild(btn(L.prev)); return; }
+    p.appendChild(btn(L.prev, null, function () { go(page - 1); }, false, page === 0));
+    var set = {}, list = [0, pages - 1, page - 1, page, page + 1].filter(function (x) { return x >= 0 && x < pages && !set[x] && (set[x] = 1); }).sort(function (a, b) { return a - b; });
+    list.forEach(function (x, k) {
+      if (k && x - list[k - 1] > 1) { var g = document.createElement("span"); g.className = "gap"; g.textContent = "…"; g.setAttribute("aria-hidden", "true"); p.appendChild(g); }
+      p.appendChild(btn(String(x + 1), L.page + " " + (x + 1) + " " + L.of + " " + pages, function () { go(x); }, x === page, false, "num"));
+    });
+    p.appendChild(btn(L.next, null, function () { go(page + 1); }, false, page >= pages - 1));
+  }
+  function go(n) {
+    var pages = Math.max(1, Math.ceil(view.length / perPage));
+    page = Math.max(0, Math.min(pages - 1, n)); renderBody(); renderPager(pages);
+    var cur = $("pager").querySelector('[aria-current="page"]'); if (cur) cur.focus();
+    say(L.showing(page * perPage + 1, Math.min(view.length, (page + 1) * perPage), view.length));
+  }
+  // clicking a link selects the row's mark, which runs the workbook's own URL action (opens the PDF)
+  function openRow(r) {
+    ws.selectTuplesAsync([r.tuple], tableau.SelectOptions.Simple).then(function () {
+      setTimeout(function () { ws.selectTuplesAsync([], tableau.SelectOptions.Simple).catch(function () {}); }, 600);
+    }).catch(function () {});
+  }
+  var live = document.createElement("div"); live.className = "sr-only"; live.setAttribute("aria-live", "polite"); document.body.appendChild(live);
+  function say(m) { live.textContent = ""; setTimeout(function () { live.textContent = m; }, 60); }
+
+  // ---------- top scrollbar kept in step with the table ----------
+  var lock = false;
+  function syncScroll() {
+    var g = $("grid"), h = $("hs");
+    h.classList.toggle("none", g.scrollWidth <= g.clientWidth + 1);
+    h.scrollLeft = g.scrollLeft;
+  }
+  $("hs").addEventListener("scroll", function () { if (lock) return; lock = true; $("grid").scrollLeft = $("hs").scrollLeft; lock = false; });
+  $("grid").addEventListener("scroll", function () { if (lock) return; lock = true; $("hs").scrollLeft = $("grid").scrollLeft; lock = false; });
+  $("hs").addEventListener("keydown", function (e) {
+    var g = $("grid");
+    if (e.key === "ArrowRight") { g.scrollLeft += 80; e.preventDefault(); }
+    else if (e.key === "ArrowLeft") { g.scrollLeft -= 80; e.preventDefault(); }
+    else if (e.key === "End") { g.scrollLeft = g.scrollWidth; e.preventDefault(); }
+    else if (e.key === "Home") { g.scrollLeft = 0; e.preventDefault(); }
+  });
+  // mouse wheel over the rows scrolls sideways (there is nothing to scroll vertically)
+  $("grid").addEventListener("wheel", function (e) {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && $("grid").scrollWidth > $("grid").clientWidth) { $("grid").scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { passive: false });
+  var rt = null; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(fit, 120); });
+  var qt = null; $("q").addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { term = $("q").value; apply(true); }, 200); });
+
+  // ---------- start ----------
+  $("count").textContent = "…";
+  tableau.extensions.initializeAsync().then(function () {
+    ws = tableau.extensions.worksheetContent.worksheet;
+    ws.addEventListener(tableau.TableauEventType.SummaryDataChanged, function () { load(); });
+    tableau.extensions.settings.addEventListener && tableau.extensions.settings.addEventListener(tableau.TableauEventType.SettingsChanged, function () { load(); });
+    return load();
+  }).catch(function (e) { $("msg").hidden = false; $("msg").textContent = T.en.err + " / " + T.fr.err; if (window.console) console.error(e); });
+  window.__odsTable = { fit: fit, state: function () { return { perPage: perPage, page: page, view: view.length, cols: cols.map(function (c) { return c.name; }) }; } };
+})();
+</script>
+</body>
+</html>

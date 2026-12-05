@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
+  <worksheet-extension id="ca.on.mlitsd.extensions.odstable" extension-version="1.0.0">
+    <default-locale>en_US</default-locale>
+    <name resource-id="name"/>
+    <description>Ontario Design System table: top scrollbar, rows sized to the space, pagination, search and sort.</description>
+    <author name="Ontario Ministry of Labour, Immigration, Training and Skills Development" email="lrib@ontario.ca" organization="MLITSD" website="https://www.ontario.ca"/>
+    <min-api-version>1.11</min-api-version>
+    <source-location>
+      <url>https://ermiasgelaye.github.io/Tableau-Extension-ExportAll/odstable/</url>
+    </source-location>
+    <icon/>
+    <permissions>
+      <permission>full data</permission>
+    </permissions>
+  </worksheet-extension>
+  <resources>
+    <resource id="name">
+      <text locale="en_US">ODS Table</text>
+      <text locale="fr_CA">Tableau SDO</text>
+    </resource>
+  </resources>
+</manifest>
