@@ -19,7 +19,9 @@
   .search input { height: 44px; width: 280px; max-width: 60vw; padding: 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); }
   .search input:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-  .right { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
+  .right { margin-left: auto; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
+  .bar.narrow .right { margin-left: 0; width: 100%; justify-content: flex-start; }
+  .pager { min-width: 0; max-width: 100%; }
   .count { font-size: 16px; white-space: nowrap; }
   .tool { height: 44px; padding: 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff; color: var(--blue);
     font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
@@ -70,7 +72,8 @@
     overflow: hidden; text-overflow: ellipsis; }
   th button span.t { overflow: hidden; text-overflow: ellipsis; }
   th button:focus-visible { outline: 4px solid var(--focus); outline-offset: -4px; }
-  th svg { flex: 0 0 auto; width: 12px; height: 12px; opacity: .35; }
+  th svg { flex: 0 0 auto; width: 12px; height: 12px; }
+  th svg.un { opacity: .6; }
   th[aria-sort] svg { opacity: 1; }
   th[aria-sort="descending"] svg { transform: rotate(180deg); }
   tbody tr:nth-child(even) td { background: #fafafa; }
@@ -87,7 +90,7 @@
   .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
   .pager button { min-width: 44px; height: 44px; padding: 0 12px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
     color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
-  .pager button:hover:not([disabled]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .pager button:hover:not([disabled]):not([aria-current]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
   .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .pager button[aria-current="page"] { background: var(--blue); color: #fff; cursor: default; }
   .pager button[disabled] { border-color: #ccc; color: #757575; background: #fff; cursor: default; }
@@ -136,7 +139,7 @@
           sortAsc: "sorted ascending", sortDesc: "sorted descending", sortHint: "Select to sort",
           loading: "Loading…", err: "The table could not be loaded.", na: /^(not available|no document available|)$/i,
           cols: "Columns", colsHead: "Show or hide columns", first: "Move to first", last: "Move to last", left: "Move left", right: "Move right", reset: "Reset columns",
-          filt: function (n) { return "Filter " + n; }, clear: "Clear filters",
+          filt: function (n) { return "Filter " + n; }, filterPh: "Filter", clear: "Clear filters",
           fhint: "Type to filter, pick a value from the list, or use a formula: = equals, <> not equal, > < >= <= for numbers and dates, * for any text.",
           newtab: "(opens in a new tab)" },
     fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
@@ -145,7 +148,7 @@
           sortAsc: "tri croissant", sortDesc: "tri décroissant", sortHint: "Sélectionner pour trier",
           loading: "Chargement…", err: "Le tableau n’a pas pu être chargé.", na: /^(non disponible|aucun document disponible|not available|)$/i,
           cols: "Colonnes", colsHead: "Afficher ou masquer des colonnes", first: "Placer en premier", last: "Placer en dernier", left: "Déplacer à gauche", right: "Déplacer à droite", reset: "Rétablir les colonnes",
-          filt: function (n) { return "Filtrer " + n; }, clear: "Effacer les filtres",
+          filt: function (n) { return "Filtrer " + n; }, filterPh: "Filtrer", clear: "Effacer les filtres",
           fhint: "Tapez pour filtrer, choisissez une valeur dans la liste ou utilisez une formule : = égal, <> différent, > < >= <= pour les nombres et les dates, * pour n’importe quel texte.",
           newtab: "(s’ouvre dans un nouvel onglet)" }
   };
@@ -163,6 +166,31 @@
     });
     lang = (all.lang || "").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
     return { cols: cs, table: ts };
+  }
+  function rank(name) {
+    var n = norm(name).trim();
+    if (/^(nom de l.)?employe(r|ur)( name| operating name)?$/.test(n)) return 0;
+    if (/(^|\b)(pdf|lien pdf)(\b|$)/.test(n) || /^(collective agreement|convention collective)$/.test(n)) return 1;
+    if (/^(document type|type de document)$/.test(n)) return 2;
+    return 3;
+  }
+  // column widths follow the content: header and typical value, within 120-380 px
+  var meas = null;
+  function textW(t, bold) {
+    if (meas === null) { try { meas = document.createElement("canvas").getContext("2d") || false; } catch (e) { meas = false; } }
+    if (!meas) return String(t).length * (bold ? 9.5 : 8.6);
+    meas.font = (bold ? "700 " : "400 ") + "16px 'Open Sans', Arial, sans-serif";
+    return meas.measureText(String(t)).width;
+  }
+  function autoWidths(list, data) {
+    var sample = data.slice(0, 400);
+    list.forEach(function (c) {
+      var ws = sample.map(function (r) { var v = r[c.i] && r[c.i].formattedValue; return v == null || v === "%null%" ? 0 : textW(v, false); }).sort(function (a, b) { return a - b; });
+      var p85 = ws.length ? ws[Math.floor(ws.length * 0.85)] : 0;
+      var head = textW(c.name, true) + 18 + 24;   // sort icon + padding
+      var cell = p85 + 24 + (c.link ? 22 : 0);
+      c.width = Math.round(Math.max(120, Math.min(380, Math.max(head, cell))));
+    });
   }
   function parseJSON(s) { try { return typeof s === "string" ? JSON.parse(s) : (s || {}); } catch (e) { return {}; } }
   function norm(s) { return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
@@ -192,7 +220,7 @@
         if (s && s["is-hidden"] === "true") { hiddenIdx.push(i); return; }
         var gf = parseJSON(s && s["general-formatting"]), hf = parseJSON(s && s["header-formatting"]);
         var hl = parseJSON(s && s["data-highlighter"]);
-        var link = !!(gf.font && gf.font.isUnderlined);
+        var link = !!(gf.font && gf.font.isUnderlined) || rank((s && s["column-header"]) || c.fieldName) === 1;
         var naRule = (hl.rules || []).filter(function (r) { return r.params && r.params.valueInputString; })[0];
         list.push({
           i: i, name: (s && s["column-header"]) || c.fieldName.replace(/^(ATTR|AGG|SUM|MIN|MAX|AVG)\((.*)\)$/, "$2"),
@@ -204,8 +232,16 @@
         });
       });
       list.sort(function (a, b) { return a.order - b.order; });
+      // standard order: Employer, the collective agreement (PDF link), Document type, then the rest as authored
+      list.forEach(function (c, k) { c.k = k; c.rank = rank(c.name); });
+      list.sort(function (a, b) { return a.rank - b.rank || a.k - b.k; });
+      var seenRank = {};
+      list.forEach(function (c) { if (c.rank < 3) { if (seenRank[c.rank]) c.rank = 3; seenRank[c.rank] = 1; } });
+      list.sort(function (a, b) { return a.rank - b.rank || a.k - b.k; });
+      list.forEach(function (c) { if (c.rank === 1) c.link = true; });
+      autoWidths(list, dt.data);
       cols = list;
-      store = "odstable:" + (ws && ws.name) + ":" + lang;
+      store = "odstable2:" + (ws && ws.name) + ":" + lang;
       try { var sv = JSON.parse(localStorage.getItem(store) || "{}"); hiddenCols = sv.h || {}; orderOverride = sv.o || null; } catch (e) {}
       applyOrder();
       var before = rows.length;
@@ -294,7 +330,9 @@
       if (ci === sortCol) h.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending");
       var b = document.createElement("button"); b.type = "button";
       var s = document.createElement("span"); s.className = "t"; s.textContent = c.name; b.appendChild(s);
-      b.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4" fill="none" stroke="#1a1a1a" stroke-width="2"/></svg>');
+      b.insertAdjacentHTML("beforeend", ci === sortCol
+        ? '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4" fill="none" stroke="#1a1a1a" stroke-width="2"/></svg>'
+        : '<svg class="un" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5l3-3 3 3M3 7l3 3 3-3" fill="none" stroke="#4d4d4d" stroke-width="1.6"/></svg>');
       b.setAttribute("aria-label", c.name + (ci === sortCol ? ", " + (sortDir > 0 ? L.sortAsc : L.sortDesc) : ". " + L.sortHint));
       b.addEventListener("click", function () { if (sortCol === ci) sortDir = -sortDir; else { sortCol = ci; sortDir = 1; } apply(true); say(c.name + ", " + (sortDir > 0 ? L.sortAsc : L.sortDesc)); });
       h.appendChild(b); tr.appendChild(h);
@@ -307,7 +345,7 @@
         rows.forEach(function (r) { var t = String(r.cells[c.i].formattedValue == null ? "" : r.cells[c.i].formattedValue).trim(); if (t && !seen[t] && t !== "%null%") { seen[t] = 1; vals.push(t); } });
         vals.sort(function (a, b) { return a.localeCompare(b, lang, { numeric: true }); }).slice(0, 500).forEach(function (t) { var o = document.createElement("option"); o.value = t; dl.appendChild(o); });
         fh.appendChild(dl);
-        inp.placeholder = L.filt(c.name); if (inp.value) inp.className = "on";
+        inp.placeholder = L.filterPh; if (inp.value) inp.className = "on";
         inp.addEventListener("input", function () {
           filters[c.name] = inp.value; inp.className = inp.value ? "on" : "";
           clearTimeout(ft); ft = setTimeout(function () { apply(true, true); }, 200);
@@ -379,7 +417,8 @@
     if (pages <= 1) { p.style.display = "none"; return; }
     p.style.display = "flex";
     p.appendChild(btn(L.prev, null, function () { go(page - 1); }, false, page === 0));
-    var lo = Math.max(0, Math.min(page - 2, pages - 5)), hi = Math.min(pages - 1, lo + 4), base = [0, pages - 1];
+    var win = $("bar").classList.contains("tight") ? 3 : 5;
+    var lo = Math.max(0, Math.min(page - Math.floor(win / 2), pages - win)), hi = Math.min(pages - 1, lo + win - 1), base = [0, pages - 1];
     for (var q = lo; q <= hi; q++) base.push(q);
     var set = {}, list = base.filter(function (x) { return x >= 0 && x < pages && !set[x] && (set[x] = 1); }).sort(function (a, b) { return a - b; });
     list.forEach(function (x, k) {
@@ -387,7 +426,11 @@
       p.appendChild(btn(String(x + 1), L.page + " " + (x + 1) + " " + L.of + " " + pages, function () { go(x); }, x === page, false, "num"));
     });
     p.appendChild(btn(L.next, null, function () { go(page + 1); }, false, page >= pages - 1));
+    var bar = $("bar");
+    if (!bar.classList.contains("narrow") && p.getBoundingClientRect().right > bar.getBoundingClientRect().right + 1) { bar.classList.add("narrow"); }
+    if (bar.classList.contains("narrow") && !bar.classList.contains("tight") && p.scrollWidth > bar.clientWidth + 1) { bar.classList.add("tight"); renderPager(pages); }
   }
+  window.addEventListener("resize", function () { $("bar").classList.remove("narrow", "tight"); });
   function go(n) {
     var pages = Math.max(1, Math.ceil(view.length / perPage));
     page = Math.max(0, Math.min(pages - 1, n)); renderBody(); renderPager(pages);
