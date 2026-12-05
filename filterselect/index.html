@@ -251,6 +251,24 @@
   done.addEventListener("keydown", function (e) { if (e.key === "Escape") close(true); });
   window.addEventListener("blur", function () { setTimeout(function () { if (isOpen && !document.hasFocus()) close(false); }, 150); });
 
+  // ---------- pagination: clear Tableau's selection highlight as soon as a page number is clicked,
+  // so the current page shows only its solid ODS colour (#0066CC). The page-change parameter actions
+  // have already run by then and are set to keep their value when the selection clears.
+  // Several dropdowns share a dashboard, so a short shared lock lets only one of them do the clearing.
+  function watchPagination(d) {
+    var lockKey = "ods-pagination-deselect";
+    d.worksheets.filter(function (ws) { return /^Pagination/i.test(ws.name); }).forEach(function (ws) {
+      try {
+        ws.addEventListener(tableau.TableauEventType.MarkSelectionChanged, function () {
+          var now = Date.now(), last = 0;
+          try { last = Number(localStorage.getItem(lockKey + ws.name) || 0); localStorage.setItem(lockKey + ws.name, String(now)); } catch (e) {}
+          if (now - last < 400) return;
+          ws.clearSelectedMarksAsync().catch(function () {});
+        });
+      } catch (e) {}
+    });
+  }
+
   // ---------- init
   tableau.extensions.initializeAsync().then(function () {
     lang = setting("lang", "fr") === "en" ? "en" : "fr"; document.documentElement.lang = lang;
@@ -268,6 +286,7 @@
     if (pt >= 9 && pt <= 30) document.body.style.fontSize = (pt * 4 / 3).toFixed(2) + "px";
     SEARCH_MIN = parseInt(setting("searchMin", "15"), 10) || 15;
     var d = dash();
+    watchPagination(d);
     if (mode === "param") {
       return d.findParameterAsync(fieldName).then(function (p) {
         if (!p) throw new Error("no param");
