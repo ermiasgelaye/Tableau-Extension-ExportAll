@@ -105,7 +105,24 @@
     .pager .num { display: none; }
     .pager .num[aria-current="page"] { display: inline-block; }
   }
-  @media (forced-colors: active) { th { border-bottom: 2px solid CanvasText; } .pager button[aria-current="page"] { outline: 2px solid Highlight; } }
+  /* stacked records for narrow zones (phones): no table, no sideways scrolling, no page numbers */
+  .cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .cards[hidden] { display: none; }
+  .card { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px; padding: 12px 16px; margin: 0 0 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
+  .card dl { margin: 0; display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: 4px 12px; }
+  .card dt { font-weight: 600; overflow-wrap: anywhere; }
+  .card dd { margin: 0; overflow-wrap: anywhere; }
+  .card a { color: var(--blue); text-decoration: underline; }
+  .card a:focus-visible, .card .lnk:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .card .lnk { color: var(--blue); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; }
+  .more { display: block; width: 100%; height: 48px; margin: 4px 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
+    color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+  .more:hover { background: #e8f0fa; }
+  .more:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  body.cardmode .hscroll, body.cardmode .grid, body.cardmode .pager, body.cardmode #colBtn { display: none !important; }
+  @media (max-width: 380px) { .card dl { grid-template-columns: 1fr; } .card dd { margin-bottom: 6px; } }
+  @media (forced-colors: active) { th { border-bottom: 2px solid CanvasText; } .pager button[aria-current="page"] { outline: 2px solid Highlight; } .card { border-color: CanvasText; } }
 </style>
 </head>
 <body>
@@ -123,6 +140,7 @@
   </div>
   <div class="sr-only" id="fhint"></div>
   <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid"><div id="hsInner"></div></div>
+  <div class="cards" id="cards" hidden></div>
   <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
   <div class="colpanel" id="colPanel" role="dialog" aria-labelledby="colHead" hidden></div>
   <div class="msg" id="msg" hidden></div>
@@ -141,7 +159,10 @@
           cols: "Columns", colsHead: "Show or hide columns", first: "Move to first", last: "Move to last", left: "Move left", right: "Move right", reset: "Reset columns",
           filt: function (n) { return "Filter " + n; }, filterPh: "Filter", clear: "Clear filters",
           fhint: "Type to filter, pick a value from the list, or use a formula: = equals, <> not equal, > < >= <= for numbers and dates, * for any text.",
-          newtab: "(opens in a new tab)" },
+          newtab: "(opens in a new tab)",
+          more: function (n) { return "Show " + n + " more records"; },
+          shown: function (a, n) { return "Showing " + a + " of " + n.toLocaleString("en-CA") + " records"; },
+          record: function (k) { return "Record " + k; } },
     fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
           showing: function (a, b, n) { return "Affichage de " + a + " à " + b + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           none: "Aucun enregistrement ne correspond.", nav: "Pages du tableau", scroll: "Faire défiler le tableau vers la gauche ou la droite",
@@ -150,7 +171,10 @@
           cols: "Colonnes", colsHead: "Afficher ou masquer des colonnes", first: "Placer en premier", last: "Placer en dernier", left: "Déplacer à gauche", right: "Déplacer à droite", reset: "Rétablir les colonnes",
           filt: function (n) { return "Filtrer " + n; }, filterPh: "Filtrer", clear: "Effacer les filtres",
           fhint: "Tapez pour filtrer, choisissez une valeur dans la liste ou utilisez une formule : = égal, <> différent, > < >= <= pour les nombres et les dates, * pour n’importe quel texte.",
-          newtab: "(s’ouvre dans un nouvel onglet)" }
+          newtab: "(s’ouvre dans un nouvel onglet)",
+          more: function (n) { return "Afficher " + n + " enregistrements de plus"; },
+          shown: function (a, n) { return "Affichage de " + a + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
+          record: function (k) { return "Enregistrement " + k; } }
   };
   var lang = "en", L = T.en;
   var ws = null, cols = [], rows = [], view = [], page = 0, perPage = 10, sortCol = -1, sortDir = 1, term = "";
@@ -167,12 +191,11 @@
     lang = (all.lang || "").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
     return { cols: cs, table: ts };
   }
-  function rank(name) {
+  // the PDF link column (it opens the agreement) is the only column moved: it always comes first.
+  // Every other column keeps the order authored in the original report (column-index).
+  function isPdf(name) {
     var n = norm(name).trim();
-    if (/^(nom de l.)?employe(r|ur)( name| operating name)?$/.test(n)) return 0;
-    if (/(^|\b)(pdf|lien pdf)(\b|$)/.test(n) || /^(collective agreement|convention collective)$/.test(n)) return 1;
-    if (/^(document type|type de document)$/.test(n)) return 2;
-    return 3;
+    return /(^|\b)(pdf|lien pdf)(\b|$)/.test(n) || /^(collective agreement|convention collective)$/.test(n);
   }
   // column widths follow the content: header and typical value, within 120-380 px
   var meas = null;
@@ -197,8 +220,10 @@
   function key(id) { return String(id || "").replace(/\s+/g, "").toLowerCase(); }
 
   // ---------- data ----------
+  var loadSeq = 0;
   function load() {
     $("msg").hidden = true;
+    var my = ++loadSeq;   // only the newest load may draw: an older, slower one is dropped
     var st = readSettings(); L = T[lang]; document.documentElement.lang = lang;
     showSearch = st.table.showSearch !== false;
     showFilters = st.table.showFilters === true; filterMode = st.table.columnFilterType === "contains" ? "contains" : "startswith";
@@ -208,6 +233,7 @@
     return ws.getSummaryDataReaderAsync(undefined, { ignoreSelection: true }).then(function (reader) {
       return reader.getAllPagesAsync().then(function (dt) { return reader.releaseAsync().then(function () { return dt; }, function () { return dt; }); });
     }).then(function (dt) {
+      if (my !== loadSeq) return;
       var byId = {};
       st.cols.forEach(function (c) { byId[key(c["field-id"])] = c; });
       var list = []; hiddenIdx = [];
@@ -220,7 +246,7 @@
         if (s && s["is-hidden"] === "true") { hiddenIdx.push(i); return; }
         var gf = parseJSON(s && s["general-formatting"]), hf = parseJSON(s && s["header-formatting"]);
         var hl = parseJSON(s && s["data-highlighter"]);
-        var link = !!(gf.font && gf.font.isUnderlined) || rank((s && s["column-header"]) || c.fieldName) === 1;
+        var link = !!(gf.font && gf.font.isUnderlined) || isPdf((s && s["column-header"]) || c.fieldName);
         var naRule = (hl.rules || []).filter(function (r) { return r.params && r.params.valueInputString; })[0];
         list.push({
           i: i, name: (s && s["column-header"]) || c.fieldName.replace(/^(ATTR|AGG|SUM|MIN|MAX|AVG)\((.*)\)$/, "$2"),
@@ -231,23 +257,24 @@
           align: (hf.alignment && hf.alignment.horizontal) || null, sortable: true
         });
       });
+      // original report order (column-index); only the first PDF link column is moved to the front
       list.sort(function (a, b) { return a.order - b.order; });
-      // standard order: Employer, the collective agreement (PDF link), Document type, then the rest as authored
-      list.forEach(function (c, k) { c.k = k; c.rank = rank(c.name); });
-      list.sort(function (a, b) { return a.rank - b.rank || a.k - b.k; });
-      var seenRank = {};
-      list.forEach(function (c) { if (c.rank < 3) { if (seenRank[c.rank]) c.rank = 3; seenRank[c.rank] = 1; } });
-      list.sort(function (a, b) { return a.rank - b.rank || a.k - b.k; });
-      list.forEach(function (c) { if (c.rank === 1) c.link = true; });
+      var pdf = list.filter(function (c) { return isPdf(c.name); })[0];
+      if (pdf) { list.splice(list.indexOf(pdf), 1); list.unshift(pdf); pdf.link = true; }
       autoWidths(list, dt.data);
       cols = list;
-      store = "odstable2:" + (ws && ws.name) + ":" + lang;
+      // v3: column orders saved by earlier versions (Employer first) are discarded
+      store = "odstable3:" + (ws && ws.name) + ":" + lang;
+      try { ["odstable2:"].forEach(function (p) { localStorage.removeItem(p + (ws && ws.name) + ":" + lang); }); } catch (e) {}
       try { var sv = JSON.parse(localStorage.getItem(store) || "{}"); hiddenCols = sv.h || {}; orderOverride = sv.o || null; } catch (e) {}
       applyOrder();
       var before = rows.length;
+      // each cell's search text is prepared once per load, not on every keystroke
       rows = dt.data.map(function (r, ri) {
-        return { cells: r, tuple: dt.marksInfo && dt.marksInfo[ri] ? dt.marksInfo[ri].tupleId : null };
+        return { cells: r, n: r.map(function (v) { return norm(v.formattedValue).trim(); }),
+                 tuple: dt.marksInfo && dt.marksInfo[ri] ? dt.marksInfo[ri].tupleId : null };
       });
+      dlCache = {}; shownCards = CARD_STEP;
       // the PDF address: a hidden column whose values are web addresses (the workbook's URL action field)
       urlIdx = null;
       hiddenIdx.concat(dt.columns.map(function (c, i) { return i; })).some(function (i) {
@@ -270,8 +297,9 @@
   }
   var DATE = /^(\d{4}[-\/]\d{1,2}([-\/]\d{1,2})?|\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}|[A-Za-z]{3,}\.? \d{1,2},? \d{4}|\d{1,2} [A-Za-z]{3,}\.? \d{4})/;
   function when(v) { if (v instanceof Date) return v.getTime(); var t = String(v == null ? "" : v).trim(); if (!DATE.test(t)) return null; var d = Date.parse(t); return isNaN(d) ? null : d; }
-  function test(cell, raw, v) {
-    var shown = norm(cell.formattedValue).trim(), m = raw.match(/^(<=|>=|<>|!=|=|<|>)\s*(.*)$/);
+  function test(cell, raw, v, shown) {
+    if (shown == null) shown = norm(cell.formattedValue).trim();
+    var m = raw.match(/^(<=|>=|<>|!=|=|<|>)\s*(.*)$/);
     var wild = function (pat) { return new RegExp("^" + norm(pat).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$"); };
     if (!m) {
       if (/[*?]/.test(raw)) return wild(raw).test(shown);
@@ -298,10 +326,12 @@
     var fs = Object.keys(filters).filter(function (k) { return filters[k]; }).map(function (k) {
       return { c: cols.filter(function (c) { return c.name === k; })[0], v: norm(filters[k].trim()), raw: filters[k].trim() };
     }).filter(function (f) { return f.c && f.v; });
+    var vis = cols.filter(function (c) { return !hiddenCols[c.name]; });
     view = rows.filter(function (r) {
-      if (t && !cols.some(function (c) { return !hiddenCols[c.name] && norm(r.cells[c.i].formattedValue).indexOf(t) >= 0; })) return false;
-      return fs.every(function (f) { return test(r.cells[f.c.i], f.raw, f.v); });
+      if (t && !vis.some(function (c) { return r.n[c.i].indexOf(t) >= 0; })) return false;
+      return fs.every(function (f) { return test(r.cells[f.c.i], f.raw, f.v, r.n[f.c.i]); });
     });
+    shownCards = CARD_STEP;
     $("clr").hidden = !fs.length;
     if (sortCol >= 0) {
       var c = cols[sortCol];
@@ -323,9 +353,15 @@
     var cg = $("cg"), th = $("th"), tr = document.createElement("tr"), total = 0;
     cg.textContent = ""; th.textContent = "";
     var fr = document.createElement("tr"); fr.className = "filters";
+    // responsive widths: on a wide zone the columns grow to fill it (no empty band on the right);
+    // on a narrower one they keep their content widths and the table scrolls sideways
+    var base = 0; cols.forEach(function (c) { if (!hiddenCols[c.name]) base += c.width; });
+    var avail = Math.max(0, ($("grid").clientWidth || window.innerWidth) - 2);
+    var grow = base > 0 && base < avail ? avail / base : 1;
     cols.forEach(function (c, ci) {
       if (hiddenCols[c.name]) return;
-      var col = document.createElement("col"); col.style.width = c.width + "px"; cg.appendChild(col); total += c.width;
+      var w = Math.floor(c.width * grow);
+      var col = document.createElement("col"); col.style.width = w + "px"; cg.appendChild(col); total += w;
       var h = document.createElement("th"); h.scope = "col"; h.title = c.name;
       if (ci === sortCol) h.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending");
       var b = document.createElement("button"); b.type = "button";
@@ -340,10 +376,9 @@
         var fh = document.createElement("th"), inp = document.createElement("input");
         inp.type = "text"; inp.autocomplete = "off"; inp.value = filters[c.name] || ""; inp.setAttribute("aria-label", L.filt(c.name));
         inp.setAttribute("aria-describedby", "fhint"); inp.title = L.fhint;
+        // the list of values is built the first time the box is used, and kept until the data changes
         var dl = document.createElement("datalist"); dl.id = "dl" + ci; inp.setAttribute("list", dl.id);
-        var seen = {}, vals = [];
-        rows.forEach(function (r) { var t = String(r.cells[c.i].formattedValue == null ? "" : r.cells[c.i].formattedValue).trim(); if (t && !seen[t] && t !== "%null%") { seen[t] = 1; vals.push(t); } });
-        vals.sort(function (a, b) { return a.localeCompare(b, lang, { numeric: true }); }).slice(0, 500).forEach(function (t) { var o = document.createElement("option"); o.value = t; dl.appendChild(o); });
+        inp.addEventListener("focus", function () { fillList(dl, c); });
         fh.appendChild(dl);
         inp.placeholder = L.filterPh; if (inp.value) inp.className = "on";
         inp.addEventListener("input", function () {
@@ -357,8 +392,70 @@
     $("tbl").style.width = total + "px";
     $("hsInner").style.width = total + "px";
   }
+  function fillList(dl, c) {
+    if (dlCache[c.name]) { if (!dl.childNodes.length) dl.appendChild(dlCache[c.name].cloneNode(true)); return; }
+    var seen = {}, vals = [], frag = document.createDocumentFragment();
+    rows.forEach(function (r) { var t = String(r.cells[c.i].formattedValue == null ? "" : r.cells[c.i].formattedValue).trim(); if (t && !seen[t] && t !== "%null%") { seen[t] = 1; vals.push(t); } });
+    vals.sort(function (a, b) { return a.localeCompare(b, lang, { numeric: true }); }).slice(0, 500).forEach(function (t) { var o = document.createElement("option"); o.value = t; frag.appendChild(o); });
+    dlCache[c.name] = frag.cloneNode(true); dl.appendChild(frag);
+  }
+  // ---------- phones / narrow zones: one block per record instead of a table ----------
+  var CARD_BP = 600, CARD_STEP = 25, shownCards = 25, dlCache = {};
+  function cardMode() { return window.innerWidth < CARD_BP; }
+  function cell(r, c) { var v = r.cells[c.i], t = v.formattedValue == null ? "" : String(v.formattedValue); return (t === "Null" || t === "%null%") ? "" : t; }
+  function linkFor(r, c, txt, bold) {
+    var href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
+    if (/^https?:\/\//i.test(href) && !c.na.test(txt.trim())) {
+      var a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = txt;
+      var sr = document.createElement("span"); sr.className = "sr-only"; sr.textContent = " " + L.newtab; a.appendChild(sr);
+      a.insertAdjacentHTML("beforeend", '<svg class="ext" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2L7 9M12 9v5H2V4h5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>');
+      return a;
+    }
+    if (r.tuple != null && !c.na.test(txt.trim())) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "lnk"; b.textContent = txt;
+      b.addEventListener("click", function () { openRow(r); }); return b;
+    }
+    return null;
+  }
+  function renderCards() {
+    var box = $("cards"), vis = cols.filter(function (c) { return !hiddenCols[c.name]; });
+    box.textContent = "";
+    var n = view.length, slice = view.slice(0, shownCards), frag = document.createDocumentFragment();
+    if (!n) { var e = document.createElement("p"); e.className = "empty"; e.textContent = L.none; frag.appendChild(e); }
+    slice.forEach(function (r, k) {
+      var art = document.createElement("article"); art.className = "card";
+      var head = vis[0], ht = head ? cell(r, head) : "";
+      var h = document.createElement("h3"), lk = head && head.link ? linkFor(r, head, ht) : null;
+      if (lk) h.appendChild(lk); else h.textContent = ht || L.record(k + 1);
+      art.appendChild(h);
+      var dl = document.createElement("dl");
+      vis.slice(1).forEach(function (c) {
+        var t = cell(r, c); if (!t) return;
+        var dt = document.createElement("dt"); dt.textContent = c.name;
+        var dd = document.createElement("dd"), l2 = c.link ? linkFor(r, c, t) : null;
+        if (l2) dd.appendChild(l2); else dd.textContent = t;
+        dl.appendChild(dt); dl.appendChild(dd);
+      });
+      art.appendChild(dl); frag.appendChild(art);
+    });
+    if (n > shownCards) {
+      var m = document.createElement("button"); m.type = "button"; m.className = "more";
+      m.textContent = L.more(Math.min(CARD_STEP, n - shownCards));
+      m.addEventListener("click", function () {
+        var first = shownCards; shownCards += CARD_STEP; renderCards();
+        var next = $("cards").querySelectorAll(".card")[first]; if (next) { next.tabIndex = -1; next.focus(); }
+      });
+      frag.appendChild(m);
+    }
+    box.appendChild(frag);
+    var shown = Math.min(n, shownCards);
+    $("count").textContent = L.shown(shown, n); $("cap").textContent = L.shown(shown, n);
+  }
   // rows per page = whatever fits in the table area, so the table never scrolls vertically
   function fit() {
+    var cm = cardMode();
+    document.body.classList.toggle("cardmode", cm); $("cards").hidden = !cm;
+    if (cm) { renderCards(); return; }
     var cs = getComputedStyle(document.documentElement);
     var rowH = parseFloat(cs.getPropertyValue("--row")) || 44, headH = parseFloat(cs.getPropertyValue("--head")) || 52;
     $("pager").style.display = "flex"; renderPager(9999); // provisional, to measure its height
@@ -517,15 +614,28 @@
   $("grid").addEventListener("wheel", function (e) {
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && $("grid").scrollWidth > $("grid").clientWidth) { $("grid").scrollLeft += e.deltaY; e.preventDefault(); }
   }, { passive: false });
-  var rt = null; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(fit, 120); });
+  // a resize can cross the phone breakpoint or change the space to fill, so the header widths are rebuilt too
+  var rt = null, lastW = window.innerWidth; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { var w = window.innerWidth; if (w !== lastW) { lastW = w; apply(false); } else fit(); }, 120); });
   var qt = null; $("q").addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { term = $("q").value; apply(true); }, 200); });
 
   // ---------- start ----------
   $("count").textContent = "…";
+  // Reload on every change that can alter the rows. The report's year / quarter / sector controls are
+  // parameters read by calculated filters, and a parameter change does not always raise SummaryDataChanged
+  // for an extension table — so listen for parameter and filter changes too. Bursts collapse into one reload.
+  var rt2 = null;
+  function reloadSoon() { clearTimeout(rt2); rt2 = setTimeout(function () { load(); }, 120); }
   tableau.extensions.initializeAsync().then(function () {
     ws = tableau.extensions.worksheetContent.worksheet;
-    ws.addEventListener(tableau.TableauEventType.SummaryDataChanged, function () { load(); });
-    tableau.extensions.settings.addEventListener && tableau.extensions.settings.addEventListener(tableau.TableauEventType.SettingsChanged, function () { load(); });
+    var E = tableau.TableauEventType;
+    ws.addEventListener(E.SummaryDataChanged, reloadSoon);
+    try { ws.addEventListener(E.FilterChanged, reloadSoon); } catch (e) {}
+    if (ws.getParametersAsync) {
+      ws.getParametersAsync().then(function (ps) {
+        ps.forEach(function (p) { try { p.addEventListener(E.ParameterChanged, reloadSoon); } catch (e) {} });
+      }).catch(function () {});
+    }
+    tableau.extensions.settings.addEventListener && tableau.extensions.settings.addEventListener(E.SettingsChanged, reloadSoon);
     return load();
   }).catch(function (e) { $("msg").hidden = false; $("msg").textContent = T.en.err + " / " + T.fr.err; if (window.console) console.error(e); });
   window.__odsTable = { fit: fit, panel: panel, state: function () { return { perPage: perPage, page: page, view: view.length, cols: cols.map(function (c) { return c.name; }) }; } };

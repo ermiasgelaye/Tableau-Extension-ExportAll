@@ -109,9 +109,9 @@
   window.addEventListener("resize", function () { try { if (txt.textContent) paint(); } catch (e) {} });
   function paint() {
     var s = summary(); txt.textContent = s; box.setAttribute("aria-label", label + " : " + s); box.title = s;
-    // a long value steps down to 18.67px, then 16px (ODS body size) before it is cut with "…"
-    txt.style.fontSize = "";
-    [18.667, 16].some(function (px) { if (txt.scrollWidth <= txt.clientWidth + 1) return true; txt.style.fontSize = px + "px"; return false; });
+    // The type size never changes to make a value fit: the zone widths in the workbook are sized for the
+    // longest value. If a value still cannot fit (very narrow screens) it ends with "…"; the full value
+    // stays in the tooltip and in the accessible name.
   }
 
   // ---------- data
@@ -335,16 +335,18 @@
       });
     }
     return next().then(function () {
-      var resetting = false;
+      var resetting = false, lt = null;
+      // One filter change fires an event on every sheet it touches; reload this list once per burst, not once per sheet.
+      function reloadSoon() { clearTimeout(lt); lt = setTimeout(function () { if (!resetting) loadFilter().catch(function () {}); }, 150); }
       d.worksheets.forEach(function (ws) {
         ws.addEventListener(tableau.TableauEventType.FilterChanged, function (ev) {
           if (parentField && ev.fieldName === parentField && selected !== null && !resetting) {
             // parent (Industry) changed: clear this child (Sub-industry) so it never keeps a value outside the new parent
-            resetting = true; selected = null; paint();
+            resetting = true; selected = null; paint(); clearTimeout(lt);
             sheet.clearFilterAsync(fieldName).catch(function () {}).then(function () { resetting = false; return loadFilter(); }).catch(function () {});
             return;
           }
-          loadFilter().catch(function () {});
+          reloadSoon();
         });
       });
       return loadFilter();
