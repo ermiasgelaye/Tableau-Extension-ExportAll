@@ -155,7 +155,10 @@
   .acard a:visited { color: #551a8b; }
   .acard a:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
   .acard a .ext { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1px; }
-  .acard dl { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .acard dl { margin: 0; }
+  /* one divider per card: Status, the title, the fields before the document link and the link form the top group; the rest sits below a single line */
+  .acard .doc + dl { margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .acard h3 + dl:not(:has(+ .doc)) { padding-top: 12px; border-top: 1px solid var(--line); }
   .acard dl > div { margin: 0 0 6px; overflow-wrap: anywhere; }
   .acard dt { display: inline; font-weight: 700; }
   .acard dd { display: inline; margin: 0 0 0 4px; }
