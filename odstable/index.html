@@ -83,7 +83,7 @@
   th button { all: unset; display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; cursor: pointer; font-weight: 700;
     overflow: hidden; text-overflow: ellipsis; }
   th button span.t { overflow: hidden; text-overflow: ellipsis; }
-  th button:focus-visible { outline: 4px solid var(--focus); outline-offset: -4px; }
+  th button:focus-visible { outline: 4px solid #00478f; outline-offset: -4px; }   /* dark blue: 3:1+ against the grey header (WCAG 1.4.11) */
   th svg { flex: 0 0 auto; width: 12px; height: 12px; }
   th svg.un { opacity: .6; }
   th[aria-sort] svg { opacity: 1; }
@@ -205,7 +205,7 @@
   <div class="sr-only" id="fhint"></div>
   <div class="cards" id="cards" hidden></div>
   <nav class="pager bottom" id="pager2" hidden></nav>
-  <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid"><div id="hsInner"></div></div>
+  <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="hsInner"></div></div>
   <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
   <div class="colpanel" id="colPanel" role="dialog" aria-labelledby="colHead" hidden></div>
   <div class="msg" id="msg" hidden></div>
@@ -863,10 +863,12 @@
     var g = $("grid"), h = $("hs");
     $("hsInner").style.width = Math.max(g.scrollWidth, $("tbl").offsetWidth) + "px";   // the bar's range is the table's drawn width
     h.classList.toggle("none", g.scrollWidth <= g.clientWidth + 1);
-    h.scrollLeft = g.scrollLeft;
+    h.scrollLeft = g.scrollLeft; pct();
   }
+  // scrollbar position for screen readers (WCAG 4.1.2: a role=scrollbar needs its current value)
+  function pct() { var g = $("grid"), m = g.scrollWidth - g.clientWidth; $("hs").setAttribute("aria-valuenow", String(m > 0 ? Math.round(g.scrollLeft * 100 / m) : 0)); }
   $("hs").addEventListener("scroll", function () { if (lock) return; lock = true; $("grid").scrollLeft = $("hs").scrollLeft; lock = false; });
-  $("grid").addEventListener("scroll", function () { if (lock) return; lock = true; $("hs").scrollLeft = $("grid").scrollLeft; lock = false; });
+  $("grid").addEventListener("scroll", function () { pct(); if (lock) return; lock = true; $("hs").scrollLeft = $("grid").scrollLeft; lock = false; });
   $("hs").addEventListener("keydown", function (e) {
     var g = $("grid");
     if (e.key === "ArrowRight") { g.scrollLeft += 80; e.preventDefault(); }
