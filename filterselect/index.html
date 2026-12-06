@@ -103,7 +103,7 @@
   function isSel(o) { return o.value === null ? selected === null : (selected !== null && selected.indexOf(o.value) >= 0); }
   function summary() {
     if (selected === null) return L().all;
-    if (selected.length === 1) { var o = options.filter(function (x) { return x.value === selected[0]; })[0]; return o ? o.label : String(selected[0]); }
+    if (selected.length === 1) { var o = options.filter(function (x) { return x.value === selected[0]; })[0]; return o ? o.label : (labels[String(selected[0])] || String(selected[0])); }
     return L().many;
   }
   window.addEventListener("resize", function () { try { if (txt.textContent) paint(); } catch (e) {} });
@@ -115,29 +115,66 @@
   }
 
   // ---------- data
-  function loadFilter() {
+  // The box shows its value as soon as Tableau reports the filter (one quick call). The value list is a
+  // server query, so it is fetched once in the background and then only again when other filters may have
+  // changed it - and then only when the list is next opened. Dashboards carry many dropdowns and Tableau
+  // answers extension calls one at a time, so fewer calls is what makes the boxes fill in quickly.
+  var filt = null, domain = null, domainP = null, labels = {};
+  function readApplied() {
     return sheet.getFiltersAsync().then(function (fs) {
       var f = fs.filter(function (x) { return x.fieldName === fieldName; })[0];
       if (!f) throw new Error("no filter");
-      var dt = domainType === "all" ? tableau.FilterDomainType.Database : tableau.FilterDomainType.Relevant;
-      return f.getDomainAsync(dt).then(function (dom) {
-        var vals = dom.values.map(function (v) { return { label: v.formattedValue, value: v.value }; })
-          .filter(function (o) { return o.label !== "" && o.label !== "Null"; });
-        options = (showAll ? [{ label: L().all, value: null }] : []).concat(vals);
-        var applied = (f.appliedValues || []).map(function (v) { return v.value; });
-        if (f.isAllSelected || applied.length === 0) selected = null;
-        else if (f.isExcludeMode) selected = vals.map(function (o) { return o.value; }).filter(function (v) { return applied.indexOf(v) < 0; });
-        else selected = applied;
-        if (selected && selected.length >= vals.length && vals.length > 1) selected = null;
-        // A dropdown without "All" (charts that show one industry at a time) must never sit on the
-        // all-values state, e.g. after Revert: pick the first value, as Tableau's own single-value list does.
-        if (!showAll && selected === null && vals.length) {
-          selected = [vals[0].value]; paint();
+      filt = f;
+      var av = f.appliedValues || [];
+      av.forEach(function (v) { labels[String(v.value)] = v.formattedValue; });
+      var applied = av.map(function (v) { return v.value; });
+      if (f.isAllSelected || applied.length === 0) selected = null;
+      else if (f.isExcludeMode) {
+        if (!domain) return loadDomain().then(function () { return readApplied(); });
+        selected = domain.map(function (o) { return o.value; }).filter(function (v) { return applied.indexOf(v) < 0; });
+      } else selected = applied;
+      if (selected && domain && selected.length >= domain.length && domain.length > 1) selected = null;
+      if (showAll || selected !== null) { paint(); save(); }
+      // A dropdown without "All" (charts that show one industry at a time) must never sit on the
+      // all-values state, e.g. after Revert: pick the first value, as Tableau's own single-value list does.
+      if (!showAll && selected === null) {
+        return (domain ? Promise.resolve() : loadDomain()).then(function () {
+          if (!domain.length || selected !== null) return;
+          selected = [domain[0].value]; paint(); save();
           return sheet.applyFilterAsync(fieldName, selected, tableau.FilterUpdateType.Replace).catch(function () {});
-        }
-        paint(); if (isOpen) render();
-      });
+        });
+      }
     });
+  }
+  function loadDomain() {
+    if (domainP) return domainP;
+    var dt = domainType === "all" ? tableau.FilterDomainType.Database : tableau.FilterDomainType.Relevant;
+    domainP = (filt ? Promise.resolve(filt) : sheet.getFiltersAsync().then(function (fs) {
+      filt = fs.filter(function (x) { return x.fieldName === fieldName; })[0]; if (!filt) throw new Error("no filter"); return filt;
+    })).then(function (f) { return f.getDomainAsync(dt); }).then(function (dom) {
+      domain = dom.values.map(function (v) { return { label: v.formattedValue, value: v.value }; })
+        .filter(function (o) { return o.label !== "" && o.label !== "Null"; });
+      domain.forEach(function (o) { labels[String(o.value)] = o.label; });
+      options = (showAll ? [{ label: L().all, value: null }] : []).concat(domain);
+      paint(); save(); if (isOpen) render();
+    }, function (e) { domainP = null; throw e; });
+    return domainP;
+  }
+  function staleDomain() { if (domainType === "all") return; domainP = null; stale = true; if (isOpen) refreshDomain(); }
+  var stale = false;
+  function refreshDomain() { stale = false; domainP = null; return loadDomain(); }
+  function loadFilter() { return readApplied(); }
+
+  // Last values shown, kept per dropdown in this browser, so a returning visitor sees them at once.
+  var cacheKey = null;
+  function save() {
+    if (!cacheKey) return;
+    try { localStorage.setItem(cacheKey, JSON.stringify({ o: options.slice(0, MAX + 1), s: selected, l: labels })); } catch (e) {}
+  }
+  function restore() {
+    try { var c = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      if (!c || !c.o) return false; options = c.o; selected = c.s; labels = c.l || {}; paint(); return true;
+    } catch (e) { return false; }
   }
   function loadParam() {
     var allowed = (depMap && parentValue !== null && depMap[parentValue]) ? depMap[parentValue] : null;
@@ -145,13 +182,18 @@
       return { label: String(v.value) === allValue ? L().all : v.formattedValue, value: String(v.value) === allValue ? null : v.value };
     }).filter(function (o) { return o.value === null || !allowed || allowed.indexOf(String(o.value)) >= 0; });
     selected = String(param.currentValue.value) === allValue ? null : [param.currentValue.value];
-    paint(); if (isOpen) render();
+    paint(); save(); if (isOpen) render();
   }
   // The selection is sent to Tableau only after the list has closed: Tableau handles calls one at a time,
   // so sending the filter first would keep the enlarged zone on screen until the whole dashboard redrew.
   var pending = false;
+  // a choice made from the remembered list before Tableau has answered is sent once it has
+  var whenReady = new Promise(function (res) { markReady = res; }), markReady;
   function apply() {
     if (!pending) return; pending = false;
+    whenReady.then(send);
+  }
+  function send() {
     var p;
     if (mode === "param") p = setParam(selected === null ? allValue : selected[0]);
     else p = selected === null ? sheet.clearFilterAsync(fieldName)
@@ -228,31 +270,37 @@
     if (isOpen || box.disabled) return;
     isOpen = true; box.setAttribute("aria-expanded", "true");
     q.value = initial || ""; active = 0;
-    if (!initial && selected && selected.length === 1) {
-      var si = options.map(function (o) { return o.value; }).indexOf(selected[0]); if (si >= 0) active = si;
-    }
-    var o = me(), grow = Promise.resolve();
     ctl.classList.remove("up");
     box.style.height = window.innerHeight + "px";
-    if (o && o.isFloating) {
-      rect0 = { x: o.position.x, y: o.position.y, width: o.size.width, height: o.size.height };
-      var dh = dash().size.height, below = dh - (rect0.y + rect0.height), above = rect0.y;
-      var up = below < Math.min(PANEL, 240) && above > below;
-      var nOpt0 = options.length - (showAll ? 1 : 0), search0 = nOpt0 > SEARCH_MIN || !!initial;
-      var need = (search0 ? 56 : 0) + Math.min(options.length, MAX) * 44 + 24 + (multi ? 48 : 0);
-      var extra = Math.max(Math.min(need, 160), Math.min(PANEL, need, up ? above : below));
-      if (up) ctl.classList.add("up");
-      grow = resize({ x: rect0.x, y: up ? rect0.y - extra : rect0.y, width: rect0.width, height: rect0.height + extra })
-        .catch(function () { rect0 = null; });
-    }
-    grow.then(function () {
-      ctl.classList.add("open");
-      var nOpt = options.length - (showAll ? 1 : 0), useSearch = nOpt > SEARCH_MIN || !!q.value;
-      q.classList.toggle("nosearch", !useSearch);
-      q.placeholder = useSearch ? L().search : "";
-      panel.hidden = false; actions.hidden = !multi;
-      render(); q.focus(); if (q.value) q.setSelectionRange(q.value.length, q.value.length);
-      say(L().count(options.length - (showAll ? 1 : 0)));
+    // the value list is fetched only if it is missing or other filters may have changed it
+    var list0 = (mode !== "param" && (!domain || stale)) ? whenReady.then(function () { return stale ? refreshDomain() : loadDomain(); }).catch(function () {}) : Promise.resolve();
+    list0.then(function () {
+      if (!isOpen) return;
+      if (!initial && selected && selected.length === 1) {
+        var si = options.map(function (x) { return x.value; }).indexOf(selected[0]); if (si >= 0) active = si;
+      }
+      var o = me(), grow = Promise.resolve();
+      if (o && o.isFloating) {
+        rect0 = { x: o.position.x, y: o.position.y, width: o.size.width, height: o.size.height };
+        var dh = dash().size.height, below = dh - (rect0.y + rect0.height), above = rect0.y;
+        var up = below < Math.min(PANEL, 240) && above > below;
+        var nOpt0 = options.length - (showAll ? 1 : 0), search0 = nOpt0 > SEARCH_MIN || !!initial;
+        var need = (search0 ? 56 : 0) + Math.min(options.length, MAX) * 44 + 24 + (multi ? 48 : 0);
+        var extra = Math.max(Math.min(need, 160), Math.min(PANEL, need, up ? above : below));
+        if (up) ctl.classList.add("up");
+        grow = resize({ x: rect0.x, y: up ? rect0.y - extra : rect0.y, width: rect0.width, height: rect0.height + extra })
+          .catch(function () { rect0 = null; });
+      }
+      return grow.then(function () {
+        if (!isOpen) return;
+        ctl.classList.add("open");
+        var nOpt = options.length - (showAll ? 1 : 0), useSearch = nOpt > SEARCH_MIN || !!q.value;
+        q.classList.toggle("nosearch", !useSearch);
+        q.placeholder = useSearch ? L().search : "";
+        panel.hidden = false; actions.hidden = !multi;
+        render(); q.focus(); if (q.value) q.setSelectionRange(q.value.length, q.value.length);
+        say(L().count(options.length - (showAll ? 1 : 0)));
+      });
     });
   }
   function close(focusBox) {
@@ -309,7 +357,9 @@
 
   // ---------- init
   tableau.extensions.initializeAsync().then(function () {
-    lang = setting("lang", "fr") === "en" ? "en" : "fr"; document.documentElement.lang = lang;
+    var lg = setting("lang", "");
+    if (!lg) lg = /fr[_-]CA|-fr\b/i.test(document.referrer || "") ? "fr" : (/en[_-]CA|-en\b/i.test(document.referrer || "") ? "en" : "fr");
+    lang = lg === "en" ? "en" : "fr"; document.documentElement.lang = lang;
     mode = setting("mode", "filter"); fieldName = setting("field", ""); domainType = setting("domain", "relevant");
     allValue = setting("allValue", "All"); multi = setting("multi", "0") === "1"; showAll = setting("showAll", "1") !== "0";
     label = setting("label", lang === "fr" ? "Filtre" : "Filter");
@@ -324,6 +374,8 @@
     if (pt >= 9 && pt <= 30) document.body.style.fontSize = (pt * 4 / 3).toFixed(2) + "px";
     SEARCH_MIN = parseInt(setting("searchMin", "15"), 10) || 15;
     var d = dash();
+    cacheKey = "fs2:" + d.name + ":" + myId + ":" + fieldName + ":" + lang;
+    if (restore()) box.disabled = false;   // remembered values show at once; Tableau's answer replaces them
     watchPagination(d);
     if (mode === "param") {
       return d.findParameterAsync(fieldName).then(function (p) {
@@ -351,34 +403,41 @@
       });
     }
     var pref = setting("sheet", "");
-    var sheets = d.worksheets.slice().sort(function (a, b) { return (b.name === pref) - (a.name === pref); });
-    var i = 0;
-    function next() {
-      if (i >= sheets.length) throw new Error("no sheet");
-      var ws = sheets[i++];
-      return ws.getFiltersAsync().then(function (fs) {
-        if (fs.some(function (x) { return x.fieldName === fieldName; })) { sheet = ws; return; } return next();
-      });
-    }
-    return next().then(function () {
-      var resetting = false, lt = null;
-      // One filter change fires an event on every sheet it touches; reload this list once per burst, not once per sheet.
-      function reloadSoon() { clearTimeout(lt); lt = setTimeout(function () { if (!resetting) loadFilter().catch(function () {}); }, 150); }
-      d.worksheets.forEach(function (ws) {
-        ws.addEventListener(tableau.TableauEventType.FilterChanged, function (ev) {
-          if (parentField && ev.fieldName === parentField && selected !== null && !resetting) {
-            // parent (Industry) changed: clear this child (Sub-industry) so it never keeps a value outside the new parent
-            resetting = true; selected = null; paint(); clearTimeout(lt);
-            sheet.clearFilterAsync(fieldName).catch(function () {}).then(function () { resetting = false; return loadFilter(); }).catch(function () {});
-            return;
-          }
-          reloadSoon();
+    var own = d.worksheets.filter(function (ws) { return ws.name === pref; })[0];
+    function scan() {   // only when the named sheet is missing or lacks the filter
+      var i = 0, sheets = d.worksheets.filter(function (ws) { return ws !== own; });
+      function next() {
+        if (i >= sheets.length) throw new Error("no sheet");
+        var ws = sheets[i++];
+        return ws.getFiltersAsync().then(function (fs) {
+          if (fs.some(function (x) { return x.fieldName === fieldName; })) { sheet = ws; return readApplied(); } return next();
         });
+      }
+      return next();
+    }
+    sheet = own || null;
+    return (sheet ? readApplied().catch(function () { sheet = null; filt = null; return scan(); }) : scan()).then(function () {
+      var resetting = false, lt = null;
+      function reloadSoon() { clearTimeout(lt); lt = setTimeout(function () { if (!resetting) readApplied().catch(function () {}); }, 150); }
+      // Listen on this dropdown's own sheet only: the filters that matter to it reach that sheet, and one
+      // listener per dropdown (instead of one per sheet on the dashboard) keeps the dashboard quick to load.
+      sheet.addEventListener(tableau.TableauEventType.FilterChanged, function (ev) {
+        if (parentField && ev.fieldName === parentField) {
+          staleDomain();
+          if (selected !== null && !resetting) {
+            // parent (Industry) changed: clear this child (Sub-industry) so it never keeps a value outside the new parent
+            resetting = true; selected = null; paint(); save(); clearTimeout(lt);
+            sheet.clearFilterAsync(fieldName).catch(function () {}).then(function () { resetting = false; return readApplied(); }).catch(function () {});
+          }
+          return;
+        }
+        if (ev.fieldName === fieldName) reloadSoon(); else staleDomain();
       });
-      return loadFilter();
+      // fetch the value list shortly after, so the first open is instant, without holding up the other boxes
+      setTimeout(function () { if (!domain) loadDomain().catch(function () {}); }, 1200);
     });
-  }).then(function () { box.disabled = false; })
-    .catch(function () { txt.textContent = L().missing; say(L().missing); });
+  }).then(function () { box.disabled = false; markReady(); })
+    .catch(function () { box.disabled = true; txt.textContent = L().missing; say(L().missing); });
 })();
 </script>
 </body>
