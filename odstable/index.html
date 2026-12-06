@@ -23,10 +23,11 @@
   .search input { height: 44px; width: 280px; max-width: 60vw; padding: 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); }
   .search input:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-  .right { margin-left: auto; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
-  .bar.narrow .right { margin-left: 0; width: 100%; justify-content: flex-start; }
-  .pager { min-width: 0; max-width: 100%; }
-  .count { font-size: var(--fs); white-space: nowrap; }
+  /* the record count and the page buttons always share one row, count on the left and buttons on the right, on every page */
+  .right { width: 100%; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+
+  .pager { flex: 0 0 auto; min-width: 0; max-width: 100%; }
+  .count { font-size: var(--fs); flex: 1 1 auto; min-width: 0; }
   /* optional dropdown filters (setting cardFilter) */
   .cfilt { display: flex; align-items: center; gap: 8px; }
   .cfilt label { font-weight: 600; }
@@ -96,7 +97,7 @@
   td .lnk:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .empty { padding: 24px 12px; }
   /* pagination */
-  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+  .pager { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; }
   .pager button { min-width: 44px; height: 44px; padding: 0 12px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
     color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
   .pager button:hover:not([disabled]):not([aria-current]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
