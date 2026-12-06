@@ -62,7 +62,7 @@
   tr.filters input.on { border: 2px solid var(--blue); }
   thead tr:first-child th { border-bottom: 1px solid var(--line); }
   thead tr:only-child th { border-bottom: 2px solid var(--ink); }
-  /* horizontal scrollbar directly above the column headers; it is only drawn when the table is wider than the zone */
+  /* horizontal scrollbar directly above the column headers, always visible */
   .hscroll { flex: 0 0 auto; overflow-x: scroll; overflow-y: hidden; height: 18px; border: 1px solid var(--line); border-bottom: 0;
     background: var(--grey); scrollbar-width: auto; scrollbar-color: #4d4d4d var(--grey); }
   .hscroll::-webkit-scrollbar { height: 16px; }
@@ -71,7 +71,7 @@
   .hscroll::-webkit-scrollbar-thumb:hover { background: var(--ink); }
   .hscroll:focus-visible { outline: 4px solid var(--focus); outline-offset: -2px; }
   .hscroll > div { height: 1px; }
-  .hscroll.none { display: none; }
+  /* always shown, even when the table fits, so the control is always in the same place */
   /* table: no vertical scroll inside; its own horizontal scrollbar is hidden (the top one drives it) */
   .grid { flex: 0 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line);
     scrollbar-width: none; }
