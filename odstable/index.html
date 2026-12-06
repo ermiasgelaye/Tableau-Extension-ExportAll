@@ -202,7 +202,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var T = {
-    en: { search: "Search", searchPh: "Search this table", prev: "Previous", next: "Next", page: "Page", of: "of",
+    en: { search: "Search", searchPh: "Search this table", searchCards: "Search by keyword", prev: "Previous", next: "Next", page: "Page", of: "of",
           showing: function (a, b, n) { return "Showing " + a + "–" + b + " of " + n.toLocaleString("en-CA") + " records"; },
           none: "No records match.", nav: "Table pages", scroll: "Scroll the table left or right",
           sortAsc: "sorted ascending", sortDesc: "sorted descending", sortHint: "Select to sort",
@@ -215,7 +215,7 @@
           shown: function (a, n) { return "Showing " + a + " of " + n.toLocaleString("en-CA") + " records"; },
           record: function (k) { return "Record " + k; },
           empty: "Not available", all: "All", results: "Results", navTop: "Results pages", navBottom: "Results pages, bottom" },
-    fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
+    fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", searchCards: "Rechercher par mot-clé", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
           showing: function (a, b, n) { return "Affichage de " + a + " à " + b + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           none: "Aucun enregistrement ne correspond.", nav: "Pages du tableau", scroll: "Faire défiler le tableau vers la gauche ou la droite",
           sortAsc: "tri croissant", sortDesc: "tri décroissant", sortHint: "Sélectionner pour trier",
@@ -238,7 +238,7 @@
     b.textContent = t; return b;
   }
   var ws = null, cols = [], rows = [], view = [], page = 0, perPage = 10, sortCol = -1, sortDir = 1, term = "";
-  var hiddenIdx = [], urlIdx = null, userSort = false, docFirst = true, cardFilters = [], pick = {};
+  var hiddenIdx = [], urlIdx = null, userSort = false, docFirst = true, cardFilters = [], pick = {}, cardSearch = false;
   var showSearch = true, showFilters = false, filterMode = "startswith", filters = {}, hiddenCols = {}, orderOverride = null, store = "";
 
   // ---------- settings written by Tableau's own Table extension (kept as-is) ----------
@@ -255,6 +255,8 @@
     // rows that have a document (a working PDF link) are listed first unless docFirst = false
     docFirst = String(all.docFirst || "").toLowerCase() !== "false";
     // dropdown filters for the named fields, e.g. cardFilter = "Document type" (several: separate with |)
+    // keyword search box above the cards (setting cardSearch = true): matches any shown field
+    cardSearch = String(all.cardSearch || "").toLowerCase() === "true";
     cardFilters = String(all.cardFilter || "").split("|").map(function (x) { return x.trim(); }).filter(Boolean);
     document.body.classList.toggle("status-tinted", (all.statusStyle || "").toLowerCase() === "tinted");
     return { cols: cs, table: ts };
@@ -318,7 +320,7 @@
     $("searchBox").hidden = !showSearch; $("qlbl").textContent = L.search; $("q").placeholder = L.searchPh;
     $("hs").setAttribute("aria-label", L.scroll); $("pager").setAttribute("aria-label", deck ? L.navTop : L.nav);
     $("pager2").setAttribute("aria-label", L.navBottom);
-    document.body.classList.toggle("deck", deck); if (deck) { showSearch = false; $("searchBox").hidden = true; }
+    document.body.classList.toggle("deck", deck); if (deck) { showSearch = cardSearch; $("searchBox").hidden = !cardSearch; $("q").placeholder = L.searchCards; }
     return ws.getSummaryDataReaderAsync(undefined, { ignoreSelection: true }).then(function (reader) {
       return reader.getAllPagesAsync().then(function (dt) { return reader.releaseAsync().then(function () { return dt; }, function () { return dt; }); });
     }).then(function (dt) {
