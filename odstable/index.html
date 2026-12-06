@@ -605,7 +605,8 @@
     var lc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.link); })[0] || null;
     var li = document.createElement("li"), art = document.createElement("article"); art.className = "acard";
     var hid = "rec" + idx, h = document.createElement("h3"); h.id = hid; var tv = tc && cell(r, tc); h.textContent = tv ? tc.name + (lang === "fr" ? " : " : ": ") + tv : L.record(idx + 1);   // heading keeps its label, as in the original card
-    art.setAttribute("aria-labelledby", hid); art.appendChild(h);
+    art.setAttribute("aria-labelledby", hid);
+    // card order: Status first, then the title field (Agreement ID), then the other fields in column order
     var stc = vis.filter(isStatus)[0] || null;
     if (stc) {
       var sv = cell(r, stc), ps = document.createElement("p"); ps.className = "st";
@@ -613,6 +614,7 @@
       if (sv) ps.appendChild(badge(sv)); else ps.appendChild(document.createTextNode(L.empty));
       art.appendChild(ps);
     }
+    art.appendChild(h);
     function docLine(lc) {
       var p = document.createElement("p"); p.className = "doc";
       var sp = document.createElement("span"); sp.className = "lbl"; sp.textContent = lc.name + (lang === "fr" ? " :" : ":"); p.appendChild(sp);
