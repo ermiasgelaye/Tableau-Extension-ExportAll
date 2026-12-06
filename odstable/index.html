@@ -267,7 +267,7 @@
     });
     lang = (all.lang || "").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
     deck = all.layout === "cards";
-    deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0 };
+    deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0, top: all.cardTop || "" };
     statusCol = all.statusField || "";
     // rows that have a document (a working PDF link) are listed first unless docFirst = false
     docFirst = String(all.docFirst || "").toLowerCase() !== "false";
@@ -630,10 +630,23 @@
       } else p.appendChild(document.createTextNode(" " + (t || L.empty)));
       return p;
     }
-    // every other field follows the authored column order (column-index); the link field keeps its place too
+    // top block (above the divider): the cardTop fields (default Relationship ID), then the document line;
+    // every other field follows below the divider in the authored column order (column-index)
+    var topNames = (deckOpt.top ? deckOpt.top.split("|") : ["relationship id", "id de la relation"]).map(function (n) { return norm(n.trim()); });
+    var top = [];
+    topNames.forEach(function (n) { vis.forEach(function (c) { if (norm(c.name) === n && c !== tc && c !== stc && c !== lc && top.indexOf(c) < 0) top.push(c); }); });
     var dl = document.createElement("dl");
+    if (lc && top.length) {
+      top.forEach(function (c) {
+        var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), v = iso(cell(r, c));
+        dt.textContent = c.name + (lang === "fr" ? " :" : ":"); dd.textContent = v || L.empty; if (!v) dd.className = "na";
+        d.appendChild(dt); d.appendChild(dd); dl.appendChild(d);
+      });
+      art.appendChild(dl); art.appendChild(docLine(lc)); dl = document.createElement("dl");
+    } else top = [];
     vis.forEach(function (c) {
-      if (c === tc || c === stc) return;
+      if (c === tc || c === stc || top.indexOf(c) >= 0) return;
+      if (lc && top.length && c === lc) return;
       if (c === lc) { if (dl.childNodes.length) { art.appendChild(dl); dl = document.createElement("dl"); } art.appendChild(docLine(lc)); return; }
       var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), v = iso(cell(r, c));
       dt.textContent = c.name + (lang === "fr" ? " :" : ":"); dd.textContent = v || L.empty; if (!v) dd.className = "na";
