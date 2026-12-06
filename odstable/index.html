@@ -140,16 +140,27 @@
   .acard a:visited { color: #551a8b; }
   .acard a:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
   .acard a .ext { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1px; }
-  .acard dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 24px; margin: 0; padding-top: 16px; border-top: 1px solid var(--line); }
-  .acard dl > div { min-width: 0; }
-  .acard dt { font-weight: 700; }
-  .acard dd { margin: 0; overflow-wrap: anywhere; }
+  .acard dl { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .acard dl > div { margin: 0 0 6px; overflow-wrap: anywhere; }
+  .acard dt { display: inline; font-weight: 700; }
+  .acard dd { display: inline; margin: 0 0 0 4px; }
+  .acard .st { margin: 0 0 12px; }
+  .acard .st { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .acard .st .lbl { font-weight: 700; }
+  /* status labels: light background, bold dark text, coloured bar on the left (same in tables and cards) */
+  .status { display: inline-block; padding: 4px 14px 4px 12px; border-left: 6px solid; border-radius: 0;
+    font-weight: 700; color: #1a1a1a; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
+  .status.s-active { background: #c4e5cd; border-left-color: #0a5c31; }
+  .status.s-current { background: #e6f4ea; border-left-color: #118847; }
+  .status.s-hist { background: #f2f2f2; border-left-color: #4d4d4d; }
+  .status.s-other { background: #f2f2f2; border-left-color: #8c8c8c; }
+  td .status { line-height: 1.4; }
   .acard dd.na { color: #4d4d4d; }
   .search[hidden] { display: none; }
   .pager.bottom { justify-content: flex-end; padding: 4px 0 8px; }
-  @media (max-width: 600px) { .acard { padding: 16px; } .acard dl { grid-template-columns: 1fr; gap: 8px; } }
+  @media (max-width: 600px) { .acard { padding: 16px; } }
   @media (max-width: 380px) { .card dl { grid-template-columns: 1fr; } .card dd { margin-bottom: 6px; } }
-  @media (forced-colors: active) { .acard { border-color: CanvasText; } }
+  @media (forced-colors: active) { .acard { border-color: CanvasText; } .status { border: 1px solid CanvasText; border-left: 6px solid CanvasText; } }
   @media (forced-colors: active) { th { border-bottom: 2px solid CanvasText; } .pager button[aria-current="page"] { outline: 2px solid Highlight; } .card { border-color: CanvasText; } }
 </style>
 </head>
@@ -207,7 +218,14 @@
           record: function (k) { return "Enregistrement " + k; },
           empty: "Non disponible", results: "Résultats", navTop: "Pages des résultats", navBottom: "Pages des résultats, bas de page" }
   };
-  var lang = "en", L = T.en, deck = false, deckOpt = {}, deckFit = null;
+  var lang = "en", L = T.en, deck = false, deckOpt = {}, deckFit = null, statusCol = "";
+  // status label: Active / Current / Historical (Active / Actuelle / Historique)
+  function isStatus(c) { return statusCol && norm(c.name) === norm(statusCol); }
+  function badge(t) {
+    var n = norm(t).trim(), b = document.createElement("span");
+    b.className = "status " + (n === "active" ? "s-active" : /^(current|actuelle|actuel|en cours)$/.test(n) ? "s-current" : /^(historical|historique)$/.test(n) ? "s-hist" : "s-other");
+    b.textContent = t; return b;
+  }
   var ws = null, cols = [], rows = [], view = [], page = 0, perPage = 10, sortCol = -1, sortDir = 1, term = "";
   var hiddenIdx = [], urlIdx = null;
   var showSearch = true, showFilters = false, filterMode = "startswith", filters = {}, hiddenCols = {}, orderOverride = null, store = "";
@@ -222,6 +240,7 @@
     lang = (all.lang || "").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
     deck = all.layout === "cards";
     deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0 };
+    statusCol = all.statusField || "";
     return { cols: cs, table: ts };
   }
   // the PDF link column (it opens the agreement) is the only column moved: it always comes first.
@@ -503,6 +522,13 @@
     var li = document.createElement("li"), art = document.createElement("article"); art.className = "acard";
     var hid = "rec" + idx, h = document.createElement("h3"); h.id = hid; h.textContent = (tc && cell(r, tc)) || L.record(idx + 1);
     art.setAttribute("aria-labelledby", hid); art.appendChild(h);
+    var stc = vis.filter(isStatus)[0] || null;
+    if (stc) {
+      var sv = cell(r, stc), ps = document.createElement("p"); ps.className = "st";
+      var sl = document.createElement("span"); sl.className = "lbl"; sl.textContent = stc.name + (lang === "fr" ? " :" : ":"); ps.appendChild(sl);
+      if (sv) ps.appendChild(badge(sv)); else ps.appendChild(document.createTextNode(L.empty));
+      art.appendChild(ps);
+    }
     if (lc) {
       var p = document.createElement("p"); p.className = "doc";
       var sp = document.createElement("span"); sp.className = "lbl"; sp.textContent = lc.name + (lang === "fr" ? " :" : ":"); p.appendChild(sp);
@@ -517,9 +543,9 @@
     }
     var dl = document.createElement("dl");
     vis.forEach(function (c) {
-      if (c === tc || c === lc) return;
+      if (c === tc || c === lc || c === stc) return;
       var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), v = iso(cell(r, c));
-      dt.textContent = c.name; dd.textContent = v || L.empty; if (!v) dd.className = "na";
+      dt.textContent = c.name + (lang === "fr" ? " :" : ":"); dd.textContent = v || L.empty; if (!v) dd.className = "na";
       d.appendChild(dt); d.appendChild(dd); dl.appendChild(d);
     });
     art.appendChild(dl); li.appendChild(art); return li;
@@ -596,7 +622,8 @@
           var b = document.createElement("button"); b.type = "button"; b.className = "lnk"; b.textContent = txt;
           b.addEventListener("click", function () { openRow(r); });
           td.appendChild(b);
-        } else td.textContent = txt;
+        } else if (isStatus(c) && txt) td.appendChild(badge(txt));
+        else td.textContent = txt;
         td.title = txt;
         tr.appendChild(td);
       });
