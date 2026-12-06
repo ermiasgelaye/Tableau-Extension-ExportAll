@@ -11,14 +11,16 @@
     src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
   @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap;
     src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
-  :root { --row: 44px; --head: 52px; --fs: 16px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
+  /* Ontario Design System 9.2.2 type scale: body 16px/1.6, labels 19px bold, buttons 18px semibold, table headers 18px bold,
+     table cells 16px (numbers 17px), card headings 20px/1.5, inputs 16px/1.5 */
+  :root { --row: 44px; --head: 52px; --fs: 16px; --fs-label: 19px; --fs-btn: 18px; --fs-th: 18px; --fs-num: 17px; --fs-card: 20px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--ink);
-    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.5; }   /* normal web body size; the 16 pt rule applies to Tableau's own text */
+    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.6; }   /* ODS body text; the 16 pt rule applies to Tableau's own text */
   .wrap { display: flex; flex-direction: column; height: 100%; }
   /* toolbar: search + record count */
   .bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 0 12px; }
-  .bar label { font-weight: 600; }
+  .bar label { font-size: var(--fs-label); font-weight: 700; line-height: 1.5; }
   .search { display: flex; align-items: center; gap: 8px; }
   .search input { height: 44px; width: 280px; max-width: 60vw; padding: 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); }
   .search input:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
@@ -30,17 +32,17 @@
   .count { font-size: var(--fs); flex: 1 1 auto; min-width: 0; }
   /* optional dropdown filters (setting cardFilter) */
   .cfilt { display: flex; align-items: center; gap: 8px; }
-  .cfilt label { font-weight: 600; }
+  .cfilt label { font-size: var(--fs-label); font-weight: 700; line-height: 1.5; }
   .cfilt select { height: 44px; min-width: 200px; max-width: 70vw; padding: 0 36px 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); background: #fff; }
   .cfilt select:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
   .tool { height: 44px; padding: 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff; color: var(--blue);
-    font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+    font: inherit; font-size: var(--fs-btn); font-weight: 600; line-height: 1.56; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
   .tool:hover { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
   .tool:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .tool[hidden] { display: none; }
   .colpanel { position: absolute; z-index: 5; min-width: 280px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow-y: auto;
     background: #fff; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.2); padding: 8px 0; }
-  .colpanel h2 { font-size: var(--fs); font-weight: 700; margin: 4px 16px 8px; }
+  .colpanel h2 { font-size: var(--fs-label); font-weight: 700; line-height: 1.5; margin: 4px 16px 8px; }
   .colpanel .row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; min-height: 44px; }
   .colpanel .row:hover { background: #f2f2f2; }
   .colpanel label { flex: 1 1 auto; display: flex; align-items: center; gap: 12px; cursor: pointer; }
@@ -54,7 +56,7 @@
   .colpanel .foot button { all: unset; color: var(--blue); text-decoration: underline; cursor: pointer; }
   .colpanel .foot button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   /* filter row under the column headers */
-  tr.filters th { height: 52px; background: #fff; border-bottom: 2px solid var(--ink); padding: 4px 8px; font-weight: 400; }
+  tr.filters th { height: 52px; background: #fff; border-bottom: 2px solid var(--ink); padding: 4px 8px; font-size: var(--fs); font-weight: 400; }
   tr.filters input { width: 100%; height: 40px; padding: 0 8px; border: 1px solid #4d4d4d; border-radius: 4px; font: inherit; color: var(--ink); }
   tr.filters input:focus { outline: 4px solid var(--focus); outline-offset: -1px; border-color: var(--ink); }
   tr.filters input.on { border: 2px solid var(--blue); }
@@ -77,7 +79,7 @@
   table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
   th, td { height: var(--row); padding: 0 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     border-bottom: 1px solid var(--line); vertical-align: middle; }
-  th { height: var(--head); background: var(--grey); font-weight: 700; border-bottom: 2px solid var(--ink); position: relative; }
+  th { height: var(--head); background: var(--grey); font-size: var(--fs-th); line-height: 1.5; font-weight: 700; border-bottom: 2px solid var(--ink); position: relative; }
   th button { all: unset; display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; cursor: pointer; font-weight: 700;
     overflow: hidden; text-overflow: ellipsis; }
   th button span.t { overflow: hidden; text-overflow: ellipsis; }
@@ -88,7 +90,7 @@
   th[aria-sort="descending"] svg { transform: rotate(180deg); }
   tbody tr:nth-child(even) td { background: #fafafa; }
   tbody tr:hover td { background: #e8f0fa; }
-  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.num { font-size: var(--fs-num); text-align: right; font-variant-numeric: tabular-nums; }
   td a, td .lnk { color: var(--blue); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; }
   td a:hover, td .lnk:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
   td a:visited { color: #551a8b; }
@@ -99,7 +101,7 @@
   /* pagination */
   .pager { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; }
   .pager button { min-width: 44px; height: 44px; padding: 0 12px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
-    color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+    color: var(--blue); font: inherit; font-size: var(--fs-btn); font-weight: 600; line-height: 1.56; cursor: pointer; }
   .pager button:hover:not([disabled]):not([aria-current]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
   .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .pager button[aria-current="page"] { background: var(--blue); color: #fff; cursor: default; }
@@ -119,7 +121,7 @@
   .cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .cards[hidden] { display: none; }
   .card { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px; padding: 12px 16px; margin: 0 0 12px; }
-  .card h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
+  .card h3 { margin: 0 0 8px; font-size: var(--fs-card); line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; }
   .card dl { margin: 0; display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: 4px 12px; }
   .card dt { font-weight: 600; overflow-wrap: anywhere; }
   .card dd { margin: 0; overflow-wrap: anywhere; }
@@ -127,7 +129,7 @@
   .card a:focus-visible, .card .lnk:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .card .lnk { color: var(--blue); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; }
   .more { display: block; width: 100%; height: 48px; margin: 4px 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
-    color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+    color: var(--blue); font: inherit; font-size: var(--fs-btn); font-weight: 600; line-height: 1.56; cursor: pointer; }
   .more:hover { background: #e8f0fa; }
   .more:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   body.cardmode .hscroll, body.cardmode .grid, body.cardmode .pager, body.cardmode #colBtn { display: none !important; }
@@ -142,7 +144,7 @@
   .deck.fill > li:last-child { margin-bottom: 0; }
   .deck > li { margin: 0 0 16px; }
   .acard { border: 1px solid var(--line); border-radius: 4px; padding: 20px 24px; background: #fff; }
-  .acard h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .acard h3 { margin: 0 0 8px; font-size: var(--fs-card); line-height: 1.5; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
   .acard h3:focus { outline: 4px solid var(--focus); outline-offset: 4px; }
   .acard .doc { margin: 0 0 16px; }
   .acard .doc .lbl { font-weight: 700; }
@@ -280,10 +282,11 @@
   }
   // column widths follow the content: the header and the longest value, so text shows in full (120-640 px; longer text gets a tooltip)
   var meas = null;
+  function cssVar(n) { try { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); } catch (e) { return ""; } }
   function textW(t, bold) {
     if (meas === null) { try { meas = document.createElement("canvas").getContext("2d") || false; } catch (e) { meas = false; } }
     if (!meas) return String(t).length * (bold ? 9.5 : 8.6);
-    meas.font = (bold ? "700 " : "400 ") + (getComputedStyle(document.body).fontSize || "16px") + " 'Open Sans', Arial, sans-serif";
+    meas.font = (bold ? "700 " + (cssVar("--fs-th") || "18px") : "400 " + (cssVar("--fs-num") || "17px")) + " 'Open Sans', Arial, sans-serif";   // headers 18px bold; cells measured at the larger number size
     return meas.measureText(String(t)).width;
   }
   function autoWidths(list, data) {

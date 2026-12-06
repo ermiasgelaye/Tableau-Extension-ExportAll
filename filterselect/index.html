@@ -9,7 +9,7 @@
     src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; height: 100%; background: #fff; overflow: hidden;
-    font-family: "Open Sans", Arial, sans-serif; font-size: 21.333px; color: #000; }
+    font-family: "Open Sans", Arial, sans-serif; font-size: 16px; line-height: 1.5; color: #000; }   /* ODS 9.2.2: inputs and dropdowns 16px, buttons 18px semibold */
   .ctl { display: flex; flex-direction: column; height: 100%; }
   /* Nothing is drawn until the box has its value, so a page never shows an empty box that then fills in. */
   .ctl:not(.shown) { visibility: hidden; }
@@ -49,7 +49,7 @@
   .actions { flex: 0 0 auto; display: flex; justify-content: flex-end; padding-top: 8px; }
   .actions[hidden] { display: none; }
   .done { height: 40px; min-width: 110px; padding: 0 18px; border: 2px solid #0066cc; border-radius: 4px;
-    background: #0066cc; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    background: #0066cc; color: #fff; font: inherit; font-size: 18px; font-weight: 600; line-height: 1.56; cursor: pointer; }
   .done:hover { background: #004c99; border-color: #004c99; }
   .done:focus-visible { outline: 3px solid #009adb; outline-offset: 2px; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
