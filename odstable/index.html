@@ -279,6 +279,7 @@
         }
         if (/^(Measure Names|Measure Values|Noms de mesures|Valeurs de mesures)$/i.test(c.fieldName)) return;
         if (s && s["is-hidden"] === "true") { hiddenIdx.push(i); return; }
+        if (deck && !s) { hiddenIdx.push(i); return; }   // cards show only the fields set up for them
         var gf = parseJSON(s && s["general-formatting"]), hf = parseJSON(s && s["header-formatting"]);
         var hl = parseJSON(s && s["data-highlighter"]);
         var link = !!(gf.font && gf.font.isUnderlined) || isPdf((s && s["column-header"]) || c.fieldName);
