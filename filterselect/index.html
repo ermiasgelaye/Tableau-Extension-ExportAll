@@ -11,6 +11,8 @@
   html, body { margin: 0; padding: 0; height: 100%; background: #fff; overflow: hidden;
     font-family: "Open Sans", Arial, sans-serif; font-size: 21.333px; color: #000; }
   .ctl { display: flex; flex-direction: column; height: 100%; }
+  /* Nothing is drawn until the box has its value, so a page never shows an empty box that then fills in. */
+  .ctl:not(.shown) { visibility: hidden; }
   .ctl.up { flex-direction: column-reverse; }
   button.box { flex: 1 0 auto; position: relative; display: flex; align-items: center; width: 100%;
     margin: 0; padding: 0 44px 0 12px; border: 2px solid #1a1a1a; border-radius: 4px; background: #fff; color: #1a1a1a; cursor: pointer;
@@ -112,7 +114,7 @@
   var inited = false;
   window.addEventListener("resize", function () { try { if (inited && txt.textContent) paint(); } catch (e) {} });
   function paint() {
-    var s = summary(); txt.textContent = s; box.setAttribute("aria-label", label + " : " + s); box.title = s;
+    var s = summary(); txt.textContent = s; ctl.classList.add("shown"); box.setAttribute("aria-label", label + " : " + s); box.title = s;
     // The type size never changes to make a value fit: the zone widths in the workbook are sized for the
     // longest value. If a value still cannot fit (very narrow screens) it ends with "…"; the full value
     // stays in the tooltip and in the accessible name.
@@ -442,7 +444,7 @@
       setTimeout(function () { if (!domain) loadDomain().catch(function () {}); }, 1200);
     });
   }).then(function () { box.disabled = false; markReady(); })
-    .catch(function () { box.disabled = true; box.classList.add("failed"); txt.textContent = L().missing; say(L().missing); });
+    .catch(function () { box.disabled = true; box.classList.add("failed"); ctl.classList.add("shown"); txt.textContent = L().missing; say(L().missing); });
 })();
 </script>
 </body>
