@@ -28,7 +28,7 @@
     background: #fff;
     color: #1a1a1a;
     font-family: "Open Sans", Arial, sans-serif;
-    font-size: 16px;   /* ODS 9.2.2 input text */
+    font-size: 21.333px;   /* 16 pt, the same size as Tableau's own Open Sans filter text */
     font-weight: 400;
     line-height: 1.5;
     text-align: left;
@@ -123,7 +123,7 @@
 
   var field = document.querySelector(".field");
   // show only once Open Sans is ready (or after 1.5 s), so text never redraws from Arial to Open Sans on screen
-  var fontReady = (document.fonts && document.fonts.load) ? Promise.race([document.fonts.load("16px 'Open Sans'"), new Promise(function (r) { setTimeout(r, 1500); })]).catch(function () {}) : Promise.resolve();
+  var fontReady = (document.fonts && document.fonts.load) ? Promise.race([document.fonts.load("21.333px 'Open Sans'"), new Promise(function (r) { setTimeout(r, 1500); })]).catch(function () {}) : Promise.resolve();
   tableau.extensions.initializeAsync().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en";
     document.documentElement.lang = lang;

@@ -13,10 +13,10 @@
     src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
   /* Ontario Design System 9.2.2 type scale: body 16px/1.6, labels 19px bold, buttons 18px semibold, table headers 18px bold,
      table cells 16px (numbers 17px), card headings 20px/1.5, inputs 16px/1.5 */
-  :root { --row: 44px; --head: 52px; --fs: 16px; --fs-label: 19px; --fs-btn: 18px; --fs-th: 18px; --fs-num: 17px; --fs-card: 20px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
+  :root { --row: 44px; --head: 52px; --fs: 21.333px; --fs-label: 21.333px; --fs-btn: 21.333px; --fs-th: 21.333px; --fs-num: 21.333px; --fs-card: 24px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--ink);
-    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.6; }   /* ODS body text; the 16 pt rule applies to Tableau's own text */
+    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.6; }   /* 21.333px = 16 pt, the same size as Tableau's own Open Sans filter text; nothing in the extension is smaller */
   .wrap { display: flex; flex-direction: column; height: 100%; }
   /* toolbar: search + record count */
   .bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 0 12px; }
@@ -288,10 +288,10 @@
   function textW(t, bold) {
     if (meas === null) { try { meas = document.createElement("canvas").getContext("2d") || false; } catch (e) { meas = false; } }
     if (!meas) return String(t).length * (bold ? 9.5 : 8.6);
-    meas.font = (bold ? "700 " + (cssVar("--fs-th") || "18px") : "400 " + (cssVar("--fs-num") || "17px")) + " 'Open Sans', Arial, sans-serif";   // headers 18px bold; cells measured at the larger number size
+    meas.font = (bold ? "700 " + (cssVar("--fs-th") || "21.333px") : "400 " + (cssVar("--fs-num") || "21.333px")) + " 'Open Sans', Arial, sans-serif";   // headers bold, cells regular, both 16 pt
     return meas.measureText(String(t)).width;
   }
-  var WRAP = 320;
+  var WRAP = 400;
   function autoWidths(list, data) {
     var sample = data.slice(0, 400);
     list.forEach(function (c) {
