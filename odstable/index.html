@@ -156,7 +156,8 @@
   .acard dt { display: inline; font-weight: 700; }
   .acard dd { display: inline; margin: 0 0 0 4px; }
   /* wide zones: the fields flow down two columns (same order, read top to bottom), so more whole cards fit */
-  @media (min-width: 900px) { .acard dl { columns: 2; column-gap: 40px; } .acard dl > div { break-inside: avoid; } }
+  /* card fields run in one column; setting cardColumns = 2 splits them into two on wide zones */
+  @media (min-width: 900px) { body.cols2 .acard dl { columns: 2; column-gap: 40px; } body.cols2 .acard dl > div { break-inside: avoid; } }
   .acard .st { margin: 0 0 12px; }
   .acard .st { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .acard .st .lbl { font-weight: 700; }
@@ -266,6 +267,7 @@
     // dropdown filters for the named fields, e.g. cardFilter = "Document type" (several: separate with |)
     // keyword search box above the cards (setting cardSearch = true): matches any shown field
     cardSearch = String(all.cardSearch || "").toLowerCase() === "true";
+    document.body.classList.toggle("cols2", String(all.cardColumns || "1").trim() === "2");
     cardFilters = String(all.cardFilter || "").split("|").map(function (x) { return x.trim(); }).filter(Boolean);
     document.body.classList.toggle("status-tinted", (all.statusStyle || "").toLowerCase() === "tinted");
     return { cols: cs, table: ts };
