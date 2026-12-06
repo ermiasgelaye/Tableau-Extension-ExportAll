@@ -9,11 +9,13 @@
     font-family: "Open Sans";
     font-style: normal;
     font-weight: 400;
-    font-display: swap;
+    font-display: block;
     src: url("open-sans-latin-400-normal.woff2") format("woff2");
   }
   html, body { margin: 0; padding: 0; height: 100%; background: #fff; overflow: hidden; }
   .field { box-sizing: border-box; height: 100%; width: 100%; }
+  /* nothing is drawn until the year is known: no grey empty box that then turns white and fills in */
+  .field:not(.shown) { visibility: hidden; }
   input {
     box-sizing: border-box;
     display: block;
@@ -119,12 +121,13 @@
   input.addEventListener("change", commit);
   input.addEventListener("blur", function () { if (!input.value.trim()) input.value = current; });
 
+  var field = document.querySelector(".field");
+  // show only once Open Sans is ready (or after 1.5 s), so text never redraws from Arial to Open Sans on screen
+  var fontReady = (document.fonts && document.fonts.load) ? Promise.race([document.fonts.load("16px 'Open Sans'"), new Promise(function (r) { setTimeout(r, 1500); })]).catch(function () {}) : Promise.resolve();
   tableau.extensions.initializeAsync().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en";
     document.documentElement.lang = lang;
     if (setting("border", "0") === "1") document.body.classList.add("bordered");
-    var pt = parseFloat(setting("fontSize", "16"));   // Tableau points: 16 pt = 21.33px
-    if (pt >= 9 && pt <= 30) input.style.fontSize = (pt * 4 / 3).toFixed(2) + "px";
     var label = setting("label", lang === "fr" ? "Année" : "Year");
     lbl.textContent = label;
     var name = setting("param", "");
@@ -137,11 +140,12 @@
       if (min !== null && max !== null) hint.textContent = T[lang].hint(min, max);
       show(p.currentValue.value);
       input.disabled = false;
+      fontReady.then(function () { field.classList.add("shown"); });
       p.addEventListener(tableau.TableauEventType.ParameterChanged, function (ev) {
         ev.getParameterAsync().then(function (np) { show(np.currentValue.value); });
       });
     });
-  }).catch(function () { say(T[lang].missing); });
+  }).catch(function () { say(T[lang].missing); }).then(function () { fontReady.then(function () { field.classList.add("shown"); }); });
 })();
 </script>
 </body>
