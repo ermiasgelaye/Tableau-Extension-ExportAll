@@ -272,6 +272,7 @@
     // keyword search box above the cards (setting cardSearch = true): matches any shown field
     cardSearch = String(all.cardSearch || "").toLowerCase() === "true";
     document.body.classList.toggle("cols2", String(all.cardColumns || "1").trim() === "2");
+    if (all.wideColumns != null) WIDE = String(all.wideColumns).split("|").map(function (n) { return norm(n.trim()); }).filter(Boolean);
     cardFilters = String(all.cardFilter || "").split("|").map(function (x) { return x.trim(); }).filter(Boolean);
     document.body.classList.toggle("status-tinted", (all.statusStyle || "").toLowerCase() === "tinted");
     return { cols: cs, table: ts };
@@ -292,6 +293,9 @@
     return meas.measureText(String(t)).width;
   }
   var WRAP = 400;
+  // columns of long prose (e.g. clause text) get a wider column before they wrap; setting "wideColumns" = names separated by |
+  var WIDE_WRAP = 900, WIDE = ["clause text", "texte de la clause"];
+  function isWide(n) { return WIDE.indexOf(norm(String(n || "").trim())) >= 0; }
   function autoWidths(list, data) {
     var sample = data.slice(0, 400);
     list.forEach(function (c) {
@@ -300,9 +304,10 @@
       var head = textW(c.name, true) + 18 + 24;   // sort icon + padding
       var cell = p85 + 24 + (c.link ? 22 : 0);
       // long plain-text columns are capped at WRAP px (never narrower than their header) and wrap instead
-      c.wrap = !c.num && !c.link && cell > WRAP;
-      if (c.wrap) cell = WRAP;
-      c.width = Math.round(Math.max(120, Math.min(640, Math.max(head, cell) + 4)));
+      var lim = isWide(c.name) ? WIDE_WRAP : WRAP;
+      c.wrap = !c.num && !c.link && cell > lim;
+      if (c.wrap) cell = lim;
+      c.width = Math.round(Math.max(120, Math.min(Math.max(640, lim), Math.max(head, cell) + 4)));
     });
   }
   function parseJSON(s) { try { return typeof s === "string" ? JSON.parse(s) : (s || {}); } catch (e) { return {}; } }
