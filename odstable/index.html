@@ -5,20 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ODS table</title>
 <style>
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: swap;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
     src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: swap;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: block;
     src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: block;
     src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
-  :root { --row: 44px; --head: 52px; --fs: 16px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
+  /* Ontario Design System 9.2.2 type scale: body 16px/1.6, labels 19px bold, buttons 18px semibold, table headers 18px bold,
+     table cells 16px (numbers 17px), card headings 20px/1.5, inputs 16px/1.5 */
+  :root { --row: 44px; --head: 52px; --fs: 16px; --fs-label: 19px; --fs-btn: 18px; --fs-th: 18px; --fs-num: 17px; --fs-card: 20px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--ink);
-    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.5; }   /* normal web body size; the 16 pt rule applies to Tableau's own text */
+    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.6; }   /* ODS body text; the 16 pt rule applies to Tableau's own text */
   .wrap { display: flex; flex-direction: column; height: 100%; }
   /* toolbar: search + record count */
   .bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 0 12px; }
-  .bar label { font-weight: 600; }
+  .bar label { font-size: var(--fs-label); font-weight: 700; line-height: 1.5; }
   .search { display: flex; align-items: center; gap: 8px; }
   .search input { height: 44px; width: 280px; max-width: 60vw; padding: 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); }
   .search input:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
@@ -30,17 +32,17 @@
   .count { font-size: var(--fs); flex: 1 1 auto; min-width: 0; }
   /* optional dropdown filters (setting cardFilter) */
   .cfilt { display: flex; align-items: center; gap: 8px; }
-  .cfilt label { font-weight: 600; }
+  .cfilt label { font-size: var(--fs-label); font-weight: 700; line-height: 1.5; }
   .cfilt select { height: 44px; min-width: 200px; max-width: 70vw; padding: 0 36px 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); background: #fff; }
   .cfilt select:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
   .tool { height: 44px; padding: 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff; color: var(--blue);
-    font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+    font: inherit; font-size: var(--fs-btn); font-weight: 600; line-height: 1.56; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
   .tool:hover { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
   .tool:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .tool[hidden] { display: none; }
   .colpanel { position: absolute; z-index: 5; min-width: 280px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow-y: auto;
     background: #fff; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.2); padding: 8px 0; }
-  .colpanel h2 { font-size: var(--fs); font-weight: 700; margin: 4px 16px 8px; }
+  .colpanel h2 { font-size: var(--fs-label); font-weight: 700; line-height: 1.5; margin: 4px 16px 8px; }
   .colpanel .row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; min-height: 44px; }
   .colpanel .row:hover { background: #f2f2f2; }
   .colpanel label { flex: 1 1 auto; display: flex; align-items: center; gap: 12px; cursor: pointer; }
@@ -54,14 +56,14 @@
   .colpanel .foot button { all: unset; color: var(--blue); text-decoration: underline; cursor: pointer; }
   .colpanel .foot button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   /* filter row under the column headers */
-  tr.filters th { height: 52px; background: #fff; border-bottom: 2px solid var(--ink); padding: 4px 8px; font-weight: 400; }
+  tr.filters th { height: 52px; background: #fff; border-bottom: 2px solid var(--ink); padding: 4px 8px; font-size: var(--fs); font-weight: 400; }
   tr.filters input { width: 100%; height: 40px; padding: 0 8px; border: 1px solid #4d4d4d; border-radius: 4px; font: inherit; color: var(--ink); }
   tr.filters input:focus { outline: 4px solid var(--focus); outline-offset: -1px; border-color: var(--ink); }
   tr.filters input.on { border: 2px solid var(--blue); }
   thead tr:first-child th { border-bottom: 1px solid var(--line); }
   thead tr:only-child th { border-bottom: 2px solid var(--ink); }
-  /* horizontal scrollbar, directly below the table (nothing sits between the pager and the column headers) */
-  .hscroll { flex: 0 0 auto; overflow-x: scroll; overflow-y: hidden; height: 18px; border: 1px solid var(--line); border-top: 0;
+  /* horizontal scrollbar directly above the column headers, always visible */
+  .hscroll { flex: 0 0 auto; overflow-x: scroll; overflow-y: hidden; height: 18px; border: 1px solid var(--line); border-bottom: 0;
     background: var(--grey); scrollbar-width: auto; scrollbar-color: #4d4d4d var(--grey); }
   .hscroll::-webkit-scrollbar { height: 16px; }
   .hscroll::-webkit-scrollbar-track { background: var(--grey); }
@@ -69,7 +71,7 @@
   .hscroll::-webkit-scrollbar-thumb:hover { background: var(--ink); }
   .hscroll:focus-visible { outline: 4px solid var(--focus); outline-offset: -2px; }
   .hscroll > div { height: 1px; }
-  .hscroll.none { display: none; }
+  /* always shown, even when the table fits, so the control is always in the same place */
   /* table: no vertical scroll inside; its own horizontal scrollbar is hidden (the top one drives it) */
   .grid { flex: 0 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line);
     scrollbar-width: none; }
@@ -77,18 +79,20 @@
   table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
   th, td { height: var(--row); padding: 0 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     border-bottom: 1px solid var(--line); vertical-align: middle; }
-  th { height: var(--head); background: var(--grey); font-weight: 700; border-bottom: 2px solid var(--ink); position: relative; }
+  th { height: var(--head); background: var(--grey); font-size: var(--fs-th); line-height: 1.5; font-weight: 700; border-bottom: 2px solid var(--ink); position: relative; }
   th button { all: unset; display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; cursor: pointer; font-weight: 700;
     overflow: hidden; text-overflow: ellipsis; }
   th button span.t { overflow: hidden; text-overflow: ellipsis; }
-  th button:focus-visible { outline: 4px solid var(--focus); outline-offset: -4px; }
+  th button:focus-visible { outline: 4px solid #00478f; outline-offset: -4px; }   /* dark blue: 3:1+ against the grey header (WCAG 1.4.11) */
   th svg { flex: 0 0 auto; width: 12px; height: 12px; }
   th svg.un { opacity: .6; }
   th[aria-sort] svg { opacity: 1; }
   th[aria-sort="descending"] svg { transform: rotate(180deg); }
   tbody tr:nth-child(even) td { background: #fafafa; }
   tbody tr:hover td { background: #e8f0fa; }
-  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  /* long text columns (Employer, Union…) are capped in width and wrap inside the cell, so the full text stays visible */
+  td.wr { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; padding-top: 8px; padding-bottom: 8px; line-height: 1.6; }
+  td.num { font-size: var(--fs-num); text-align: right; font-variant-numeric: tabular-nums; }
   td a, td .lnk { color: var(--blue); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; }
   td a:hover, td .lnk:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
   td a:visited { color: #551a8b; }
@@ -99,7 +103,7 @@
   /* pagination */
   .pager { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; }
   .pager button { min-width: 44px; height: 44px; padding: 0 12px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
-    color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+    color: var(--blue); font: inherit; font-size: var(--fs-btn); font-weight: 600; line-height: 1.56; cursor: pointer; }
   .pager button:hover:not([disabled]):not([aria-current]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
   .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .pager button[aria-current="page"] { background: var(--blue); color: #fff; cursor: default; }
@@ -119,7 +123,7 @@
   .cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .cards[hidden] { display: none; }
   .card { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px; padding: 12px 16px; margin: 0 0 12px; }
-  .card h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
+  .card h3 { margin: 0 0 8px; font-size: var(--fs-card); line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; }
   .card dl { margin: 0; display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: 4px 12px; }
   .card dt { font-weight: 600; overflow-wrap: anywhere; }
   .card dd { margin: 0; overflow-wrap: anywhere; }
@@ -127,7 +131,7 @@
   .card a:focus-visible, .card .lnk:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .card .lnk { color: var(--blue); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; }
   .more { display: block; width: 100%; height: 48px; margin: 4px 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
-    color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+    color: var(--blue); font: inherit; font-size: var(--fs-btn); font-weight: 600; line-height: 1.56; cursor: pointer; }
   .more:hover { background: #e8f0fa; }
   .more:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   body.cardmode .hscroll, body.cardmode .grid, body.cardmode .pager, body.cardmode #colBtn { display: none !important; }
@@ -142,7 +146,7 @@
   .deck.fill > li:last-child { margin-bottom: 0; }
   .deck > li { margin: 0 0 16px; }
   .acard { border: 1px solid var(--line); border-radius: 4px; padding: 20px 24px; background: #fff; }
-  .acard h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .acard h3 { margin: 0 0 8px; font-size: var(--fs-card); line-height: 1.5; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
   .acard h3:focus { outline: 4px solid var(--focus); outline-offset: 4px; }
   .acard .doc { margin: 0 0 16px; }
   .acard .doc .lbl { font-weight: 700; }
@@ -201,8 +205,8 @@
   <div class="sr-only" id="fhint"></div>
   <div class="cards" id="cards" hidden></div>
   <nav class="pager bottom" id="pager2" hidden></nav>
+  <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="hsInner"></div></div>
   <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
-  <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid"><div id="hsInner"></div></div>
   <div class="colpanel" id="colPanel" role="dialog" aria-labelledby="colHead" hidden></div>
   <div class="msg" id="msg" hidden></div>
 </div>
@@ -280,12 +284,14 @@
   }
   // column widths follow the content: the header and the longest value, so text shows in full (120-640 px; longer text gets a tooltip)
   var meas = null;
+  function cssVar(n) { try { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); } catch (e) { return ""; } }
   function textW(t, bold) {
     if (meas === null) { try { meas = document.createElement("canvas").getContext("2d") || false; } catch (e) { meas = false; } }
     if (!meas) return String(t).length * (bold ? 9.5 : 8.6);
-    meas.font = (bold ? "700 " : "400 ") + (getComputedStyle(document.body).fontSize || "16px") + " 'Open Sans', Arial, sans-serif";
+    meas.font = (bold ? "700 " + (cssVar("--fs-th") || "18px") : "400 " + (cssVar("--fs-num") || "17px")) + " 'Open Sans', Arial, sans-serif";   // headers 18px bold; cells measured at the larger number size
     return meas.measureText(String(t)).width;
   }
+  var WRAP = 320;
   function autoWidths(list, data) {
     var sample = data.slice(0, 400);
     list.forEach(function (c) {
@@ -293,6 +299,9 @@
       var p85 = ws.length ? ws[ws.length - 1] : 0;   // longest value
       var head = textW(c.name, true) + 18 + 24;   // sort icon + padding
       var cell = p85 + 24 + (c.link ? 22 : 0);
+      // long plain-text columns are capped at WRAP px (never narrower than their header) and wrap instead
+      c.wrap = !c.num && !c.link && cell > WRAP;
+      if (c.wrap) cell = WRAP;
       c.width = Math.round(Math.max(120, Math.min(640, Math.max(head, cell) + 4)));
     });
   }
@@ -482,7 +491,7 @@
     cols.forEach(function (c, ci) {
       if (hiddenCols[c.name]) return;
       var w = Math.floor(c.width * grow);
-      var col = document.createElement("col"); col.style.width = w + "px"; cg.appendChild(col); total += w;
+      c.drawn = w; var col = document.createElement("col"); col.style.width = w + "px"; cg.appendChild(col); total += w;
       var h = document.createElement("th"); h.scope = "col"; h.title = c.name;
       if (ci === sortCol) h.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending");
       var b = document.createElement("button"); b.type = "button";
@@ -516,7 +525,7 @@
     var real = $("tbl").offsetWidth;
     if (grow > 1 && real > avail + 1) {
       var over = real - total, cs = cg.querySelectorAll("col"), g2 = Math.max(1, (avail - over) / base), k = 0; total = 0;
-      cols.forEach(function (c) { if (hiddenCols[c.name]) return; var w = Math.floor(c.width * g2); cs[k++].style.width = w + "px"; total += w; });
+      cols.forEach(function (c) { if (hiddenCols[c.name]) return; var w = Math.floor(c.width * g2); c.drawn = w; cs[k++].style.width = w + "px"; total += w; });
       $("tbl").style.width = total + "px";
     }
     $("hsInner").style.width = $("tbl").offsetWidth + "px";
@@ -668,14 +677,39 @@
     $("pager").style.display = "flex"; renderPager(9999); // provisional, to measure its height
     syncScroll();   // show or collapse the scrollbar first, so the rows are sized for the space that is really left
     var avail = window.innerHeight - $("bar").offsetHeight - $("hs").offsetHeight - ($("th").offsetHeight || headH) - 4;
+    var first = tStart(page);
     perPage = Math.max(3, Math.floor(avail / rowH));
-    var pages = Math.max(1, Math.ceil(view.length / perPage));
-    if (page > pages - 1) page = pages - 1;
-    renderBody(); renderPager(pages); syncScroll();
+    lastAvail = avail; lastRowH = rowH;
+    starts = [0]; greedy(0);
+    page = pageOf(first);
+    renderBody(); renderPager(starts.length); syncScroll();
+  }
+  // Pages: wrapped rows are taller, so each page holds as many rows as fit its height (estimated from the text
+  // widths, then checked against the drawn rows). starts[p] = index in view of the first row of page p.
+  var starts = [0], lineH = 25.6, lastAvail = 0, lastRowH = 44;
+  function tStart(p) { return starts[p] || 0; }
+  function tEnd(p) { return p + 1 < starts.length ? starts[p + 1] : view.length; }
+  function pageOf(i) { for (var p = starts.length - 1; p > 0; p--) if (starts[p] <= i) return p; return 0; }
+  function estH(r) {
+    var lines = 1;
+    cols.forEach(function (c) {
+      if (!c.wrap || hiddenCols[c.name]) return;
+      var t = r.cells[c.i] && r.cells[c.i].formattedValue; if (t == null) return;
+      lines = Math.max(lines, Math.ceil((textW(String(t), false) * 16 / 17 + 4) / Math.max(40, (c.drawn || c.width) - 24)));
+    });
+    return lines > 1 ? Math.max(lastRowH, lines * lineH + 17) : lastRowH;
+  }
+  function greedy(from) {
+    var used = 0;
+    for (var i = from; i < view.length; i++) {
+      var h = estH(view[i]);
+      if (used + h > lastAvail && i > starts[starts.length - 1]) { starts.push(i); used = 0; }
+      used += h;
+    }
   }
   function renderBody() {
     var tb = $("tb"); tb.textContent = "";
-    var start = page * perPage, slice = view.slice(start, start + perPage);
+    var start = tStart(page), slice = view.slice(start, tEnd(page));
     if (!slice.length) {
       var tr = document.createElement("tr"), td = document.createElement("td");
       td.colSpan = Math.max(1, cols.filter(function (c) { return !hiddenCols[c.name]; }).length); td.className = "empty"; td.textContent = L.none; tr.appendChild(td); tb.appendChild(tr);
@@ -686,7 +720,7 @@
         if (hiddenCols[c.name]) return;
         var td = document.createElement("td"), v = r.cells[c.i], txt = v.formattedValue == null ? "" : String(v.formattedValue);
         if (txt === "Null" || txt === "%null%") txt = "";
-        if (c.num) td.className = "num";
+        if (c.num) td.className = "num"; else if (c.wrap) td.className = "wr";   // not "wrap": that is the page container class
         if (c.align === "right") td.style.textAlign = "right";
         var href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
         if (c.link && /^https?:\/\//i.test(href) && !c.na.test(txt.trim())) {
@@ -705,7 +739,17 @@
       });
       tb.appendChild(tr);
     });
-    var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + perPage);
+    // check the estimate against the drawn rows: if this page is too tall, end it earlier and re-split the rest
+    if (lastAvail && slice.length > 1) {
+      var trs = tb.querySelectorAll("tr"), used = 0, k = 0;
+      for (; k < trs.length; k++) { used += trs[k].getBoundingClientRect().height; if (used > lastAvail + 1) break; }
+      if (k < trs.length && k > 0) {
+        for (var m = trs.length - 1; m >= k; m--) tb.removeChild(trs[m]);
+        starts = starts.slice(0, page + 1); starts.push(start + k); greedy(start + k);
+        slice = slice.slice(0, k); renderPager(starts.length);
+      }
+    }
+    var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + slice.length);
     $("count").textContent = L.showing(a, z, n);
     $("cap").textContent = L.showing(a, z, n);
   }
@@ -719,7 +763,7 @@
   }
   function renderPager(pages, target) {
     var p = target || $("pager"), bottom = !!target; p.textContent = "";
-    if (pages === 9999) { pages = Math.max(1, Math.ceil(view.length / Math.max(perPage, 1))); }
+    if (pages === 9999) { pages = deck ? Math.max(1, Math.ceil(view.length / Math.max(perPage, 1))) : Math.max(starts.length, Math.ceil(view.length / Math.max(perPage, 1))); }
     if (bottom) p.hidden = !deck;
     if (pages <= 1) { p.style.display = "none"; return; }
     p.style.display = "flex";
@@ -749,9 +793,9 @@
       say(L.showing(page * perPage + 1, Math.min(view.length, (page + 1) * perPage), view.length));
       return;
     }
-    page = Math.max(0, Math.min(pages - 1, n)); renderBody(); renderPager(pages);
+    page = Math.max(0, Math.min(starts.length - 1, n)); renderBody(); renderPager(starts.length);
     var cur = $("pager").querySelector('[aria-current="page"]'); if (cur) cur.focus();
-    say(L.showing(page * perPage + 1, Math.min(view.length, (page + 1) * perPage), view.length));
+    say(L.showing(tStart(page) + 1, Math.min(view.length, tEnd(page)), view.length));
   }
   // clicking a link selects the row's mark, which runs the workbook's own URL action (opens the PDF)
   function openRow(r) {
@@ -813,16 +857,18 @@
   document.addEventListener("mousedown", function (e) { if (!$("colPanel").hidden && !$("colPanel").contains(e.target) && !$("colBtn").contains(e.target)) panel(false); });
   $("clr").addEventListener("click", function () { filters = {}; pick = {}; buildPicks(); apply(true); $("q").focus(); });
 
-  // ---------- scrollbar under the table kept in step with it ----------
+  // ---------- scrollbar above the table kept in step with it ----------
   var lock = false;
   function syncScroll() {
     var g = $("grid"), h = $("hs");
     $("hsInner").style.width = Math.max(g.scrollWidth, $("tbl").offsetWidth) + "px";   // the bar's range is the table's drawn width
     h.classList.toggle("none", g.scrollWidth <= g.clientWidth + 1);
-    h.scrollLeft = g.scrollLeft;
+    h.scrollLeft = g.scrollLeft; pct();
   }
+  // scrollbar position for screen readers (WCAG 4.1.2: a role=scrollbar needs its current value)
+  function pct() { var g = $("grid"), m = g.scrollWidth - g.clientWidth; $("hs").setAttribute("aria-valuenow", String(m > 0 ? Math.round(g.scrollLeft * 100 / m) : 0)); }
   $("hs").addEventListener("scroll", function () { if (lock) return; lock = true; $("grid").scrollLeft = $("hs").scrollLeft; lock = false; });
-  $("grid").addEventListener("scroll", function () { if (lock) return; lock = true; $("hs").scrollLeft = $("grid").scrollLeft; lock = false; });
+  $("grid").addEventListener("scroll", function () { pct(); if (lock) return; lock = true; $("hs").scrollLeft = $("grid").scrollLeft; lock = false; });
   $("hs").addEventListener("keydown", function (e) {
     var g = $("grid");
     if (e.key === "ArrowRight") { g.scrollLeft += 80; e.preventDefault(); }

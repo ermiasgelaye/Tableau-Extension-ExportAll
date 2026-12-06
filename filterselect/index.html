@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Filter</title>
 <style>
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: swap;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
     src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; height: 100%; background: #fff; overflow: hidden;
-    font-family: "Open Sans", Arial, sans-serif; font-size: 21.333px; color: #000; }
+    font-family: "Open Sans", Arial, sans-serif; font-size: 16px; line-height: 1.5; color: #000; }   /* ODS 9.2.2: inputs and dropdowns 16px, buttons 18px semibold */
   .ctl { display: flex; flex-direction: column; height: 100%; }
   /* Nothing is drawn until the box has its value, so a page never shows an empty box that then fills in. */
   .ctl:not(.shown) { visibility: hidden; }
@@ -49,7 +49,7 @@
   .actions { flex: 0 0 auto; display: flex; justify-content: flex-end; padding-top: 8px; }
   .actions[hidden] { display: none; }
   .done { height: 40px; min-width: 110px; padding: 0 18px; border: 2px solid #0066cc; border-radius: 4px;
-    background: #0066cc; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    background: #0066cc; color: #fff; font: inherit; font-size: 18px; font-weight: 600; line-height: 1.56; cursor: pointer; }
   .done:hover { background: #004c99; border-color: #004c99; }
   .done:focus-visible { outline: 3px solid #009adb; outline-offset: 2px; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
@@ -112,9 +112,11 @@
   // Tableau resizes the zone while the page opens, before the settings are read: redraw only once they are
   // known, so a box never flashes the default language ("Tous" on an English page) or a placeholder.
   var inited = false;
+  // show only once Open Sans is ready (or after 1.5 s), so text never redraws from Arial to Open Sans on screen
+  var fontReady = (document.fonts && document.fonts.load) ? Promise.race([document.fonts.load("16px 'Open Sans'"), new Promise(function (r) { setTimeout(r, 1500); })]).catch(function () {}) : Promise.resolve();
   window.addEventListener("resize", function () { try { if (inited && txt.textContent) paint(); } catch (e) {} });
   function paint() {
-    var s = summary(); txt.textContent = s; ctl.classList.add("shown"); box.setAttribute("aria-label", label + " : " + s); box.title = s;
+    var s = summary(); txt.textContent = s; fontReady.then(function () { ctl.classList.add("shown"); }); box.setAttribute("aria-label", label + " : " + s); box.title = s;
     // The type size never changes to make a value fit: the zone widths in the workbook are sized for the
     // longest value. If a value still cannot fit (very narrow screens) it ends with "…"; the full value
     // stays in the tooltip and in the accessible name.
@@ -377,8 +379,8 @@
     q.placeholder = L().search; $("qlbl").textContent = L().search + " – " + label;
     list.setAttribute("aria-label", label); if (multi) list.setAttribute("aria-multiselectable", "true");
     done.textContent = L().ok;
-    var pt = parseFloat(setting("fontSize", "16"));   // Tableau points: 16 pt = 21.33px
-    if (pt >= 9 && pt <= 30) document.body.style.fontSize = (pt * 4 / 3).toFixed(2) + "px";
+    // text size is fixed at the ODS input size (16px); the old "fontSize" setting (Tableau points) no longer
+    // resizes the text after the page has opened
     SEARCH_MIN = parseInt(setting("searchMin", "15"), 10) || 15;
     var d = dash();
     cacheKey = "fs2:" + d.name + ":" + myId + ":" + fieldName + ":" + lang;
