@@ -60,8 +60,8 @@
   tr.filters input.on { border: 2px solid var(--blue); }
   thead tr:first-child th { border-bottom: 1px solid var(--line); }
   thead tr:only-child th { border-bottom: 2px solid var(--ink); }
-  /* top horizontal scrollbar, directly above the column headers */
-  .hscroll { flex: 0 0 auto; overflow-x: scroll; overflow-y: hidden; height: 18px; border: 1px solid var(--line); border-bottom: 0;
+  /* horizontal scrollbar, directly below the table (nothing sits between the pager and the column headers) */
+  .hscroll { flex: 0 0 auto; overflow-x: scroll; overflow-y: hidden; height: 18px; border: 1px solid var(--line); border-top: 0;
     background: var(--grey); scrollbar-width: auto; scrollbar-color: #4d4d4d var(--grey); }
   .hscroll::-webkit-scrollbar { height: 16px; }
   .hscroll::-webkit-scrollbar-track { background: var(--grey); }
@@ -69,9 +69,9 @@
   .hscroll::-webkit-scrollbar-thumb:hover { background: var(--ink); }
   .hscroll:focus-visible { outline: 4px solid var(--focus); outline-offset: -2px; }
   .hscroll > div { height: 1px; }
-  .hscroll.none { visibility: hidden; }
+  .hscroll.none { display: none; }
   /* table: no vertical scroll inside; its own horizontal scrollbar is hidden (the top one drives it) */
-  .grid { flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line);
+  .grid { flex: 0 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line);
     scrollbar-width: none; }
   .grid::-webkit-scrollbar { display: none; }
   table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
@@ -176,6 +176,7 @@
   .acard dd.na { color: #4d4d4d; }
   .search[hidden] { display: none; }
   .pager.bottom { justify-content: flex-end; padding: 4px 0 8px; }
+  body:not(.deck) #pager2 { display: none !important; }   /* the bottom pager is for cards only; in tables it left a 12 px gap above the headers */
   @media (max-width: 600px) { .acard { padding: 16px; } }
   @media (max-width: 380px) { .card dl { grid-template-columns: 1fr; } .card dd { margin-bottom: 6px; } }
   @media (forced-colors: active) { .acard { border-color: CanvasText; } .status { border: 1px solid CanvasText; border-left: 6px solid CanvasText; } }
@@ -197,10 +198,10 @@
     </div>
   </div>
   <div class="sr-only" id="fhint"></div>
-  <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid"><div id="hsInner"></div></div>
   <div class="cards" id="cards" hidden></div>
   <nav class="pager bottom" id="pager2" hidden></nav>
   <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+  <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid"><div id="hsInner"></div></div>
   <div class="colpanel" id="colPanel" role="dialog" aria-labelledby="colHead" hidden></div>
   <div class="msg" id="msg" hidden></div>
 </div>
@@ -663,6 +664,7 @@
     var cs = getComputedStyle(document.documentElement);
     var rowH = parseFloat(cs.getPropertyValue("--row")) || 44, headH = parseFloat(cs.getPropertyValue("--head")) || 52;
     $("pager").style.display = "flex"; renderPager(9999); // provisional, to measure its height
+    syncScroll();   // show or collapse the scrollbar first, so the rows are sized for the space that is really left
     var avail = window.innerHeight - $("bar").offsetHeight - $("hs").offsetHeight - ($("th").offsetHeight || headH) - 4;
     perPage = Math.max(3, Math.floor(avail / rowH));
     var pages = Math.max(1, Math.ceil(view.length / perPage));
@@ -809,7 +811,7 @@
   document.addEventListener("mousedown", function (e) { if (!$("colPanel").hidden && !$("colPanel").contains(e.target) && !$("colBtn").contains(e.target)) panel(false); });
   $("clr").addEventListener("click", function () { filters = {}; pick = {}; buildPicks(); apply(true); $("q").focus(); });
 
-  // ---------- top scrollbar kept in step with the table ----------
+  // ---------- scrollbar under the table kept in step with it ----------
   var lock = false;
   function syncScroll() {
     var g = $("grid"), h = $("hs");
