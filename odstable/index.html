@@ -90,6 +90,8 @@
   th[aria-sort="descending"] svg { transform: rotate(180deg); }
   tbody tr:nth-child(even) td { background: #fafafa; }
   tbody tr:hover td { background: #e8f0fa; }
+  /* long text columns (Employer, Union…) are capped in width and wrap inside the cell, so the full text stays visible */
+  td.wr { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; padding-top: 8px; padding-bottom: 8px; line-height: 1.6; }
   td.num { font-size: var(--fs-num); text-align: right; font-variant-numeric: tabular-nums; }
   td a, td .lnk { color: var(--blue); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; }
   td a:hover, td .lnk:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
@@ -289,6 +291,7 @@
     meas.font = (bold ? "700 " + (cssVar("--fs-th") || "18px") : "400 " + (cssVar("--fs-num") || "17px")) + " 'Open Sans', Arial, sans-serif";   // headers 18px bold; cells measured at the larger number size
     return meas.measureText(String(t)).width;
   }
+  var WRAP = 320;
   function autoWidths(list, data) {
     var sample = data.slice(0, 400);
     list.forEach(function (c) {
@@ -296,6 +299,9 @@
       var p85 = ws.length ? ws[ws.length - 1] : 0;   // longest value
       var head = textW(c.name, true) + 18 + 24;   // sort icon + padding
       var cell = p85 + 24 + (c.link ? 22 : 0);
+      // long plain-text columns are capped at WRAP px (never narrower than their header) and wrap instead
+      c.wrap = !c.num && !c.link && cell > WRAP;
+      if (c.wrap) cell = WRAP;
       c.width = Math.round(Math.max(120, Math.min(640, Math.max(head, cell) + 4)));
     });
   }
@@ -485,7 +491,7 @@
     cols.forEach(function (c, ci) {
       if (hiddenCols[c.name]) return;
       var w = Math.floor(c.width * grow);
-      var col = document.createElement("col"); col.style.width = w + "px"; cg.appendChild(col); total += w;
+      c.drawn = w; var col = document.createElement("col"); col.style.width = w + "px"; cg.appendChild(col); total += w;
       var h = document.createElement("th"); h.scope = "col"; h.title = c.name;
       if (ci === sortCol) h.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending");
       var b = document.createElement("button"); b.type = "button";
@@ -519,7 +525,7 @@
     var real = $("tbl").offsetWidth;
     if (grow > 1 && real > avail + 1) {
       var over = real - total, cs = cg.querySelectorAll("col"), g2 = Math.max(1, (avail - over) / base), k = 0; total = 0;
-      cols.forEach(function (c) { if (hiddenCols[c.name]) return; var w = Math.floor(c.width * g2); cs[k++].style.width = w + "px"; total += w; });
+      cols.forEach(function (c) { if (hiddenCols[c.name]) return; var w = Math.floor(c.width * g2); c.drawn = w; cs[k++].style.width = w + "px"; total += w; });
       $("tbl").style.width = total + "px";
     }
     $("hsInner").style.width = $("tbl").offsetWidth + "px";
@@ -671,14 +677,39 @@
     $("pager").style.display = "flex"; renderPager(9999); // provisional, to measure its height
     syncScroll();   // show or collapse the scrollbar first, so the rows are sized for the space that is really left
     var avail = window.innerHeight - $("bar").offsetHeight - $("hs").offsetHeight - ($("th").offsetHeight || headH) - 4;
+    var first = tStart(page);
     perPage = Math.max(3, Math.floor(avail / rowH));
-    var pages = Math.max(1, Math.ceil(view.length / perPage));
-    if (page > pages - 1) page = pages - 1;
-    renderBody(); renderPager(pages); syncScroll();
+    lastAvail = avail; lastRowH = rowH;
+    starts = [0]; greedy(0);
+    page = pageOf(first);
+    renderBody(); renderPager(starts.length); syncScroll();
+  }
+  // Pages: wrapped rows are taller, so each page holds as many rows as fit its height (estimated from the text
+  // widths, then checked against the drawn rows). starts[p] = index in view of the first row of page p.
+  var starts = [0], lineH = 25.6, lastAvail = 0, lastRowH = 44;
+  function tStart(p) { return starts[p] || 0; }
+  function tEnd(p) { return p + 1 < starts.length ? starts[p + 1] : view.length; }
+  function pageOf(i) { for (var p = starts.length - 1; p > 0; p--) if (starts[p] <= i) return p; return 0; }
+  function estH(r) {
+    var lines = 1;
+    cols.forEach(function (c) {
+      if (!c.wrap || hiddenCols[c.name]) return;
+      var t = r.cells[c.i] && r.cells[c.i].formattedValue; if (t == null) return;
+      lines = Math.max(lines, Math.ceil((textW(String(t), false) * 16 / 17 + 4) / Math.max(40, (c.drawn || c.width) - 24)));
+    });
+    return lines > 1 ? Math.max(lastRowH, lines * lineH + 17) : lastRowH;
+  }
+  function greedy(from) {
+    var used = 0;
+    for (var i = from; i < view.length; i++) {
+      var h = estH(view[i]);
+      if (used + h > lastAvail && i > starts[starts.length - 1]) { starts.push(i); used = 0; }
+      used += h;
+    }
   }
   function renderBody() {
     var tb = $("tb"); tb.textContent = "";
-    var start = page * perPage, slice = view.slice(start, start + perPage);
+    var start = tStart(page), slice = view.slice(start, tEnd(page));
     if (!slice.length) {
       var tr = document.createElement("tr"), td = document.createElement("td");
       td.colSpan = Math.max(1, cols.filter(function (c) { return !hiddenCols[c.name]; }).length); td.className = "empty"; td.textContent = L.none; tr.appendChild(td); tb.appendChild(tr);
@@ -689,7 +720,7 @@
         if (hiddenCols[c.name]) return;
         var td = document.createElement("td"), v = r.cells[c.i], txt = v.formattedValue == null ? "" : String(v.formattedValue);
         if (txt === "Null" || txt === "%null%") txt = "";
-        if (c.num) td.className = "num";
+        if (c.num) td.className = "num"; else if (c.wrap) td.className = "wr";   // not "wrap": that is the page container class
         if (c.align === "right") td.style.textAlign = "right";
         var href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
         if (c.link && /^https?:\/\//i.test(href) && !c.na.test(txt.trim())) {
@@ -708,7 +739,17 @@
       });
       tb.appendChild(tr);
     });
-    var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + perPage);
+    // check the estimate against the drawn rows: if this page is too tall, end it earlier and re-split the rest
+    if (lastAvail && slice.length > 1) {
+      var trs = tb.querySelectorAll("tr"), used = 0, k = 0;
+      for (; k < trs.length; k++) { used += trs[k].getBoundingClientRect().height; if (used > lastAvail + 1) break; }
+      if (k < trs.length && k > 0) {
+        for (var m = trs.length - 1; m >= k; m--) tb.removeChild(trs[m]);
+        starts = starts.slice(0, page + 1); starts.push(start + k); greedy(start + k);
+        slice = slice.slice(0, k); renderPager(starts.length);
+      }
+    }
+    var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + slice.length);
     $("count").textContent = L.showing(a, z, n);
     $("cap").textContent = L.showing(a, z, n);
   }
@@ -722,7 +763,7 @@
   }
   function renderPager(pages, target) {
     var p = target || $("pager"), bottom = !!target; p.textContent = "";
-    if (pages === 9999) { pages = Math.max(1, Math.ceil(view.length / Math.max(perPage, 1))); }
+    if (pages === 9999) { pages = deck ? Math.max(1, Math.ceil(view.length / Math.max(perPage, 1))) : Math.max(starts.length, Math.ceil(view.length / Math.max(perPage, 1))); }
     if (bottom) p.hidden = !deck;
     if (pages <= 1) { p.style.display = "none"; return; }
     p.style.display = "flex";
@@ -752,9 +793,9 @@
       say(L.showing(page * perPage + 1, Math.min(view.length, (page + 1) * perPage), view.length));
       return;
     }
-    page = Math.max(0, Math.min(pages - 1, n)); renderBody(); renderPager(pages);
+    page = Math.max(0, Math.min(starts.length - 1, n)); renderBody(); renderPager(starts.length);
     var cur = $("pager").querySelector('[aria-current="page"]'); if (cur) cur.focus();
-    say(L.showing(page * perPage + 1, Math.min(view.length, (page + 1) * perPage), view.length));
+    say(L.showing(tStart(page) + 1, Math.min(view.length, tEnd(page)), view.length));
   }
   // clicking a link selects the row's mark, which runs the workbook's own URL action (opens the PDF)
   function openRow(r) {
