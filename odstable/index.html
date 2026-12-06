@@ -134,6 +134,11 @@
   body.deck .hscroll, body.deck .grid, body.deck #colBtn { display: none !important; }
   body.deck .cards { overflow-y: auto; }
   .deck { list-style: none; margin: 0; padding: 0; }
+  /* a full page: whole cards only, stretched evenly to the bottom of the zone (no scroll bar, no empty band) */
+  .deck.fill { display: flex; flex-direction: column; min-height: 100%; }
+  .deck.fill > li { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .deck.fill > li > article { flex: 1 1 auto; margin-bottom: 0; }
+  .deck.fill > li:last-child { margin-bottom: 0; }
   .deck > li { margin: 0 0 16px; }
   .acard { border: 1px solid var(--line); border-radius: 4px; padding: 20px 24px; background: #fff; }
   .acard h3 { margin: 0 0 8px; font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
@@ -149,6 +154,8 @@
   .acard dl > div { margin: 0 0 6px; overflow-wrap: anywhere; }
   .acard dt { display: inline; font-weight: 700; }
   .acard dd { display: inline; margin: 0 0 0 4px; }
+  /* wide zones: the fields flow down two columns (same order, read top to bottom), so more whole cards fit */
+  @media (min-width: 900px) { .acard dl { columns: 2; column-gap: 40px; } .acard dl > div { break-inside: avoid; } }
   .acard .st { margin: 0 0 12px; }
   .acard .st { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .acard .st .lbl { font-weight: 700; }
@@ -202,7 +209,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var T = {
-    en: { search: "Search", searchPh: "Search this table", prev: "Previous", next: "Next", page: "Page", of: "of",
+    en: { search: "Search", searchPh: "Search this table", searchCards: "Search by keyword", prev: "Previous", next: "Next", page: "Page", of: "of",
           showing: function (a, b, n) { return "Showing " + a + "–" + b + " of " + n.toLocaleString("en-CA") + " records"; },
           none: "No records match.", nav: "Table pages", scroll: "Scroll the table left or right",
           sortAsc: "sorted ascending", sortDesc: "sorted descending", sortHint: "Select to sort",
@@ -215,7 +222,7 @@
           shown: function (a, n) { return "Showing " + a + " of " + n.toLocaleString("en-CA") + " records"; },
           record: function (k) { return "Record " + k; },
           empty: "Not available", all: "All", results: "Results", navTop: "Results pages", navBottom: "Results pages, bottom" },
-    fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
+    fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", searchCards: "Rechercher par mot-clé", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
           showing: function (a, b, n) { return "Affichage de " + a + " à " + b + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           none: "Aucun enregistrement ne correspond.", nav: "Pages du tableau", scroll: "Faire défiler le tableau vers la gauche ou la droite",
           sortAsc: "tri croissant", sortDesc: "tri décroissant", sortHint: "Sélectionner pour trier",
@@ -238,7 +245,7 @@
     b.textContent = t; return b;
   }
   var ws = null, cols = [], rows = [], view = [], page = 0, perPage = 10, sortCol = -1, sortDir = 1, term = "";
-  var hiddenIdx = [], urlIdx = null, userSort = false, docFirst = true, cardFilters = [], pick = {};
+  var hiddenIdx = [], urlIdx = null, userSort = false, docFirst = true, cardFilters = [], pick = {}, cardSearch = false;
   var showSearch = true, showFilters = false, filterMode = "startswith", filters = {}, hiddenCols = {}, orderOverride = null, store = "";
 
   // ---------- settings written by Tableau's own Table extension (kept as-is) ----------
@@ -255,6 +262,8 @@
     // rows that have a document (a working PDF link) are listed first unless docFirst = false
     docFirst = String(all.docFirst || "").toLowerCase() !== "false";
     // dropdown filters for the named fields, e.g. cardFilter = "Document type" (several: separate with |)
+    // keyword search box above the cards (setting cardSearch = true): matches any shown field
+    cardSearch = String(all.cardSearch || "").toLowerCase() === "true";
     cardFilters = String(all.cardFilter || "").split("|").map(function (x) { return x.trim(); }).filter(Boolean);
     document.body.classList.toggle("status-tinted", (all.statusStyle || "").toLowerCase() === "tinted");
     return { cols: cs, table: ts };
@@ -318,7 +327,7 @@
     $("searchBox").hidden = !showSearch; $("qlbl").textContent = L.search; $("q").placeholder = L.searchPh;
     $("hs").setAttribute("aria-label", L.scroll); $("pager").setAttribute("aria-label", deck ? L.navTop : L.nav);
     $("pager2").setAttribute("aria-label", L.navBottom);
-    document.body.classList.toggle("deck", deck); if (deck) { showSearch = false; $("searchBox").hidden = true; }
+    document.body.classList.toggle("deck", deck); if (deck) { showSearch = cardSearch; $("searchBox").hidden = !cardSearch; $("q").placeholder = L.searchCards; }
     return ws.getSummaryDataReaderAsync(undefined, { ignoreSelection: true }).then(function (reader) {
       return reader.getAllPagesAsync().then(function (dt) { return reader.releaseAsync().then(function () { return dt; }, function () { return dt; }); });
     }).then(function (dt) {
@@ -621,7 +630,7 @@
       var start = page * perPage, slice = view.slice(start, start + perPage);
       if (!slice.length) { var e = document.createElement("p"); e.className = "empty"; e.textContent = L.none; box.appendChild(e); }
       else {
-        var ul = document.createElement("ul"); ul.className = "deck"; ul.setAttribute("aria-label", L.results);
+        var ul = document.createElement("ul"); ul.className = "deck" + (deckFit && deckFit.done && slice.length === perPage ? " fill" : ""); ul.setAttribute("aria-label", L.results);
         slice.forEach(function (r, k) { ul.appendChild(deckCard(r, start + k)); }); box.appendChild(ul);
       }
       var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + perPage);
@@ -630,14 +639,14 @@
       return pages;
     };
     draw();
-    // enough cards per page to fill the zone to its bottom edge
+    // as many whole cards per page as the zone holds
     if (!deckFit.done && !deckOpt.per) {
       // cards per page = as many as fit the zone; measured, then checked again with the new count
       for (var pass = 0; pass < 3; pass++) {
         var items = $("cards").querySelectorAll(".deck > li"); if (!items.length) break;
         var hsum = 0; items.forEach(function (x) { hsum += x.offsetHeight + 16; });
         var avg = hsum / items.length, avail = $("cards").clientHeight || (window.innerHeight - $("bar").offsetHeight - ($("pager2").offsetHeight || 60) - 8);
-        var fitN = Math.max(1, Math.min(50, Math.ceil((avail + 16) / avg)));   // rounded up: the cards always reach the bottom of the zone (the last one scrolls into view), so no empty band is left under them
+        var fitN = Math.max(1, Math.min(50, Math.floor((avail + 16) / avg)));   // whole cards only, so the zone never scrolls; the cards then stretch to its bottom edge (class "fill")
         if (fitN === perPage) break;
         var first = page * perPage; perPage = fitN; page = Math.floor(first / perPage); draw();
       }
