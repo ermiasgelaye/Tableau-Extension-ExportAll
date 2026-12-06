@@ -11,10 +11,10 @@
     src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
   @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap;
     src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
-  :root { --row: 44px; --head: 52px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
+  :root { --row: 48px; --head: 56px; --fs: 21.333px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--ink);
-    font-family: "Open Sans", Arial, sans-serif; font-size: 16px; line-height: 1.5; }
+    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.5; }   /* 16 pt (21.33 px) minimum, the reports' rule */
   .wrap { display: flex; flex-direction: column; height: 100%; }
   /* toolbar: search + record count */
   .bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 0 12px; }
@@ -26,7 +26,7 @@
   .right { margin-left: auto; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; }
   .bar.narrow .right { margin-left: 0; width: 100%; justify-content: flex-start; }
   .pager { min-width: 0; max-width: 100%; }
-  .count { font-size: 16px; white-space: nowrap; }
+  .count { font-size: var(--fs); white-space: nowrap; }
   /* optional dropdown filters (setting cardFilter) */
   .cfilt { display: flex; align-items: center; gap: 8px; }
   .cfilt label { font-weight: 600; }
@@ -39,7 +39,7 @@
   .tool[hidden] { display: none; }
   .colpanel { position: absolute; z-index: 5; min-width: 280px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow-y: auto;
     background: #fff; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.2); padding: 8px 0; }
-  .colpanel h2 { font-size: 16px; font-weight: 700; margin: 4px 16px 8px; }
+  .colpanel h2 { font-size: var(--fs); font-weight: 700; margin: 4px 16px 8px; }
   .colpanel .row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; min-height: 44px; }
   .colpanel .row:hover { background: #f2f2f2; }
   .colpanel label { flex: 1 1 auto; display: flex; align-items: center; gap: 12px; cursor: pointer; }
@@ -53,8 +53,8 @@
   .colpanel .foot button { all: unset; color: var(--blue); text-decoration: underline; cursor: pointer; }
   .colpanel .foot button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   /* filter row under the column headers */
-  tr.filters th { height: 52px; background: #fff; border-bottom: 2px solid var(--ink); padding: 4px 8px; font-weight: 400; }
-  tr.filters input { width: 100%; height: 40px; padding: 0 8px; border: 1px solid #4d4d4d; border-radius: 4px; font: inherit; font-size: 14px; color: var(--ink); }
+  tr.filters th { height: 56px; background: #fff; border-bottom: 2px solid var(--ink); padding: 4px 8px; font-weight: 400; }
+  tr.filters input { width: 100%; height: 44px; padding: 0 8px; border: 1px solid #4d4d4d; border-radius: 4px; font: inherit; color: var(--ink); }
   tr.filters input:focus { outline: 4px solid var(--focus); outline-offset: -1px; border-color: var(--ink); }
   tr.filters input.on { border: 2px solid var(--blue); }
   thead tr:first-child th { border-bottom: 1px solid var(--line); }
@@ -118,7 +118,7 @@
   .cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .cards[hidden] { display: none; }
   .card { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px; padding: 12px 16px; margin: 0 0 12px; }
-  .card h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
+  .card h3 { margin: 0 0 8px; font-size: 24px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
   .card dl { margin: 0; display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: 4px 12px; }
   .card dt { font-weight: 600; overflow-wrap: anywhere; }
   .card dd { margin: 0; overflow-wrap: anywhere; }
@@ -136,7 +136,7 @@
   .deck { list-style: none; margin: 0; padding: 0; }
   .deck > li { margin: 0 0 16px; }
   .acard { border: 1px solid var(--line); border-radius: 4px; padding: 20px 24px; background: #fff; }
-  .acard h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .acard h3 { margin: 0 0 8px; font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
   .acard h3:focus { outline: 4px solid var(--focus); outline-offset: 4px; }
   .acard .doc { margin: 0 0 16px; }
   .acard .doc .lbl { font-weight: 700; }
