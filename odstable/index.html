@@ -7,6 +7,10 @@
 <style>
   @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: swap;
     src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: swap;
+    src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap;
+    src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
   :root { --row: 44px; --head: 52px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--ink);
@@ -141,6 +145,7 @@
   .acard dt { font-weight: 700; }
   .acard dd { margin: 0; overflow-wrap: anywhere; }
   .acard dd.na { color: #4d4d4d; }
+  .search[hidden] { display: none; }
   .pager.bottom { justify-content: flex-end; padding: 4px 0 8px; }
   @media (max-width: 600px) { .acard { padding: 16px; } .acard dl { grid-template-columns: 1fr; gap: 8px; } }
   @media (max-width: 380px) { .card dl { grid-template-columns: 1fr; } .card dd { margin-bottom: 6px; } }
@@ -486,6 +491,10 @@
     $("count").textContent = L.shown(shown, n); $("cap").textContent = L.shown(shown, n);
   }
   // ---------- "cards" layout: one card per record, paged like the tables ----------
+  function iso(t) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+    return m ? m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2) : t;
+  }
   function deckCard(r, idx) {
     var vis = cols.filter(function (c) { return !hiddenCols[c.name]; });
     var tc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.title); })[0] || vis[0];
@@ -508,7 +517,7 @@
     var dl = document.createElement("dl");
     vis.forEach(function (c) {
       if (c === tc || c === lc) return;
-      var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), v = cell(r, c);
+      var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), v = iso(cell(r, c));
       dt.textContent = c.name; dd.textContent = v || L.empty; if (!v) dd.className = "na";
       d.appendChild(dt); d.appendChild(dd); dl.appendChild(d);
     });
