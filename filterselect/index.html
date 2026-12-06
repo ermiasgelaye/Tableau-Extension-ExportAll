@@ -147,10 +147,30 @@
   function apply() {
     if (!pending) return; pending = false;
     var p;
-    if (mode === "param") p = param.changeValueAsync(selected === null ? allValue : selected[0]);
+    if (mode === "param") p = setParam(selected === null ? allValue : selected[0]);
     else p = selected === null ? sheet.clearFilterAsync(fieldName)
                                : sheet.applyFilterAsync(fieldName, selected, tableau.FilterUpdateType.Replace);
     p.then(function () { say(L().set(summary())); }).catch(function () { say(L().missing); });
+  }
+  // A list parameter whose values have display aliases (Ratification quarter: "1" shown as
+  // "Q1: January to March") is matched by Tableau on the alias, so sending the raw value can be
+  // ignored without an error. Send the raw value, check what Tableau actually holds, and if it did
+  // not take, send the alias. Works whichever form the Tableau version expects.
+  function aliasOf(v) {
+    var a = (param.allowableValues && param.allowableValues.allowableValues || []).filter(function (x) { return String(x.value) === String(v); })[0];
+    return a ? a.formattedValue : String(v);
+  }
+  function current() {
+    return dash().findParameterAsync(fieldName).then(function (np) { if (np) param = np; return np ? np.currentValue : null; });
+  }
+  function took(dv, v) { return !!dv && String(dv.value) === String(v); }
+  function setParam(v) {
+    var alias = aliasOf(v);
+    function check() { return current().then(function (dv) { return took(dv, v); }, function () { return false; }); }
+    return param.changeValueAsync(v).then(check, function () { return false; }).then(function (ok) {
+      if (ok || alias === String(v)) return ok;
+      return param.changeValueAsync(alias).then(check, function () { return false; });
+    }).then(function (ok) { if (!ok) throw new Error("parameter not changed"); });
   }
   function choose(o) {
     if (o.value === null) selected = null;
