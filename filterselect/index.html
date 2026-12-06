@@ -129,6 +129,12 @@
         else if (f.isExcludeMode) selected = vals.map(function (o) { return o.value; }).filter(function (v) { return applied.indexOf(v) < 0; });
         else selected = applied;
         if (selected && selected.length >= vals.length && vals.length > 1) selected = null;
+        // A dropdown without "All" (charts that show one industry at a time) must never sit on the
+        // all-values state, e.g. after Revert: pick the first value, as Tableau's own single-value list does.
+        if (!showAll && selected === null && vals.length) {
+          selected = [vals[0].value]; paint();
+          return sheet.applyFilterAsync(fieldName, selected, tableau.FilterUpdateType.Replace).catch(function () {});
+        }
         paint(); if (isOpen) render();
       });
     });
