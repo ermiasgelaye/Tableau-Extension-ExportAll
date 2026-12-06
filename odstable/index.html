@@ -11,10 +11,10 @@
     src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
   @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap;
     src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
-  :root { --row: 48px; --head: 56px; --fs: 21.333px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
+  :root { --row: 44px; --head: 52px; --fs: 16px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--ink);
-    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.5; }   /* 16 pt (21.33 px) minimum, the reports' rule */
+    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.5; }   /* normal web body size; the 16 pt rule applies to Tableau's own text */
   .wrap { display: flex; flex-direction: column; height: 100%; }
   /* toolbar: search + record count */
   .bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 0 12px; }
@@ -54,8 +54,8 @@
   .colpanel .foot button { all: unset; color: var(--blue); text-decoration: underline; cursor: pointer; }
   .colpanel .foot button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   /* filter row under the column headers */
-  tr.filters th { height: 56px; background: #fff; border-bottom: 2px solid var(--ink); padding: 4px 8px; font-weight: 400; }
-  tr.filters input { width: 100%; height: 44px; padding: 0 8px; border: 1px solid #4d4d4d; border-radius: 4px; font: inherit; color: var(--ink); }
+  tr.filters th { height: 52px; background: #fff; border-bottom: 2px solid var(--ink); padding: 4px 8px; font-weight: 400; }
+  tr.filters input { width: 100%; height: 40px; padding: 0 8px; border: 1px solid #4d4d4d; border-radius: 4px; font: inherit; color: var(--ink); }
   tr.filters input:focus { outline: 4px solid var(--focus); outline-offset: -1px; border-color: var(--ink); }
   tr.filters input.on { border: 2px solid var(--blue); }
   thead tr:first-child th { border-bottom: 1px solid var(--line); }
@@ -119,7 +119,7 @@
   .cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .cards[hidden] { display: none; }
   .card { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px; padding: 12px 16px; margin: 0 0 12px; }
-  .card h3 { margin: 0 0 8px; font-size: 24px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
+  .card h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
   .card dl { margin: 0; display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: 4px 12px; }
   .card dt { font-weight: 600; overflow-wrap: anywhere; }
   .card dd { margin: 0; overflow-wrap: anywhere; }
@@ -142,7 +142,7 @@
   .deck.fill > li:last-child { margin-bottom: 0; }
   .deck > li { margin: 0 0 16px; }
   .acard { border: 1px solid var(--line); border-radius: 4px; padding: 20px 24px; background: #fff; }
-  .acard h3 { margin: 0 0 8px; font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .acard h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
   .acard h3:focus { outline: 4px solid var(--focus); outline-offset: 4px; }
   .acard .doc { margin: 0 0 16px; }
   .acard .doc .lbl { font-weight: 700; }
@@ -275,22 +275,22 @@
     var n = norm(name).trim();
     return /(^|\b)(pdf|lien pdf)(\b|$)/.test(n) || /^(collective agreement|convention collective)$/.test(n);
   }
-  // column widths follow the content: header and typical value, within 120-380 px
+  // column widths follow the content: the header and the longest value, so text shows in full (120-640 px; longer text gets a tooltip)
   var meas = null;
   function textW(t, bold) {
     if (meas === null) { try { meas = document.createElement("canvas").getContext("2d") || false; } catch (e) { meas = false; } }
     if (!meas) return String(t).length * (bold ? 9.5 : 8.6);
-    meas.font = (bold ? "700 " : "400 ") + "16px 'Open Sans', Arial, sans-serif";
+    meas.font = (bold ? "700 " : "400 ") + (getComputedStyle(document.body).fontSize || "16px") + " 'Open Sans', Arial, sans-serif";
     return meas.measureText(String(t)).width;
   }
   function autoWidths(list, data) {
     var sample = data.slice(0, 400);
     list.forEach(function (c) {
       var ws = sample.map(function (r) { var v = r[c.i] && r[c.i].formattedValue; return v == null || v === "%null%" ? 0 : textW(v, false); }).sort(function (a, b) { return a - b; });
-      var p85 = ws.length ? ws[Math.floor(ws.length * 0.85)] : 0;
+      var p85 = ws.length ? ws[ws.length - 1] : 0;   // longest value
       var head = textW(c.name, true) + 18 + 24;   // sort icon + padding
       var cell = p85 + 24 + (c.link ? 22 : 0);
-      c.width = Math.round(Math.max(120, Math.min(380, Math.max(head, cell))));
+      c.width = Math.round(Math.max(120, Math.min(640, Math.max(head, cell) + 4)));
     });
   }
   function parseJSON(s) { try { return typeof s === "string" ? JSON.parse(s) : (s || {}); } catch (e) { return {}; } }
