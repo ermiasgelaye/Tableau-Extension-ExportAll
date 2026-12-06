@@ -27,6 +27,11 @@
   .bar.narrow .right { margin-left: 0; width: 100%; justify-content: flex-start; }
   .pager { min-width: 0; max-width: 100%; }
   .count { font-size: 16px; white-space: nowrap; }
+  /* optional dropdown filters (setting cardFilter) */
+  .cfilt { display: flex; align-items: center; gap: 8px; }
+  .cfilt label { font-weight: 600; }
+  .cfilt select { height: 44px; min-width: 200px; max-width: 70vw; padding: 0 36px 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); background: #fff; }
+  .cfilt select:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
   .tool { height: 44px; padding: 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff; color: var(--blue);
     font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
   .tool:hover { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
@@ -175,6 +180,7 @@
     <div class="tools">
       <div class="search" id="searchBox"><label for="q" id="qlbl">Search</label><input id="q" type="search" autocomplete="off"></div>
       <button type="button" class="tool" id="colBtn" aria-expanded="false" aria-controls="colPanel"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h4v12H1zM6 2h4v12H6zM11 2h4v12h-4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span id="colLbl">Columns</span></button>
+      <div class="tools" id="cfilters"></div>
       <button type="button" class="tool" id="clr" hidden></button>
     </div>
     <div class="right">
@@ -208,7 +214,7 @@
           more: function (n) { return "Show " + n + " more records"; },
           shown: function (a, n) { return "Showing " + a + " of " + n.toLocaleString("en-CA") + " records"; },
           record: function (k) { return "Record " + k; },
-          empty: "Not available", results: "Results", navTop: "Results pages", navBottom: "Results pages, bottom" },
+          empty: "Not available", all: "All", results: "Results", navTop: "Results pages", navBottom: "Results pages, bottom" },
     fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
           showing: function (a, b, n) { return "Affichage de " + a + " à " + b + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           none: "Aucun enregistrement ne correspond.", nav: "Pages du tableau", scroll: "Faire défiler le tableau vers la gauche ou la droite",
@@ -221,7 +227,7 @@
           more: function (n) { return "Afficher " + n + " enregistrements de plus"; },
           shown: function (a, n) { return "Affichage de " + a + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           record: function (k) { return "Enregistrement " + k; },
-          empty: "Non disponible", results: "Résultats", navTop: "Pages des résultats", navBottom: "Pages des résultats, bas de page" }
+          empty: "Non disponible", all: "Tous", results: "Résultats", navTop: "Pages des résultats", navBottom: "Pages des résultats, bas de page" }
   };
   var lang = "en", L = T.en, deck = false, deckOpt = {}, deckFit = null, statusCol = "";
   // status label: Active / Current / Historical (Active / Actuelle / Historique)
@@ -232,7 +238,7 @@
     b.textContent = t; return b;
   }
   var ws = null, cols = [], rows = [], view = [], page = 0, perPage = 10, sortCol = -1, sortDir = 1, term = "";
-  var hiddenIdx = [], urlIdx = null;
+  var hiddenIdx = [], urlIdx = null, userSort = false, docFirst = true, cardFilters = [], pick = {};
   var showSearch = true, showFilters = false, filterMode = "startswith", filters = {}, hiddenCols = {}, orderOverride = null, store = "";
 
   // ---------- settings written by Tableau's own Table extension (kept as-is) ----------
@@ -246,6 +252,10 @@
     deck = all.layout === "cards";
     deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0 };
     statusCol = all.statusField || "";
+    // rows that have a document (a working PDF link) are listed first unless docFirst = false
+    docFirst = String(all.docFirst || "").toLowerCase() !== "false";
+    // dropdown filters for the named fields, e.g. cardFilter = "Document type" (several: separate with |)
+    cardFilters = String(all.cardFilter || "").split("|").map(function (x) { return x.trim(); }).filter(Boolean);
     document.body.classList.toggle("status-tinted", (all.statusStyle || "").toLowerCase() === "tinted");
     return { cols: cs, table: ts };
   }
@@ -276,6 +286,25 @@
   function parseJSON(s) { try { return typeof s === "string" ? JSON.parse(s) : (s || {}); } catch (e) { return {}; } }
   function norm(s) { return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
   function key(id) { return String(id || "").replace(/\s+/g, "").toLowerCase(); }
+
+  // ---------- dropdown filters (setting cardFilter) ----------
+  function buildPicks() {
+    var box = $("cfilters"); box.textContent = "";
+    cardFilters.forEach(function (name, k) {
+      var c = cols.filter(function (x) { return norm(x.name) === norm(name); })[0]; if (!c) return;
+      var seen = {}, vals = [];
+      rows.forEach(function (r) { var t = cell(r, c).trim(); if (t && !seen[t]) { seen[t] = 1; vals.push(t); } });
+      vals.sort(function (a, b) { return a.localeCompare(b, lang, { numeric: true }); });
+      var w = document.createElement("div"); w.className = "cfilt";
+      var lb = document.createElement("label"), sel = document.createElement("select"); sel.id = "cf" + k; lb.htmlFor = sel.id; lb.textContent = c.name;
+      var o = document.createElement("option"); o.value = ""; o.textContent = L.all; sel.appendChild(o);
+      vals.forEach(function (v) { var op = document.createElement("option"); op.value = v; op.textContent = v; sel.appendChild(op); });
+      if (pick[c.name] && seen[pick[c.name]]) sel.value = pick[c.name]; else delete pick[c.name];
+      sel.addEventListener("change", function () { pick[c.name] = sel.value; apply(true); say($("count").textContent); });
+      w.appendChild(lb); w.appendChild(sel); box.appendChild(w);
+    });
+    box.hidden = !box.childNodes.length;
+  }
 
   // ---------- data ----------
   var loadSeq = 0;
@@ -343,9 +372,16 @@
       // the PDF address: a hidden column whose values are web addresses (the workbook's URL action field)
       urlIdx = null;
       hiddenIdx.concat(dt.columns.map(function (c, i) { return i; })).some(function (i) {
-        var hit = dt.data.slice(0, 200).filter(function (r) { var v = String(r[i].formattedValue || ""); return /^https?:\/\//i.test(v); }).length;
+        var hit = dt.data.filter(function (r) { var v = String(r[i].formattedValue || ""); return /^https?:\/\//i.test(v); }).length;
         if (hit && cols.every(function (c) { return c.i !== i; })) { urlIdx = i; return true; } return false;
       });
+      // which rows have a document: a web address for the PDF and a link text that is not "Not available"
+      var pc = cols.filter(function (c) { return c.link; })[0] || (deck && deckOpt.link ? cols.filter(function (c) { return norm(c.name) === norm(deckOpt.link); })[0] : null) || null;
+      rows.forEach(function (r) {
+        var href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
+        r.doc = /^https?:\/\//i.test(href) && !(pc && pc.na.test(cell(r, pc).trim())) ? 0 : 1;
+      });
+      buildPicks();
       $("fhint").textContent = L.fhint;
       // a dashboard filter changes the row count: go back to page 1; a refresh with the same rows keeps the page
       apply(rows.length !== before);
@@ -392,15 +428,21 @@
       return { c: cols.filter(function (c) { return c.name === k; })[0], v: norm(filters[k].trim()), raw: filters[k].trim() };
     }).filter(function (f) { return f.c && f.v; });
     var vis = cols.filter(function (c) { return !hiddenCols[c.name]; });
+    var pk = Object.keys(pick).filter(function (k) { return pick[k]; }).map(function (k) {
+      return { c: cols.filter(function (c) { return c.name === k; })[0], v: norm(pick[k]).trim() };
+    }).filter(function (p) { return p.c; });
     view = rows.filter(function (r) {
       if (t && !vis.some(function (c) { return r.n[c.i].indexOf(t) >= 0; })) return false;
+      if (!pk.every(function (p) { return norm(cell(r, p.c)).trim() === p.v; })) return false;
       return fs.every(function (f) { return test(r.cells[f.c.i], f.raw, f.v, r.n[f.c.i]); });
     });
+    var byDoc = docFirst && !userSort;
     shownCards = CARD_STEP;
-    $("clr").hidden = !fs.length;
+    $("clr").hidden = !fs.length && !pk.length;
     if (sortCol >= 0) {
       var c = cols[sortCol];
       view.sort(function (a, b) {
+        if (byDoc && a.doc !== b.doc) return a.doc - b.doc;
         var x = a.cells[c.i], y = b.cells[c.i], vx = x.nativeValue != null ? x.nativeValue : x.value, vy = y.nativeValue != null ? y.nativeValue : y.value;
         if (vx == null || vx === "%null%") return 1; if (vy == null || vy === "%null%") return -1;
         if (typeof vx === "number" && typeof vy === "number") return (vx - vy) * sortDir;
@@ -408,6 +450,7 @@
         return String(x.formattedValue).localeCompare(String(y.formattedValue), lang, { numeric: true, sensitivity: "base" }) * sortDir;
       });
     }
+    else if (byDoc) view.sort(function (a, b) { return a.doc - b.doc; });   // stable: keeps the report order within each group
     if (resetPage) page = 0;
     if (!keepHead) buildHead(); fit();
   }
@@ -435,7 +478,7 @@
         ? '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4" fill="none" stroke="#1a1a1a" stroke-width="2"/></svg>'
         : '<svg class="un" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5l3-3 3 3M3 7l3 3 3-3" fill="none" stroke="#4d4d4d" stroke-width="1.6"/></svg>');
       b.setAttribute("aria-label", c.name + (ci === sortCol ? ", " + (sortDir > 0 ? L.sortAsc : L.sortDesc) : ". " + L.sortHint));
-      b.addEventListener("click", function () { if (sortCol === ci) sortDir = -sortDir; else { sortCol = ci; sortDir = 1; } apply(true); say(c.name + ", " + (sortDir > 0 ? L.sortAsc : L.sortDesc)); });
+      b.addEventListener("click", function () { userSort = true; if (sortCol === ci) sortDir = -sortDir; else { sortCol = ci; sortDir = 1; } apply(true); say(c.name + ", " + (sortDir > 0 ? L.sortAsc : L.sortDesc)); });
       h.appendChild(b); tr.appendChild(h);
       if (showFilters) {
         var fh = document.createElement("th"), inp = document.createElement("input");
@@ -455,7 +498,15 @@
     });
     th.appendChild(tr); if (showFilters) th.appendChild(fr);
     $("tbl").style.width = total + "px";
-    $("hsInner").style.width = total + "px";
+    // cell padding can make the drawn table wider than the column widths add up to: when the columns were
+    // grown to fill the zone, shrink them by that overshoot so the last column is not cut off
+    var real = $("tbl").offsetWidth;
+    if (grow > 1 && real > avail + 1) {
+      var over = real - total, cs = cg.querySelectorAll("col"), g2 = Math.max(1, (avail - over) / base), k = 0; total = 0;
+      cols.forEach(function (c) { if (hiddenCols[c.name]) return; var w = Math.floor(c.width * g2); cs[k++].style.width = w + "px"; total += w; });
+      $("tbl").style.width = total + "px";
+    }
+    $("hsInner").style.width = $("tbl").offsetWidth + "px";
   }
   function fillList(dl, c) {
     if (dlCache[c.name]) { if (!dl.childNodes.length) dl.appendChild(dlCache[c.name].cloneNode(true)); return; }
@@ -741,12 +792,13 @@
   $("colBtn").addEventListener("click", function () { panel($("colPanel").hidden); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("colPanel").hidden) { panel(false); $("colBtn").focus(); } });
   document.addEventListener("mousedown", function (e) { if (!$("colPanel").hidden && !$("colPanel").contains(e.target) && !$("colBtn").contains(e.target)) panel(false); });
-  $("clr").addEventListener("click", function () { filters = {}; apply(true); $("q").focus(); });
+  $("clr").addEventListener("click", function () { filters = {}; pick = {}; buildPicks(); apply(true); $("q").focus(); });
 
   // ---------- top scrollbar kept in step with the table ----------
   var lock = false;
   function syncScroll() {
     var g = $("grid"), h = $("hs");
+    $("hsInner").style.width = Math.max(g.scrollWidth, $("tbl").offsetWidth) + "px";   // the bar's range is the table's drawn width
     h.classList.toggle("none", g.scrollWidth <= g.clientWidth + 1);
     h.scrollLeft = g.scrollLeft;
   }
@@ -765,6 +817,13 @@
   }, { passive: false });
   // a resize can cross the phone breakpoint or change the space to fill, so the header widths are rebuilt too
   var rt = null, lastW = window.innerWidth; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { var w = window.innerWidth; if (w !== lastW) { lastW = w; apply(false); } else fit(); }, 120); });
+  if (window.ResizeObserver) {
+    var gw = 0, ro = null;
+    new ResizeObserver(function () {
+      var w = $("grid").clientWidth; if (!w || w === gw || deck) return; gw = w;
+      clearTimeout(ro); ro = setTimeout(function () { if (rows.length) apply(false); }, 120);
+    }).observe($("grid"));
+  }
   var qt = null; $("q").addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { term = $("q").value; apply(true); }, 200); });
 
   // ---------- start ----------
