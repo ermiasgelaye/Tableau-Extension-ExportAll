@@ -121,7 +121,30 @@
   .more:hover { background: #e8f0fa; }
   .more:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   body.cardmode .hscroll, body.cardmode .grid, body.cardmode .pager, body.cardmode #colBtn { display: none !important; }
+  /* "cards" layout (setting layout = cards): one ODS card per record, same toolbar and pager as the tables */
+  body.deck .hscroll, body.deck .grid, body.deck #colBtn { display: none !important; }
+  body.deck .cards { overflow: hidden; }
+  .deck { list-style: none; margin: 0; padding: 0; }
+  .deck > li { margin: 0 0 16px; }
+  .acard { border: 1px solid var(--line); border-radius: 4px; padding: 20px 24px; background: #fff; }
+  .acard h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .acard h3:focus { outline: 4px solid var(--focus); outline-offset: 4px; }
+  .acard .doc { margin: 0 0 16px; }
+  .acard .doc .lbl { font-weight: 700; }
+  .acard a { color: var(--blue); text-decoration: underline; font-weight: 600; }
+  .acard a:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  .acard a:visited { color: #551a8b; }
+  .acard a:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+  .acard a .ext { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1px; }
+  .acard dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 24px; margin: 0; padding-top: 16px; border-top: 1px solid var(--line); }
+  .acard dl > div { min-width: 0; }
+  .acard dt { font-weight: 700; }
+  .acard dd { margin: 0; overflow-wrap: anywhere; }
+  .acard dd.na { color: #4d4d4d; }
+  .pager.bottom { justify-content: flex-end; padding: 4px 0 8px; }
+  @media (max-width: 600px) { .acard { padding: 16px; } .acard dl { grid-template-columns: 1fr; gap: 8px; } }
   @media (max-width: 380px) { .card dl { grid-template-columns: 1fr; } .card dd { margin-bottom: 6px; } }
+  @media (forced-colors: active) { .acard { border-color: CanvasText; } }
   @media (forced-colors: active) { th { border-bottom: 2px solid CanvasText; } .pager button[aria-current="page"] { outline: 2px solid Highlight; } .card { border-color: CanvasText; } }
 </style>
 </head>
@@ -141,6 +164,7 @@
   <div class="sr-only" id="fhint"></div>
   <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid"><div id="hsInner"></div></div>
   <div class="cards" id="cards" hidden></div>
+  <nav class="pager bottom" id="pager2" hidden></nav>
   <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
   <div class="colpanel" id="colPanel" role="dialog" aria-labelledby="colHead" hidden></div>
   <div class="msg" id="msg" hidden></div>
@@ -162,7 +186,8 @@
           newtab: "(opens in a new tab)",
           more: function (n) { return "Show " + n + " more records"; },
           shown: function (a, n) { return "Showing " + a + " of " + n.toLocaleString("en-CA") + " records"; },
-          record: function (k) { return "Record " + k; } },
+          record: function (k) { return "Record " + k; },
+          empty: "Not available", results: "Results", navTop: "Results pages", navBottom: "Results pages, bottom" },
     fr: { search: "Rechercher", searchPh: "Rechercher dans ce tableau", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
           showing: function (a, b, n) { return "Affichage de " + a + " à " + b + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           none: "Aucun enregistrement ne correspond.", nav: "Pages du tableau", scroll: "Faire défiler le tableau vers la gauche ou la droite",
@@ -174,9 +199,10 @@
           newtab: "(s’ouvre dans un nouvel onglet)",
           more: function (n) { return "Afficher " + n + " enregistrements de plus"; },
           shown: function (a, n) { return "Affichage de " + a + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
-          record: function (k) { return "Enregistrement " + k; } }
+          record: function (k) { return "Enregistrement " + k; },
+          empty: "Non disponible", results: "Résultats", navTop: "Pages des résultats", navBottom: "Pages des résultats, bas de page" }
   };
-  var lang = "en", L = T.en;
+  var lang = "en", L = T.en, deck = false, deckOpt = {}, deckFit = null;
   var ws = null, cols = [], rows = [], view = [], page = 0, perPage = 10, sortCol = -1, sortDir = 1, term = "";
   var hiddenIdx = [], urlIdx = null;
   var showSearch = true, showFilters = false, filterMode = "startswith", filters = {}, hiddenCols = {}, orderOverride = null, store = "";
@@ -189,6 +215,8 @@
       if (k === "table-settings") { try { ts = JSON.parse(all[k]); } catch (e) {} }
     });
     lang = (all.lang || "").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
+    deck = all.layout === "cards";
+    deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0 };
     return { cols: cs, table: ts };
   }
   // the PDF link column (it opens the agreement) is the only column moved: it always comes first.
@@ -229,7 +257,9 @@
     showFilters = st.table.showFilters === true; filterMode = st.table.columnFilterType === "contains" ? "contains" : "startswith";
     $("colLbl").textContent = L.cols; $("clr").textContent = L.clear;
     $("searchBox").hidden = !showSearch; $("qlbl").textContent = L.search; $("q").placeholder = L.searchPh;
-    $("hs").setAttribute("aria-label", L.scroll); $("pager").setAttribute("aria-label", L.nav);
+    $("hs").setAttribute("aria-label", L.scroll); $("pager").setAttribute("aria-label", deck ? L.navTop : L.nav);
+    $("pager2").setAttribute("aria-label", L.navBottom);
+    document.body.classList.toggle("deck", deck); if (deck) { showSearch = false; $("searchBox").hidden = true; }
     return ws.getSummaryDataReaderAsync(undefined, { ignoreSelection: true }).then(function (reader) {
       return reader.getAllPagesAsync().then(function (dt) { return reader.releaseAsync().then(function () { return dt; }, function () { return dt; }); });
     }).then(function (dt) {
@@ -268,6 +298,10 @@
       try { ["odstable2:"].forEach(function (p) { localStorage.removeItem(p + (ws && ws.name) + ":" + lang); }); } catch (e) {}
       try { var sv = JSON.parse(localStorage.getItem(store) || "{}"); hiddenCols = sv.h || {}; orderOverride = sv.o || null; } catch (e) {}
       applyOrder();
+      if (deck && sortCol < 0 && deckOpt.sort) {
+        var sc0 = cols.filter(function (c) { return norm(c.name) === norm(deckOpt.sort); })[0]; if (sc0) { sortCol = cols.indexOf(sc0); sortDir = 1; }
+      }
+      deckFit = null;
       var before = rows.length;
       // each cell's search text is prepared once per load, not on every keystroke
       rows = dt.data.map(function (r, ri) {
@@ -451,8 +485,70 @@
     var shown = Math.min(n, shownCards);
     $("count").textContent = L.shown(shown, n); $("cap").textContent = L.shown(shown, n);
   }
+  // ---------- "cards" layout: one card per record, paged like the tables ----------
+  function deckCard(r, idx) {
+    var vis = cols.filter(function (c) { return !hiddenCols[c.name]; });
+    var tc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.title); })[0] || vis[0];
+    var lc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.link); })[0] || null;
+    var li = document.createElement("li"), art = document.createElement("article"); art.className = "acard";
+    var hid = "rec" + idx, h = document.createElement("h3"); h.id = hid; h.textContent = (tc && cell(r, tc)) || L.record(idx + 1);
+    art.setAttribute("aria-labelledby", hid); art.appendChild(h);
+    if (lc) {
+      var p = document.createElement("p"); p.className = "doc";
+      var sp = document.createElement("span"); sp.className = "lbl"; sp.textContent = lc.name + (lang === "fr" ? " :" : ":"); p.appendChild(sp);
+      var t = cell(r, lc), href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
+      if (t && /^https?:\/\//i.test(href) && !lc.na.test(t.trim())) {
+        var a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = t + " (PDF)";
+        var sr = document.createElement("span"); sr.className = "sr-only"; sr.textContent = " " + L.newtab; a.appendChild(sr);
+        a.insertAdjacentHTML("beforeend", '<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2L7 9M12 9v5H2V4h5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>');
+        p.appendChild(document.createTextNode(" ")); p.appendChild(a);
+      } else p.appendChild(document.createTextNode(" " + (t || L.empty)));
+      art.appendChild(p);
+    }
+    var dl = document.createElement("dl");
+    vis.forEach(function (c) {
+      if (c === tc || c === lc) return;
+      var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), v = cell(r, c);
+      dt.textContent = c.name; dd.textContent = v || L.empty; if (!v) dd.className = "na";
+      d.appendChild(dt); d.appendChild(dd); dl.appendChild(d);
+    });
+    art.appendChild(dl); li.appendChild(art); return li;
+  }
+  function renderDeck() {
+    document.body.classList.remove("cardmode"); $("cards").hidden = false;
+    if (!deckFit || deckFit.w !== window.innerWidth) deckFit = { w: window.innerWidth, done: false };
+    if (!perPage || perPage < 1) perPage = deckOpt.per || 10;
+    var draw = function () {
+      var pages = Math.max(1, Math.ceil(view.length / perPage));
+      if (page > pages - 1) page = pages - 1;
+      var box = $("cards"); box.textContent = "";
+      var start = page * perPage, slice = view.slice(start, start + perPage);
+      if (!slice.length) { var e = document.createElement("p"); e.className = "empty"; e.textContent = L.none; box.appendChild(e); }
+      else {
+        var ul = document.createElement("ul"); ul.className = "deck"; ul.setAttribute("aria-label", L.results);
+        slice.forEach(function (r, k) { ul.appendChild(deckCard(r, start + k)); }); box.appendChild(ul);
+      }
+      var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + perPage);
+      $("count").textContent = L.showing(a, z, n); $("cap").textContent = L.showing(a, z, n);
+      renderPager(pages); renderPager(pages, $("pager2"));
+      return pages;
+    };
+    draw();
+    // as many cards per page as fit the zone, so the dashboard shows whole cards without an inner scroll bar
+    if (!deckFit.done && !deckOpt.per) {
+      deckFit.done = true;
+      var items = $("cards").querySelectorAll(".deck > li");
+      if (items.length) {
+        var hsum = 0; items.forEach(function (x) { hsum += x.offsetHeight + 16; });
+        var avg = hsum / items.length, avail = window.innerHeight - $("bar").offsetHeight - ($("pager2").offsetHeight || 60) - 8;
+        var fitN = Math.max(3, Math.min(50, Math.floor(avail / avg)));
+        if (fitN !== perPage) { var first = page * perPage; perPage = fitN; page = Math.floor(first / perPage); draw(); }
+      }
+    }
+  }
   // rows per page = whatever fits in the table area, so the table never scrolls vertically
   function fit() {
+    if (deck) { renderDeck(); return; }
     var cm = cardMode();
     document.body.classList.toggle("cardmode", cm); $("cards").hidden = !cm;
     if (cm) { renderCards(); return; }
@@ -508,28 +604,38 @@
     if (dis) b.disabled = true; else if (!cur) b.addEventListener("click", on);
     return b;
   }
-  function renderPager(pages) {
-    var p = $("pager"); p.textContent = "";
+  function renderPager(pages, target) {
+    var p = target || $("pager"), bottom = !!target; p.textContent = "";
     if (pages === 9999) { pages = Math.max(1, Math.ceil(view.length / Math.max(perPage, 1))); }
+    if (bottom) p.hidden = !deck;
     if (pages <= 1) { p.style.display = "none"; return; }
     p.style.display = "flex";
-    p.appendChild(btn(L.prev, null, function () { go(page - 1); }, false, page === 0));
+    p.appendChild(btn(L.prev, null, function () { go(page - 1, bottom); }, false, page === 0));
     var win = $("bar").classList.contains("tight") ? 3 : 5;
     var lo = Math.max(0, Math.min(page - Math.floor(win / 2), pages - win)), hi = Math.min(pages - 1, lo + win - 1), base = [0, pages - 1];
     for (var q = lo; q <= hi; q++) base.push(q);
     var set = {}, list = base.filter(function (x) { return x >= 0 && x < pages && !set[x] && (set[x] = 1); }).sort(function (a, b) { return a - b; });
     list.forEach(function (x, k) {
       if (k && x - list[k - 1] > 1) { var g = document.createElement("span"); g.className = "gap"; g.textContent = "…"; g.setAttribute("aria-hidden", "true"); p.appendChild(g); }
-      p.appendChild(btn(String(x + 1), L.page + " " + (x + 1) + " " + L.of + " " + pages, function () { go(x); }, x === page, false, "num"));
+      p.appendChild(btn(String(x + 1), L.page + " " + (x + 1) + " " + L.of + " " + pages, function () { go(x, bottom); }, x === page, false, "num"));
     });
-    p.appendChild(btn(L.next, null, function () { go(page + 1); }, false, page >= pages - 1));
+    p.appendChild(btn(L.next, null, function () { go(page + 1, bottom); }, false, page >= pages - 1));
+    if (bottom) return;
     var bar = $("bar");
     if (!bar.classList.contains("narrow") && p.getBoundingClientRect().right > bar.getBoundingClientRect().right + 1) { bar.classList.add("narrow"); }
     if (bar.classList.contains("narrow") && !bar.classList.contains("tight") && p.scrollWidth > bar.clientWidth + 1) { bar.classList.add("tight"); renderPager(pages); }
   }
   window.addEventListener("resize", function () { $("bar").classList.remove("narrow", "tight"); });
-  function go(n) {
+  function go(n, fromBottom) {
     var pages = Math.max(1, Math.ceil(view.length / perPage));
+    if (deck) {
+      page = Math.max(0, Math.min(pages - 1, n)); renderDeck();
+      // from the bottom pager, move to the first record of the new page; from the top, stay on the page buttons
+      var h = fromBottom ? $("cards").querySelector("h3") : $("pager").querySelector('[aria-current="page"]');
+      if (h) { if (fromBottom) h.tabIndex = -1; h.focus(); }
+      say(L.showing(page * perPage + 1, Math.min(view.length, (page + 1) * perPage), view.length));
+      return;
+    }
     page = Math.max(0, Math.min(pages - 1, n)); renderBody(); renderPager(pages);
     var cur = $("pager").querySelector('[aria-current="page"]'); if (cur) cur.focus();
     say(L.showing(page * perPage + 1, Math.min(view.length, (page + 1) * perPage), view.length));
