@@ -132,7 +132,7 @@
   body.cardmode .hscroll, body.cardmode .grid, body.cardmode .pager, body.cardmode #colBtn { display: none !important; }
   /* "cards" layout (setting layout = cards): one ODS card per record, same toolbar and pager as the tables */
   body.deck .hscroll, body.deck .grid, body.deck #colBtn { display: none !important; }
-  body.deck .cards { overflow: hidden; }
+  body.deck .cards { overflow-y: auto; }
   .deck { list-style: none; margin: 0; padding: 0; }
   .deck > li { margin: 0 0 16px; }
   .acard { border: 1px solid var(--line); border-radius: 4px; padding: 20px 24px; background: #fff; }
@@ -354,8 +354,8 @@
       autoWidths(list, dt.data);
       cols = list;
       // v3: column orders saved by earlier versions (Employer first) are discarded
-      store = "odstable3:" + (ws && ws.name) + ":" + lang;
-      try { ["odstable2:"].forEach(function (p) { localStorage.removeItem(p + (ws && ws.name) + ":" + lang); }); } catch (e) {}
+      store = "odstable4:" + (ws && ws.name) + ":" + lang;
+      try { ["odstable2:", "odstable3:"].forEach(function (p) { localStorage.removeItem(p + (ws && ws.name) + ":" + lang); }); } catch (e) {}
       try { var sv = JSON.parse(localStorage.getItem(store) || "{}"); hiddenCols = sv.h || {}; orderOverride = sv.o || null; } catch (e) {}
       applyOrder();
       if (deck && sortCol < 0 && deckOpt.sort) {
@@ -577,7 +577,7 @@
     var tc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.title); })[0] || vis[0];
     var lc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.link); })[0] || null;
     var li = document.createElement("li"), art = document.createElement("article"); art.className = "acard";
-    var hid = "rec" + idx, h = document.createElement("h3"); h.id = hid; h.textContent = (tc && cell(r, tc)) || L.record(idx + 1);
+    var hid = "rec" + idx, h = document.createElement("h3"); h.id = hid; var tv = tc && cell(r, tc); h.textContent = tv ? tc.name + (lang === "fr" ? " : " : ": ") + tv : L.record(idx + 1);   // heading keeps its label, as in the original card
     art.setAttribute("aria-labelledby", hid); art.appendChild(h);
     var stc = vis.filter(isStatus)[0] || null;
     if (stc) {
@@ -586,7 +586,7 @@
       if (sv) ps.appendChild(badge(sv)); else ps.appendChild(document.createTextNode(L.empty));
       art.appendChild(ps);
     }
-    if (lc) {
+    function docLine(lc) {
       var p = document.createElement("p"); p.className = "doc";
       var sp = document.createElement("span"); sp.className = "lbl"; sp.textContent = lc.name + (lang === "fr" ? " :" : ":"); p.appendChild(sp);
       var t = cell(r, lc), href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
@@ -596,11 +596,13 @@
         a.insertAdjacentHTML("beforeend", '<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2L7 9M12 9v5H2V4h5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>');
         p.appendChild(document.createTextNode(" ")); p.appendChild(a);
       } else p.appendChild(document.createTextNode(" " + (t || L.empty)));
-      art.appendChild(p);
+      return p;
     }
+    // every other field follows the authored column order (column-index); the link field keeps its place too
     var dl = document.createElement("dl");
     vis.forEach(function (c) {
-      if (c === tc || c === lc || c === stc) return;
+      if (c === tc || c === stc) return;
+      if (c === lc) { if (dl.childNodes.length) { art.appendChild(dl); dl = document.createElement("dl"); } art.appendChild(docLine(lc)); return; }
       var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), v = iso(cell(r, c));
       dt.textContent = c.name + (lang === "fr" ? " :" : ":"); dd.textContent = v || L.empty; if (!v) dd.className = "na";
       d.appendChild(dt); d.appendChild(dd); dl.appendChild(d);
@@ -609,7 +611,8 @@
   }
   function renderDeck() {
     document.body.classList.remove("cardmode"); $("cards").hidden = false;
-    if (!deckFit || deckFit.w !== window.innerWidth) deckFit = { w: window.innerWidth, done: false };
+    // the fit is redone when the zone changes size in either direction (Tableau can set the frame height after the first draw)
+    if (!deckFit || deckFit.w !== window.innerWidth || deckFit.h !== window.innerHeight) deckFit = { w: window.innerWidth, h: window.innerHeight, done: false };
     if (!perPage || perPage < 1) perPage = deckOpt.per || 10;
     var draw = function () {
       var pages = Math.max(1, Math.ceil(view.length / perPage));
@@ -627,16 +630,18 @@
       return pages;
     };
     draw();
-    // as many cards per page as fit the zone, so the dashboard shows whole cards without an inner scroll bar
+    // enough cards per page to fill the zone to its bottom edge
     if (!deckFit.done && !deckOpt.per) {
-      deckFit.done = true;
-      var items = $("cards").querySelectorAll(".deck > li");
-      if (items.length) {
+      // cards per page = as many as fit the zone; measured, then checked again with the new count
+      for (var pass = 0; pass < 3; pass++) {
+        var items = $("cards").querySelectorAll(".deck > li"); if (!items.length) break;
         var hsum = 0; items.forEach(function (x) { hsum += x.offsetHeight + 16; });
-        var avg = hsum / items.length, avail = window.innerHeight - $("bar").offsetHeight - ($("pager2").offsetHeight || 60) - 8;
-        var fitN = Math.max(3, Math.min(50, Math.floor(avail / avg)));
-        if (fitN !== perPage) { var first = page * perPage; perPage = fitN; page = Math.floor(first / perPage); draw(); }
+        var avg = hsum / items.length, avail = $("cards").clientHeight || (window.innerHeight - $("bar").offsetHeight - ($("pager2").offsetHeight || 60) - 8);
+        var fitN = Math.max(1, Math.min(50, Math.ceil((avail + 16) / avg)));   // rounded up: the cards always reach the bottom of the zone (the last one scrolls into view), so no empty band is left under them
+        if (fitN === perPage) break;
+        var first = page * perPage; perPage = fitN; page = Math.floor(first / perPage); draw();
       }
+      deckFit.done = true; draw();
     }
   }
   // rows per page = whatever fits in the table area, so the table never scrolls vertically
