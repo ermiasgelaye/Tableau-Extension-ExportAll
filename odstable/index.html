@@ -155,6 +155,11 @@
   .status.s-hist { background: #f2f2f2; border-left-color: #4d4d4d; }
   .status.s-other { background: #f2f2f2; border-left-color: #8c8c8c; }
   td .status { line-height: 1.4; }
+  /* opt-in "tinted" status style (setting statusStyle = tinted): bold black text, tinted background, coloured left bar */
+  body.status-tinted .status { color: #000000; }
+  body.status-tinted .status.s-active { background: #def9fe; border-left-color: #4d98b8; }
+  body.status-tinted .status.s-current { background: #dcedcd; border-left-color: #448223; }
+  body.status-tinted .status.s-hist { background: #f1e9e8; border-left-color: #c12b20; }
   .acard dd.na { color: #4d4d4d; }
   .search[hidden] { display: none; }
   .pager.bottom { justify-content: flex-end; padding: 4px 0 8px; }
@@ -241,6 +246,7 @@
     deck = all.layout === "cards";
     deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0 };
     statusCol = all.statusField || "";
+    document.body.classList.toggle("status-tinted", (all.statusStyle || "").toLowerCase() === "tinted");
     return { cols: cs, table: ts };
   }
   // the PDF link column (it opens the agreement) is the only column moved: it always comes first.
