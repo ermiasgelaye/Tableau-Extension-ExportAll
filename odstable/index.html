@@ -62,8 +62,8 @@
   tr.filters input.on { border: 2px solid var(--blue); }
   thead tr:first-child th { border-bottom: 1px solid var(--line); }
   thead tr:only-child th { border-bottom: 2px solid var(--ink); }
-  /* horizontal scrollbar, directly below the table (nothing sits between the pager and the column headers) */
-  .hscroll { flex: 0 0 auto; overflow-x: scroll; overflow-y: hidden; height: 18px; border: 1px solid var(--line); border-top: 0;
+  /* horizontal scrollbar directly above the column headers; it is only drawn when the table is wider than the zone */
+  .hscroll { flex: 0 0 auto; overflow-x: scroll; overflow-y: hidden; height: 18px; border: 1px solid var(--line); border-bottom: 0;
     background: var(--grey); scrollbar-width: auto; scrollbar-color: #4d4d4d var(--grey); }
   .hscroll::-webkit-scrollbar { height: 16px; }
   .hscroll::-webkit-scrollbar-track { background: var(--grey); }
@@ -205,8 +205,8 @@
   <div class="sr-only" id="fhint"></div>
   <div class="cards" id="cards" hidden></div>
   <nav class="pager bottom" id="pager2" hidden></nav>
-  <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
   <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid"><div id="hsInner"></div></div>
+  <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
   <div class="colpanel" id="colPanel" role="dialog" aria-labelledby="colHead" hidden></div>
   <div class="msg" id="msg" hidden></div>
 </div>
@@ -857,7 +857,7 @@
   document.addEventListener("mousedown", function (e) { if (!$("colPanel").hidden && !$("colPanel").contains(e.target) && !$("colBtn").contains(e.target)) panel(false); });
   $("clr").addEventListener("click", function () { filters = {}; pick = {}; buildPicks(); apply(true); $("q").focus(); });
 
-  // ---------- scrollbar under the table kept in step with it ----------
+  // ---------- scrollbar above the table kept in step with it ----------
   var lock = false;
   function syncScroll() {
     var g = $("grid"), h = $("hs");
