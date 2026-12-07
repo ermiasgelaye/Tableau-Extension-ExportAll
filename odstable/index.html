@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ODS table</title>
+<style>
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
+    src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: block;
+    src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: block;
+    src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
+  /* Ontario Design System 9.2.2 type scale: body 16px/1.6, labels 19px bold, buttons 18px semibold, table headers 18px bold,
+     table cells 16px (numbers 17px), card headings 20px/1.5, inputs 16px/1.5 */
+  :root { --row: 44px; --head: 52px; --fs: 21.333px; --fs-label: 21.333px; --fs-btn: 21.333px; --fs-th: 21.333px; --fs-num: 21.333px; --fs-card: 24px; --ink: #1a1a1a; --line: #cccccc; --blue: #0066cc; --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--ink);
+    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.6; }   /* 21.333px = 16 pt, the same size as Tableau's own Open Sans filter text; nothing in the extension is smaller */
+  .wrap { display: flex; flex-direction: column; height: 100%; }
+  /* toolbar: search + record count */
+  .bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 0 12px; }
+  .bar label { font-size: var(--fs-label); font-weight: 700; line-height: 1.5; }
+  .search { display: flex; align-items: center; gap: 8px; }
+  .search input { height: 44px; width: 280px; max-width: 60vw; padding: 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); }
+  .search input:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  /* the record count and the page buttons always share one row, count on the left and buttons on the right, on every page */
+  .right { width: 100%; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+
+  .pager { flex: 0 0 auto; min-width: 0; max-width: 100%; }
+  .count { font-size: var(--fs); flex: 1 1 auto; min-width: 0; }
+  /* optional dropdown filters (setting cardFilter) */
+  .cfilt { display: flex; align-items: center; gap: 8px; }
+  .cfilt label { font-size: var(--fs-label); font-weight: 700; line-height: 1.5; }
+  .cfilt select { height: 44px; min-width: 200px; max-width: 70vw; padding: 0 36px 0 12px; border: 2px solid var(--ink); border-radius: 4px; font: inherit; color: var(--ink); background: #fff; }
+  .cfilt select:focus { outline: 4px solid var(--focus); outline-offset: 1px; }
+  .tool { height: 44px; padding: 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff; color: var(--blue);
+    font: inherit; font-size: var(--fs-btn); font-weight: 600; line-height: 1.56; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+  .tool:hover { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .tool:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .tool[hidden] { display: none; }
+  .colpanel { position: absolute; z-index: 5; min-width: 280px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow-y: auto;
+    background: #fff; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.2); padding: 8px 0; }
+  .colpanel h2 { font-size: var(--fs-label); font-weight: 700; line-height: 1.5; margin: 4px 16px 8px; }
+  .colpanel .row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; min-height: 44px; }
+  .colpanel .row:hover { background: #f2f2f2; }
+  .colpanel label { flex: 1 1 auto; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  .colpanel input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--blue); flex: 0 0 auto; }
+  .colpanel input[type=checkbox]:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .colpanel .mv { width: 36px; height: 36px; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; color: var(--ink); font: inherit; }
+  .colpanel .mv:hover { border-color: var(--ink); }
+  .colpanel .mv:focus-visible { outline: 4px solid var(--focus); outline-offset: 1px; }
+  .colpanel .mv svg { width: 16px; height: 16px; vertical-align: middle; }
+  .colpanel .foot { border-top: 1px solid var(--line); margin-top: 8px; padding: 8px 16px 4px; }
+  .colpanel .foot button { all: unset; color: var(--blue); text-decoration: underline; cursor: pointer; }
+  .colpanel .foot button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  /* filter row under the column headers */
+  tr.filters th { height: 52px; background: #fff; border-bottom: 2px solid var(--ink); padding: 4px 8px; font-size: var(--fs); font-weight: 400; }
+  tr.filters input { width: 100%; height: 40px; padding: 0 8px; border: 1px solid #4d4d4d; border-radius: 4px; font: inherit; color: var(--ink); }
+  tr.filters input:focus { outline: 4px solid var(--focus); outline-offset: -1px; border-color: var(--ink); }
+  tr.filters input.on { border: 2px solid var(--blue); }
+  thead tr:first-child th { border-bottom: 1px solid var(--line); }
+  thead tr:only-child th { border-bottom: 2px solid var(--ink); }
+  /* horizontal scrollbar directly above the column headers, always visible */
+  .hscroll { flex: 0 0 auto; overflow-x: scroll; overflow-y: hidden; height: 18px; border: 1px solid var(--line); border-bottom: 0;
+    background: var(--grey); scrollbar-width: auto; scrollbar-color: #4d4d4d var(--grey); }
+  .hscroll::-webkit-scrollbar { height: 16px; }
+  .hscroll::-webkit-scrollbar-track { background: var(--grey); }
+  .hscroll::-webkit-scrollbar-thumb { background: #4d4d4d; border-radius: 8px; border: 3px solid var(--grey); }
+  .hscroll::-webkit-scrollbar-thumb:hover { background: var(--ink); }
+  .hscroll:focus-visible { outline: 4px solid var(--focus); outline-offset: -2px; }
+  .hscroll > div { height: 1px; }
+  /* always shown, even when the table fits, so the control is always in the same place */
+  /* table: no vertical scroll inside; its own horizontal scrollbar is hidden (the top one drives it) */
+  .grid { flex: 0 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line);
+    scrollbar-width: none; }
+  .grid::-webkit-scrollbar { display: none; }
+  table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  th, td { height: var(--row); padding: 0 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { height: var(--head); background: var(--grey); font-size: var(--fs-th); line-height: 1.5; font-weight: 700; border-bottom: 2px solid var(--ink); position: relative; }
+  th button { all: unset; display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; cursor: pointer; font-weight: 700;
+    overflow: hidden; text-overflow: ellipsis; }
+  th button span.t { overflow: hidden; text-overflow: ellipsis; }
+  th button:focus-visible { outline: 4px solid #00478f; outline-offset: -4px; }   /* dark blue: 3:1+ against the grey header (WCAG 1.4.11) */
+  th svg { flex: 0 0 auto; width: 12px; height: 12px; }
+  th svg.un { opacity: .6; }
+  th[aria-sort] svg { opacity: 1; }
+  th[aria-sort="descending"] svg { transform: rotate(180deg); }
+  tbody tr:nth-child(even) td { background: #fafafa; }
+  tbody tr:hover td { background: #e8f0fa; }
+  /* long text columns (Employer, Union…) are capped in width and wrap inside the cell, so the full text stays visible */
+  td.wr { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; padding-top: 8px; padding-bottom: 8px; line-height: 1.6; }
+  td.num { font-size: var(--fs-num); text-align: right; font-variant-numeric: tabular-nums; }
+  td a, td .lnk { color: var(--blue); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; }
+  td a:hover, td .lnk:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  td a:visited { color: #551a8b; }
+  td a:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+  td a .ext { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1px; }
+  td .lnk:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .empty { padding: 24px 12px; }
+  /* pagination */
+  .pager { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; }
+  .pager button { min-width: 44px; height: 44px; padding: 0 12px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
+    color: var(--blue); font: inherit; font-size: var(--fs-btn); font-weight: 600; line-height: 1.56; cursor: pointer; }
+  .pager button:hover:not([disabled]):not([aria-current]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .pager button[aria-current="page"] { background: var(--blue); color: #fff; cursor: default; }
+  .pager button[disabled] { border-color: #ccc; color: #757575; background: #fff; cursor: default; }
+  .pager .gap { padding: 0 4px; }
+  .pager .info { width: 100%; text-align: center; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .msg { padding: 16px; }
+  @media (max-width: 600px) {
+    .search input { width: 100%; max-width: none; }
+    .search { flex: 1 1 100%; }
+    .right { margin-left: 0; justify-content: flex-start; width: 100%; }
+    .pager .num { display: none; }
+    .pager .num[aria-current="page"] { display: inline-block; }
+  }
+  /* stacked records for narrow zones (phones): no table, no sideways scrolling, no page numbers */
+  .cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .cards[hidden] { display: none; }
+  .card { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px; padding: 12px 16px; margin: 0 0 12px; }
+  .card h3 { margin: 0 0 8px; font-size: var(--fs-card); line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; }
+  .card dl { margin: 0; display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: 4px 12px; }
+  .card dt { font-weight: 600; overflow-wrap: anywhere; }
+  .card dd { margin: 0; overflow-wrap: anywhere; }
+  .card a { color: var(--blue); text-decoration: underline; }
+  .card a:focus-visible, .card .lnk:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .card .lnk { color: var(--blue); text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left; }
+  .more { display: block; width: 100%; height: 48px; margin: 4px 0 16px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
+    color: var(--blue); font: inherit; font-size: var(--fs-btn); font-weight: 600; line-height: 1.56; cursor: pointer; }
+  .more:hover { background: #e8f0fa; }
+  .more:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  body.cardmode .hscroll, body.cardmode .grid, body.cardmode .pager, body.cardmode #colBtn { display: none !important; }
+  /* "cards" layout (setting layout = cards): one ODS card per record, same toolbar and pager as the tables */
+  body.deck .hscroll, body.deck .grid, body.deck #colBtn { display: none !important; }
+  body.deck .cards { overflow-y: auto; }
+  .deck { list-style: none; margin: 0; padding: 0; }
+  /* a full page: whole cards only, stretched evenly to the bottom of the zone (no scroll bar, no empty band) */
+  .deck.fill { display: flex; flex-direction: column; min-height: 100%; }
+  .deck.fill > li { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .deck.fill > li > article { flex: 1 1 auto; margin-bottom: 0; }
+  .deck.fill > li:last-child { margin-bottom: 0; }
+  .deck > li { margin: 0 0 16px; }
+  .acard { border: 1px solid var(--line); border-radius: 4px; padding: 20px 24px; background: #fff; }
+  .acard h3 { margin: 0 0 8px; font-size: var(--fs-card); line-height: 1.5; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .acard h3:focus { outline: 4px solid var(--focus); outline-offset: 4px; }
+  .acard .doc { margin: 0 0 16px; }
+  .acard .doc .lbl { font-weight: 700; }
+  .acard a { color: var(--blue); text-decoration: underline; font-weight: 600; }
+  .acard a:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  .acard a:visited { color: #551a8b; }
+  .acard a:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+  .acard a .ext { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1px; }
+  .acard dl { margin: 0; }
+  /* one divider per card: Status, the title, the fields before the document link and the link form the top group; the rest sits below a single line */
+  .acard .doc + dl { margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .acard h3 + dl:not(:has(+ .doc)) { padding-top: 12px; border-top: 1px solid var(--line); }
+  .acard dl > div { margin: 0 0 6px; overflow-wrap: anywhere; }
+  .acard dt { display: inline; font-weight: 700; }
+  .acard dd { display: inline; margin: 0 0 0 4px; }
+  /* wide zones: the fields flow down two columns (same order, read top to bottom), so more whole cards fit */
+  /* card fields run in one column; setting cardColumns = 2 splits them into two on wide zones */
+  @media (min-width: 900px) { body.cols2 .acard dl { columns: 2; column-gap: 40px; } body.cols2 .acard dl > div { break-inside: avoid; } }
+  .acard .st { margin: 0 0 12px; }
+  .acard .st { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .acard .st .lbl { font-weight: 700; }
+  /* status labels: light background, bold dark text, coloured bar on the left (same in tables and cards) */
+  .status { display: inline-block; padding: 4px 14px 4px 12px; border-left: 6px solid; border-radius: 0;
+    font-weight: 700; color: #1a1a1a; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
+  .status.s-active { background: #c4e5cd; border-left-color: #0a5c31; }
+  .status.s-current { background: #e6f4ea; border-left-color: #118847; }
+  .status.s-hist { background: #FDECEA; border-left-color: #B42318; }
+  .status.s-other { background: #f2f2f2; border-left-color: #8c8c8c; }
+  td .status { line-height: 1.4; }
+  /* opt-in "tinted" status style (setting statusStyle = tinted): bold black text, tinted background, coloured left bar */
+  body.status-tinted .status { color: #000000; }
+  body.status-tinted .status.s-active { background: #def9fe; border-left-color: #4d98b8; }
+  body.status-tinted .status.s-current { background: #dcedcd; border-left-color: #448223; }
+  body.status-tinted .status.s-hist { background: #f1e9e8; border-left-color: #c12b20; }
+  .acard dd.na { color: #4d4d4d; }
+  .search[hidden] { display: none; }
+  .pager.bottom { justify-content: flex-end; padding: 4px 0 8px; }
+  body:not(.deck) #pager2 { display: none !important; }   /* the bottom pager is for cards only; in tables it left a 12 px gap above the headers */
+  @media (max-width: 600px) { .acard { padding: 16px; } }
+  @media (max-width: 380px) { .card dl { grid-template-columns: 1fr; } .card dd { margin-bottom: 6px; } }
+  @media (forced-colors: active) { .acard { border-color: CanvasText; } .status { border: 1px solid CanvasText; border-left: 6px solid CanvasText; } }
+  @media (forced-colors: active) { th { border-bottom: 2px solid CanvasText; } .pager button[aria-current="page"] { outline: 2px solid Highlight; } .card { border-color: CanvasText; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <div class="bar" id="bar">
+    <div class="tools">
+      <div class="search" id="searchBox"><label for="q" id="qlbl">Search</label><input id="q" type="search" autocomplete="off"></div>
+      <button type="button" class="tool" id="colBtn" aria-expanded="false" aria-controls="colPanel"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h4v12H1zM6 2h4v12H6zM11 2h4v12h-4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span id="colLbl">Columns</span></button>
+      <div class="tools" id="cfilters"></div>
+      <button type="button" class="tool" id="clr" hidden></button>
+    </div>
+    <div class="right">
+      <div class="count" id="count" aria-live="polite"></div>
+      <nav class="pager" id="pager"></nav>
+    </div>
+  </div>
+  <div class="sr-only" id="fhint"></div>
+  <div class="cards" id="cards" hidden></div>
+  <nav class="pager bottom" id="pager2" hidden></nav>
+  <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="hsInner"></div></div>
+  <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+  <div class="colpanel" id="colPanel" role="dialog" aria-labelledby="colHead" hidden></div>
+  <div class="msg" id="msg" hidden></div>
+</div>
+<script src="../filterselect/tableau.extensions.1.17.0.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var T = {
+    en: { search: "Search", searchPh: "Search this table", searchCards: "Search by keyword", prev: "Previous", next: "Next", page: "Page", of: "of",
+          showing: function (a, b, n) { return "Showing " + a + "–" + b + " of " + n.toLocaleString("en-CA") + " records"; },
+          none: "No records match.", nav: "Table pages", scroll: "Scroll the table left or right",
+          sortAsc: "sorted ascending", sortDesc: "sorted descending", sortHint: "Select to sort",
+          loading: "Loading…", err: "The table could not be loaded.", na: /^(not available|no document available|)$/i,
+          cols: "Columns", colsHead: "Show or hide columns", first: "Move to first", last: "Move to last", left: "Move left", right: "Move right", reset: "Reset columns",
+          filt: function (n) { return "Filter " + n; }, filterPh: "Filter", clear: "Clear filters",
+          fhint: "Type to filter, pick a value from the list, or use a formula: = equals, <> not equal, > < >= <= for numbers and dates, * for any text.",
+          newtab: "(opens in a new tab)",
+          more: function (n) { return "Show " + n + " more records"; },
+          shown: function (a, n) { return "Showing " + a + " of " + n.toLocaleString("en-CA") + " records"; },
+          record: function (k) { return "Record " + k; },
+          empty: "Not available", all: "All", results: "Results", navTop: "Results pages", navBottom: "Results pages, bottom" },
+    fr: { search: "Rechercher", searchPh: "Rechercher", searchCards: "Rechercher par mot-clé", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
+          showing: function (a, b, n) { return "Affichage de " + a + " à " + b + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
+          none: "Aucun enregistrement ne correspond.", nav: "Pages du tableau", scroll: "Faire défiler le tableau vers la gauche ou la droite",
+          sortAsc: "tri croissant", sortDesc: "tri décroissant", sortHint: "Sélectionner pour trier",
+          loading: "Chargement…", err: "Le tableau n’a pas pu être chargé.", na: /^(non disponible|aucun document disponible|not available|)$/i,
+          cols: "Colonnes", colsHead: "Afficher ou masquer des colonnes", first: "Placer en premier", last: "Placer en dernier", left: "Déplacer à gauche", right: "Déplacer à droite", reset: "Rétablir les colonnes",
+          filt: function (n) { return "Filtrer " + n; }, filterPh: "Filtrer", clear: "Effacer les filtres",
+          fhint: "Tapez pour filtrer, choisissez une valeur dans la liste ou utilisez une formule : = égal, <> différent, > < >= <= pour les nombres et les dates, * pour n’importe quel texte.",
+          newtab: "(s’ouvre dans un nouvel onglet)",
+          more: function (n) { return "Afficher " + n + " enregistrements de plus"; },
+          shown: function (a, n) { return "Affichage de " + a + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
+          record: function (k) { return "Enregistrement " + k; },
+          empty: "Non disponible", all: "Tous", results: "Résultats", navTop: "Pages des résultats", navBottom: "Pages des résultats, bas de page" }
+  };
+  var lang = "en", L = T.en, deck = false, deckOpt = {}, deckFit = null, statusCol = "";
+  // status label: Active / Current / Historical (Actif / Actuelle / Historique)
+  function isStatus(c) { return statusCol && norm(c.name) === norm(statusCol); }
+  function badge(t) {
+    var n = norm(t).trim(), b = document.createElement("span");
+    b.className = "status " + (/^(active|actif|active?s?)$/.test(n) ? "s-active" : /^(current|actuelle|actuel|en cours)$/.test(n) ? "s-current" : /^(historical|historique)$/.test(n) ? "s-hist" : "s-other");
+    b.textContent = t; return b;
+  }
+  var ws = null, cols = [], rows = [], view = [], page = 0, perPage = 10, sortCol = -1, sortDir = 1, term = "";
+  var hiddenIdx = [], urlIdx = null, userSort = false, docFirst = true, cardFilters = [], pick = {}, cardSearch = false;
+  var showSearch = true, showFilters = false, filterMode = "startswith", filters = {}, hiddenCols = {}, orderOverride = null, store = "";
+
+  // ---------- settings written by Tableau's own Table extension (kept as-is) ----------
+  function readSettings() {
+    var all = tableau.extensions.settings.getAll(), cs = [], ts = {};
+    Object.keys(all).forEach(function (k) {
+      if (k.indexOf("column-setting") === 0) { try { cs.push(JSON.parse(all[k])); } catch (e) {} }
+      if (k === "table-settings") { try { ts = JSON.parse(all[k]); } catch (e) {} }
+    });
+    lang = (all.lang || "").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
+    deck = all.layout === "cards";
+    deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0, top: all.cardTop || "" };
+    statusCol = all.statusField || "";
+    // rows that have a document (a working PDF link) are listed first unless docFirst = false
+    docFirst = String(all.docFirst || "").toLowerCase() !== "false";
+    // dropdown filters for the named fields, e.g. cardFilter = "Document type" (several: separate with |)
+    // keyword search box above the cards (setting cardSearch = true): matches any shown field
+    cardSearch = String(all.cardSearch || "").toLowerCase() === "true";
+    document.body.classList.toggle("cols2", String(all.cardColumns || "1").trim() === "2");
+    if (all.wideColumns != null) WIDE = String(all.wideColumns).split("|").map(function (n) { return norm(n.trim()); }).filter(Boolean);
+    cardFilters = String(all.cardFilter || "").split("|").map(function (x) { return x.trim(); }).filter(Boolean);
+    document.body.classList.toggle("status-tinted", (all.statusStyle || "").toLowerCase() === "tinted");
+    return { cols: cs, table: ts };
+  }
+  // the PDF link column (it opens the agreement) is the only column moved: it always comes first.
+  // Every other column keeps the order authored in the original report (column-index).
+  function isPdf(name) {
+    var n = norm(name).trim();
+    return /(^|\b)(pdf|lien pdf)(\b|$)/.test(n) || /^(collective agreement|convention collective)$/.test(n);
+  }
+  // column widths follow the content: the header and the longest value, so text shows in full (120-640 px; longer text gets a tooltip)
+  var meas = null;
+  function cssVar(n) { try { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); } catch (e) { return ""; } }
+  function textW(t, bold) {
+    if (meas === null) { try { meas = document.createElement("canvas").getContext("2d") || false; } catch (e) { meas = false; } }
+    if (!meas) return String(t).length * (bold ? 9.5 : 8.6);
+    meas.font = (bold ? "700 " + (cssVar("--fs-th") || "21.333px") : "400 " + (cssVar("--fs-num") || "21.333px")) + " 'Open Sans', Arial, sans-serif";   // headers bold, cells regular, both 16 pt
+    return meas.measureText(String(t)).width;
+  }
+  var WRAP = 400;
+  // columns of long prose (e.g. clause text) get a wider column before they wrap; setting "wideColumns" = names separated by |
+  var WIDE_WRAP = 900, WIDE = ["clause text", "texte de la clause"];
+  function isWide(n) { return WIDE.indexOf(norm(String(n || "").trim())) >= 0; }
+  function autoWidths(list, data) {
+    var sample = data.slice(0, 400);
+    list.forEach(function (c) {
+      var ws = sample.map(function (r) { var v = r[c.i] && r[c.i].formattedValue; return v == null || v === "%null%" ? 0 : textW(v, false); }).sort(function (a, b) { return a - b; });
+      var p85 = ws.length ? ws[ws.length - 1] : 0;   // longest value
+      var head = textW(c.name, true) + 18 + 24;   // sort icon + padding
+      var cell = p85 + 24 + (c.link ? 22 : 0);
+      // long plain-text columns are capped at WRAP px (never narrower than their header) and wrap instead
+      var lim = isWide(c.name) ? WIDE_WRAP : WRAP;
+      c.wrap = !c.num && !c.link && cell > lim;
+      if (c.wrap) cell = lim;
+      c.width = Math.round(Math.max(120, Math.min(Math.max(640, lim), Math.max(head, cell) + 4)));
+    });
+  }
+  function parseJSON(s) { try { return typeof s === "string" ? JSON.parse(s) : (s || {}); } catch (e) { return {}; } }
+  function norm(s) { return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function key(id) { return String(id || "").replace(/\s+/g, "").toLowerCase(); }
+
+  // ---------- dropdown filters (setting cardFilter) ----------
+  function buildPicks() {
+    var box = $("cfilters"); box.textContent = "";
+    cardFilters.forEach(function (name, k) {
+      var c = cols.filter(function (x) { return norm(x.name) === norm(name); })[0]; if (!c) return;
+      var seen = {}, vals = [];
+      rows.forEach(function (r) { var t = cell(r, c).trim(); if (t && !seen[t]) { seen[t] = 1; vals.push(t); } });
+      vals.sort(function (a, b) { return a.localeCompare(b, lang, { numeric: true }); });
+      var w = document.createElement("div"); w.className = "cfilt";
+      var lb = document.createElement("label"), sel = document.createElement("select"); sel.id = "cf" + k; lb.htmlFor = sel.id; lb.textContent = c.name;
+      var o = document.createElement("option"); o.value = ""; o.textContent = L.all; sel.appendChild(o);
+      vals.forEach(function (v) { var op = document.createElement("option"); op.value = v; op.textContent = v; sel.appendChild(op); });
+      if (pick[c.name] && seen[pick[c.name]]) sel.value = pick[c.name]; else delete pick[c.name];
+      sel.addEventListener("change", function () { pick[c.name] = sel.value; apply(true); say($("count").textContent); });
+      w.appendChild(lb); w.appendChild(sel); box.appendChild(w);
+    });
+    box.hidden = !box.childNodes.length;
+  }
+
+  // ---------- data ----------
+  var loadSeq = 0;
+  function load() {
+    $("msg").hidden = true;
+    var my = ++loadSeq;   // only the newest load may draw: an older, slower one is dropped
+    var st = readSettings(); L = T[lang]; document.documentElement.lang = lang;
+    showSearch = st.table.showSearch !== false;
+    showFilters = st.table.showFilters === true; filterMode = st.table.columnFilterType === "contains" ? "contains" : "startswith";
+    $("colLbl").textContent = L.cols; $("clr").textContent = L.clear;
+    $("searchBox").hidden = !showSearch; $("qlbl").textContent = L.search; $("q").placeholder = L.searchPh;
+    $("hs").setAttribute("aria-label", L.scroll); $("pager").setAttribute("aria-label", deck ? L.navTop : L.nav);
+    $("pager2").setAttribute("aria-label", L.navBottom);
+    document.body.classList.toggle("deck", deck); if (deck) { showSearch = cardSearch; $("searchBox").hidden = !cardSearch; $("q").placeholder = L.searchCards; }
+    return ws.getSummaryDataReaderAsync(undefined, { ignoreSelection: true }).then(function (reader) {
+      return reader.getAllPagesAsync().then(function (dt) { return reader.releaseAsync().then(function () { return dt; }, function () { return dt; }); });
+    }).then(function (dt) {
+      if (my !== loadSeq) return;
+      var byId = {};
+      st.cols.forEach(function (c) { byId[key(c["field-id"])] = c; });
+      var list = []; hiddenIdx = [];
+      dt.columns.forEach(function (c, i) {
+        var s = byId[key(c.fieldId)] || null;
+        if (!s) { // fall back to the header text when field ids differ
+          s = st.cols.filter(function (x) { return x["column-header"] && norm(x["column-header"]) === norm(c.fieldName); })[0] || null;
+        }
+        if (/^(Measure Names|Measure Values|Noms de mesures|Valeurs de mesures)$/i.test(c.fieldName)) return;
+        if (s && s["is-hidden"] === "true") { hiddenIdx.push(i); return; }
+        if (deck && !s) { hiddenIdx.push(i); return; }   // cards show only the fields set up for them
+        var gf = parseJSON(s && s["general-formatting"]), hf = parseJSON(s && s["header-formatting"]);
+        var hl = parseJSON(s && s["data-highlighter"]);
+        var link = !!(gf.font && gf.font.isUnderlined) || isPdf((s && s["column-header"]) || c.fieldName);
+        var naRule = (hl.rules || []).filter(function (r) { return r.params && r.params.valueInputString; })[0];
+        list.push({
+          i: i, name: (s && s["column-header"]) || c.fieldName.replace(/^(ATTR|AGG|SUM|MIN|MAX|AVG)\((.*)\)$/, "$2"),
+          order: s && s["column-index"] != null ? Number(s["column-index"]) : 1000 + i,
+          width: Math.max(96, Math.min(560, Number((s && s["column-width"]) || 180))),
+          link: link, na: naRule ? new RegExp(naRule.params.valueInputString, "i") : L.na,
+          num: c.dataType === "int" || c.dataType === "float",
+          align: (hf.alignment && hf.alignment.horizontal) || null, sortable: true
+        });
+      });
+      // original report order (column-index); only the first PDF link column is moved to the front
+      list.sort(function (a, b) { return a.order - b.order; });
+      var pdf = list.filter(function (c) { return isPdf(c.name); })[0];
+      if (pdf) { list.splice(list.indexOf(pdf), 1); list.unshift(pdf); pdf.link = true; }
+      autoWidths(list, dt.data);
+      cols = list;
+      // v3: column orders saved by earlier versions (Employer first) are discarded
+      store = "odstable4:" + (ws && ws.name) + ":" + lang;
+      try { ["odstable2:", "odstable3:"].forEach(function (p) { localStorage.removeItem(p + (ws && ws.name) + ":" + lang); }); } catch (e) {}
+      try { var sv = JSON.parse(localStorage.getItem(store) || "{}"); hiddenCols = sv.h || {}; orderOverride = sv.o || null; } catch (e) {}
+      applyOrder();
+      if (deck && sortCol < 0 && deckOpt.sort) {
+        var sc0 = cols.filter(function (c) { return norm(c.name) === norm(deckOpt.sort); })[0]; if (sc0) { sortCol = cols.indexOf(sc0); sortDir = 1; }
+      }
+      deckFit = null;
+      var before = rows.length;
+      // each cell's search text is prepared once per load, not on every keystroke
+      rows = dt.data.map(function (r, ri) {
+        return { cells: r, n: r.map(function (v) { return norm(v.formattedValue).trim(); }),
+                 tuple: dt.marksInfo && dt.marksInfo[ri] ? dt.marksInfo[ri].tupleId : null };
+      });
+      dlCache = {}; shownCards = CARD_STEP;
+      // the PDF address: a hidden column whose values are web addresses (the workbook's URL action field)
+      urlIdx = null;
+      hiddenIdx.concat(dt.columns.map(function (c, i) { return i; })).some(function (i) {
+        var hit = dt.data.filter(function (r) { var v = String(r[i].formattedValue || ""); return /^https?:\/\//i.test(v); }).length;
+        if (hit && cols.every(function (c) { return c.i !== i; })) { urlIdx = i; return true; } return false;
+      });
+      // which rows have a document: a web address for the PDF and a link text that is not "Not available"
+      var pc = cols.filter(function (c) { return c.link; })[0] || (deck && deckOpt.link ? cols.filter(function (c) { return norm(c.name) === norm(deckOpt.link); })[0] : null) || null;
+      rows.forEach(function (r) {
+        var href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
+        r.doc = /^https?:\/\//i.test(href) && !(pc && pc.na.test(cell(r, pc).trim())) ? 0 : 1;
+      });
+      buildPicks();
+      $("fhint").textContent = L.fhint;
+      // a dashboard filter changes the row count: go back to page 1; a refresh with the same rows keeps the page
+      apply(rows.length !== before);
+    }).catch(function (e) {
+      $("msg").hidden = false; $("msg").textContent = L.err; if (window.console) console.error(e);
+    });
+  }
+
+  // ---------- column filter: plain text, a picked value, or a formula (= <> != > < >= <= and * wildcards) ----------
+  function num(v) {
+    if (typeof v === "number") return v;
+    var t = String(v == null ? "" : v).replace(/[\s,$%\u00a0]/g, "").replace(/^\((.*)\)$/, "-$1");
+    return t !== "" && !isNaN(+t) ? +t : null;
+  }
+  var DATE = /^(\d{4}[-\/]\d{1,2}([-\/]\d{1,2})?|\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}|[A-Za-z]{3,}\.? \d{1,2},? \d{4}|\d{1,2} [A-Za-z]{3,}\.? \d{4})/;
+  function when(v) { if (v instanceof Date) return v.getTime(); var t = String(v == null ? "" : v).trim(); if (!DATE.test(t)) return null; var d = Date.parse(t); return isNaN(d) ? null : d; }
+  function test(cell, raw, v, shown) {
+    if (shown == null) shown = norm(cell.formattedValue).trim();
+    var m = raw.match(/^(<=|>=|<>|!=|=|<|>)\s*(.*)$/);
+    var wild = function (pat) { return new RegExp("^" + norm(pat).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$"); };
+    if (!m) {
+      if (/[*?]/.test(raw)) return wild(raw).test(shown);
+      var at = shown.indexOf(v); return filterMode === "contains" ? at >= 0 : at === 0;
+    }
+    var op = m[1], rhs = m[2].trim();
+    if (op === "=" || op === "<>" || op === "!=") {
+      var eq = /[*?]/.test(rhs) ? wild(rhs).test(shown) : shown === norm(rhs).trim();
+      if (!eq && num(rhs) !== null) { var a = num(cell.nativeValue != null ? cell.nativeValue : cell.formattedValue); eq = a !== null && a === num(rhs); }
+      return op === "=" ? eq : !eq;
+    }
+    var nv = cell.nativeValue != null ? cell.nativeValue : cell.value;
+    var x = num(nv), y = num(rhs);
+    if (x === null || y === null) { x = when(nv) || when(cell.formattedValue); y = when(rhs); }
+    var k;
+    if (x === null || y === null) k = shown.localeCompare(norm(rhs), lang, { numeric: true, sensitivity: "base" });
+    else k = x === y ? 0 : x > y ? 1 : -1;
+    return op === ">" ? k > 0 : op === "<" ? k < 0 : op === ">=" ? k >= 0 : k <= 0;
+  }
+
+  // ---------- search + sort ----------
+  function apply(resetPage, keepHead) {
+    var t = norm(term.trim());
+    var fs = Object.keys(filters).filter(function (k) { return filters[k]; }).map(function (k) {
+      return { c: cols.filter(function (c) { return c.name === k; })[0], v: norm(filters[k].trim()), raw: filters[k].trim() };
+    }).filter(function (f) { return f.c && f.v; });
+    var vis = cols.filter(function (c) { return !hiddenCols[c.name]; });
+    var pk = Object.keys(pick).filter(function (k) { return pick[k]; }).map(function (k) {
+      return { c: cols.filter(function (c) { return c.name === k; })[0], v: norm(pick[k]).trim() };
+    }).filter(function (p) { return p.c; });
+    view = rows.filter(function (r) {
+      if (t && !vis.some(function (c) { return r.n[c.i].indexOf(t) >= 0; })) return false;
+      if (!pk.every(function (p) { return norm(cell(r, p.c)).trim() === p.v; })) return false;
+      return fs.every(function (f) { return test(r.cells[f.c.i], f.raw, f.v, r.n[f.c.i]); });
+    });
+    var byDoc = docFirst && !userSort;
+    shownCards = CARD_STEP;
+    $("clr").hidden = !fs.length && !pk.length;
+    if (sortCol >= 0) {
+      var c = cols[sortCol];
+      view.sort(function (a, b) {
+        if (byDoc && a.doc !== b.doc) return a.doc - b.doc;
+        var x = a.cells[c.i], y = b.cells[c.i], vx = x.nativeValue != null ? x.nativeValue : x.value, vy = y.nativeValue != null ? y.nativeValue : y.value;
+        if (vx == null || vx === "%null%") return 1; if (vy == null || vy === "%null%") return -1;
+        if (typeof vx === "number" && typeof vy === "number") return (vx - vy) * sortDir;
+        if (vx instanceof Date && vy instanceof Date) return (vx - vy) * sortDir;
+        return String(x.formattedValue).localeCompare(String(y.formattedValue), lang, { numeric: true, sensitivity: "base" }) * sortDir;
+      });
+    }
+    else if (byDoc) view.sort(function (a, b) { return a.doc - b.doc; });   // stable: keeps the report order within each group
+    if (resetPage) page = 0;
+    if (!keepHead) buildHead(); fit();
+  }
+
+  // ---------- rendering ----------
+  var ft = null;
+  function buildHead() {
+    var cg = $("cg"), th = $("th"), tr = document.createElement("tr"), total = 0;
+    cg.textContent = ""; th.textContent = "";
+    var fr = document.createElement("tr"); fr.className = "filters";
+    // responsive widths: on a wide zone the columns grow to fill it (no empty band on the right);
+    // on a narrower one they keep their content widths and the table scrolls sideways
+    var base = 0; cols.forEach(function (c) { if (!hiddenCols[c.name]) base += c.width; });
+    var avail = Math.max(0, ($("grid").clientWidth || window.innerWidth) - 2);
+    var grow = base > 0 && base < avail ? avail / base : 1;
+    cols.forEach(function (c, ci) {
+      if (hiddenCols[c.name]) return;
+      var w = Math.floor(c.width * grow);
+      c.drawn = w; var col = document.createElement("col"); col.style.width = w + "px"; cg.appendChild(col); total += w;
+      var h = document.createElement("th"); h.scope = "col"; h.title = c.name;
+      if (ci === sortCol) h.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending");
+      var b = document.createElement("button"); b.type = "button";
+      var s = document.createElement("span"); s.className = "t"; s.textContent = c.name; b.appendChild(s);
+      b.insertAdjacentHTML("beforeend", ci === sortCol
+        ? '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4" fill="none" stroke="#1a1a1a" stroke-width="2"/></svg>'
+        : '<svg class="un" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5l3-3 3 3M3 7l3 3 3-3" fill="none" stroke="#4d4d4d" stroke-width="1.6"/></svg>');
+      b.setAttribute("aria-label", c.name + (ci === sortCol ? ", " + (sortDir > 0 ? L.sortAsc : L.sortDesc) : ". " + L.sortHint));
+      b.addEventListener("click", function () { userSort = true; if (sortCol === ci) sortDir = -sortDir; else { sortCol = ci; sortDir = 1; } apply(true); say(c.name + ", " + (sortDir > 0 ? L.sortAsc : L.sortDesc)); });
+      h.appendChild(b); tr.appendChild(h);
+      if (showFilters) {
+        var fh = document.createElement("th"), inp = document.createElement("input");
+        inp.type = "text"; inp.autocomplete = "off"; inp.value = filters[c.name] || ""; inp.setAttribute("aria-label", L.filt(c.name));
+        inp.setAttribute("aria-describedby", "fhint"); inp.title = L.fhint;
+        // the list of values is built the first time the box is used, and kept until the data changes
+        var dl = document.createElement("datalist"); dl.id = "dl" + ci; inp.setAttribute("list", dl.id);
+        inp.addEventListener("focus", function () { fillList(dl, c); });
+        fh.appendChild(dl);
+        inp.placeholder = L.filterPh; if (inp.value) inp.className = "on";
+        inp.addEventListener("input", function () {
+          filters[c.name] = inp.value; inp.className = inp.value ? "on" : "";
+          clearTimeout(ft); ft = setTimeout(function () { apply(true, true); }, 200);
+        });
+        fh.appendChild(inp); fr.appendChild(fh);
+      }
+    });
+    th.appendChild(tr); if (showFilters) th.appendChild(fr);
+    $("tbl").style.width = total + "px";
+    // cell padding can make the drawn table wider than the column widths add up to: when the columns were
+    // grown to fill the zone, shrink them by that overshoot so the last column is not cut off
+    var real = $("tbl").offsetWidth;
+    if (grow > 1 && real > avail + 1) {
+      var over = real - total, cs = cg.querySelectorAll("col"), g2 = Math.max(1, (avail - over) / base), k = 0; total = 0;
+      cols.forEach(function (c) { if (hiddenCols[c.name]) return; var w = Math.floor(c.width * g2); c.drawn = w; cs[k++].style.width = w + "px"; total += w; });
+      $("tbl").style.width = total + "px";
+    }
+    $("hsInner").style.width = $("tbl").offsetWidth + "px";
+  }
+  function fillList(dl, c) {
+    if (dlCache[c.name]) { if (!dl.childNodes.length) dl.appendChild(dlCache[c.name].cloneNode(true)); return; }
+    var seen = {}, vals = [], frag = document.createDocumentFragment();
+    rows.forEach(function (r) { var t = String(r.cells[c.i].formattedValue == null ? "" : r.cells[c.i].formattedValue).trim(); if (t && !seen[t] && t !== "%null%") { seen[t] = 1; vals.push(t); } });
+    vals.sort(function (a, b) { return a.localeCompare(b, lang, { numeric: true }); }).slice(0, 500).forEach(function (t) { var o = document.createElement("option"); o.value = t; frag.appendChild(o); });
+    dlCache[c.name] = frag.cloneNode(true); dl.appendChild(frag);
+  }
+  // ---------- phones / narrow zones: one block per record instead of a table ----------
+  var CARD_BP = 600, CARD_STEP = 25, shownCards = 25, dlCache = {};
+  function cardMode() { return window.innerWidth < CARD_BP; }
+  function cell(r, c) { var v = r.cells[c.i], t = v.formattedValue == null ? "" : String(v.formattedValue); return (t === "Null" || t === "%null%") ? "" : t; }
+  function linkFor(r, c, txt, bold) {
+    var href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
+    if (/^https?:\/\//i.test(href) && !c.na.test(txt.trim())) {
+      var a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = txt;
+      var sr = document.createElement("span"); sr.className = "sr-only"; sr.textContent = " " + L.newtab; a.appendChild(sr);
+      a.insertAdjacentHTML("beforeend", '<svg class="ext" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2L7 9M12 9v5H2V4h5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>');
+      return a;
+    }
+    if (r.tuple != null && !c.na.test(txt.trim())) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "lnk"; b.textContent = txt;
+      b.addEventListener("click", function () { openRow(r); }); return b;
+    }
+    return null;
+  }
+  function renderCards() {
+    var box = $("cards"), vis = cols.filter(function (c) { return !hiddenCols[c.name]; });
+    box.textContent = "";
+    var n = view.length, slice = view.slice(0, shownCards), frag = document.createDocumentFragment();
+    if (!n) { var e = document.createElement("p"); e.className = "empty"; e.textContent = L.none; frag.appendChild(e); }
+    slice.forEach(function (r, k) {
+      var art = document.createElement("article"); art.className = "card";
+      var head = vis[0], ht = head ? cell(r, head) : "";
+      var h = document.createElement("h3"), lk = head && head.link ? linkFor(r, head, ht) : null;
+      if (lk) h.appendChild(lk); else h.textContent = ht || L.record(k + 1);
+      art.appendChild(h);
+      var dl = document.createElement("dl");
+      vis.slice(1).forEach(function (c) {
+        var t = cell(r, c); if (!t) return;
+        var dt = document.createElement("dt"); dt.textContent = c.name;
+        var dd = document.createElement("dd"), l2 = c.link ? linkFor(r, c, t) : null;
+        if (l2) dd.appendChild(l2); else dd.textContent = t;
+        dl.appendChild(dt); dl.appendChild(dd);
+      });
+      art.appendChild(dl); frag.appendChild(art);
+    });
+    if (n > shownCards) {
+      var m = document.createElement("button"); m.type = "button"; m.className = "more";
+      m.textContent = L.more(Math.min(CARD_STEP, n - shownCards));
+      m.addEventListener("click", function () {
+        var first = shownCards; shownCards += CARD_STEP; renderCards();
+        var next = $("cards").querySelectorAll(".card")[first]; if (next) { next.tabIndex = -1; next.focus(); }
+      });
+      frag.appendChild(m);
+    }
+    box.appendChild(frag);
+    var shown = Math.min(n, shownCards);
+    $("count").textContent = L.shown(shown, n); $("cap").textContent = L.shown(shown, n);
+  }
+  // ---------- "cards" layout: one card per record, paged like the tables ----------
+  function iso(t) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+    return m ? m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2) : t;
+  }
+  function deckCard(r, idx) {
+    var vis = cols.filter(function (c) { return !hiddenCols[c.name]; });
+    var tc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.title); })[0] || vis[0];
+    var lc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.link); })[0] || null;
+    var li = document.createElement("li"), art = document.createElement("article"); art.className = "acard";
+    var hid = "rec" + idx, h = document.createElement("h3"); h.id = hid; var tv = tc && cell(r, tc); h.textContent = tv ? tc.name + (lang === "fr" ? " : " : ": ") + tv : L.record(idx + 1);   // heading keeps its label, as in the original card
+    art.setAttribute("aria-labelledby", hid);
+    // card order: Status first, then the title field (Agreement ID), then the other fields in column order
+    var stc = vis.filter(isStatus)[0] || null;
+    if (stc) {
+      var sv = cell(r, stc), ps = document.createElement("p"); ps.className = "st";
+      var sl = document.createElement("span"); sl.className = "lbl"; sl.textContent = stc.name + (lang === "fr" ? " :" : ":"); ps.appendChild(sl);
+      if (sv) ps.appendChild(badge(sv)); else ps.appendChild(document.createTextNode(L.empty));
+      art.appendChild(ps);
+    }
+    art.appendChild(h);
+    function docLine(lc) {
+      var p = document.createElement("p"); p.className = "doc";
+      var sp = document.createElement("span"); sp.className = "lbl"; sp.textContent = lc.name + (lang === "fr" ? " :" : ":"); p.appendChild(sp);
+      var t = cell(r, lc), href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
+      if (t && /^https?:\/\//i.test(href) && !lc.na.test(t.trim())) {
+        var a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = t + " (PDF)";
+        var sr = document.createElement("span"); sr.className = "sr-only"; sr.textContent = " " + L.newtab; a.appendChild(sr);
+        a.insertAdjacentHTML("beforeend", '<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2L7 9M12 9v5H2V4h5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>');
+        p.appendChild(document.createTextNode(" ")); p.appendChild(a);
+      } else p.appendChild(document.createTextNode(" " + (t || L.empty)));
+      return p;
+    }
+    // top block (above the divider): the cardTop fields (default Relationship ID), then the document line;
+    // every other field follows below the divider in the authored column order (column-index)
+    var topNames = (deckOpt.top ? deckOpt.top.split("|") : ["relationship id", "id de la relation"]).map(function (n) { return norm(n.trim()); });
+    var top = [];
+    topNames.forEach(function (n) { vis.forEach(function (c) { if (norm(c.name) === n && c !== tc && c !== stc && c !== lc && top.indexOf(c) < 0) top.push(c); }); });
+    var dl = document.createElement("dl");
+    if (lc && top.length) {
+      top.forEach(function (c) {
+        var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), v = iso(cell(r, c));
+        dt.textContent = c.name + (lang === "fr" ? " :" : ":"); dd.textContent = v || L.empty; if (!v) dd.className = "na";
+        d.appendChild(dt); d.appendChild(dd); dl.appendChild(d);
+      });
+      art.appendChild(dl); art.appendChild(docLine(lc)); dl = document.createElement("dl");
+    } else top = [];
+    vis.forEach(function (c) {
+      if (c === tc || c === stc || top.indexOf(c) >= 0) return;
+      if (lc && top.length && c === lc) return;
+      if (c === lc) { if (dl.childNodes.length) { art.appendChild(dl); dl = document.createElement("dl"); } art.appendChild(docLine(lc)); return; }
+      var d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), v = iso(cell(r, c));
+      dt.textContent = c.name + (lang === "fr" ? " :" : ":"); dd.textContent = v || L.empty; if (!v) dd.className = "na";
+      d.appendChild(dt); d.appendChild(dd); dl.appendChild(d);
+    });
+    art.appendChild(dl); li.appendChild(art); return li;
+  }
+  function renderDeck() {
+    document.body.classList.remove("cardmode"); $("cards").hidden = false;
+    // the fit is redone when the zone changes size in either direction (Tableau can set the frame height after the first draw)
+    if (!deckFit || deckFit.w !== window.innerWidth || deckFit.h !== window.innerHeight) deckFit = { w: window.innerWidth, h: window.innerHeight, done: false };
+    if (!perPage || perPage < 1) perPage = deckOpt.per || 10;
+    var draw = function () {
+      var pages = Math.max(1, Math.ceil(view.length / perPage));
+      if (page > pages - 1) page = pages - 1;
+      var box = $("cards"); box.textContent = "";
+      var start = page * perPage, slice = view.slice(start, start + perPage);
+      if (!slice.length) { var e = document.createElement("p"); e.className = "empty"; e.textContent = L.none; box.appendChild(e); }
+      else {
+        var ul = document.createElement("ul"); ul.className = "deck" + (deckFit && deckFit.done && slice.length === perPage ? " fill" : ""); ul.setAttribute("aria-label", L.results);
+        slice.forEach(function (r, k) { ul.appendChild(deckCard(r, start + k)); }); box.appendChild(ul);
+      }
+      var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + perPage);
+      $("count").textContent = L.showing(a, z, n); $("cap").textContent = L.showing(a, z, n);
+      renderPager(pages); renderPager(pages, $("pager2"));
+      return pages;
+    };
+    draw();
+    // as many whole cards per page as the zone holds
+    if (!deckFit.done && !deckOpt.per) {
+      // cards per page = as many as fit the zone; measured, then checked again with the new count
+      for (var pass = 0; pass < 3; pass++) {
+        var items = $("cards").querySelectorAll(".deck > li"); if (!items.length) break;
+        var hsum = 0; items.forEach(function (x) { hsum += x.offsetHeight + 16; });
+        var avg = hsum / items.length, avail = $("cards").clientHeight || (window.innerHeight - $("bar").offsetHeight - ($("pager2").offsetHeight || 60) - 8);
+        var fitN = Math.max(1, Math.min(50, Math.floor((avail + 16) / avg)));   // whole cards only, so the zone never scrolls; the cards then stretch to its bottom edge (class "fill")
+        if (fitN === perPage) break;
+        var first = page * perPage; perPage = fitN; page = Math.floor(first / perPage); draw();
+      }
+      deckFit.done = true; draw();
+    }
+  }
+  // rows per page = whatever fits in the table area, so the table never scrolls vertically
+  function fit() {
+    if (deck) { renderDeck(); return; }
+    var cm = cardMode();
+    document.body.classList.toggle("cardmode", cm); $("cards").hidden = !cm;
+    if (cm) { renderCards(); return; }
+    var cs = getComputedStyle(document.documentElement);
+    var rowH = parseFloat(cs.getPropertyValue("--row")) || 44, headH = parseFloat(cs.getPropertyValue("--head")) || 52;
+    $("pager").style.display = "flex"; renderPager(9999); // provisional, to measure its height
+    syncScroll();   // show or collapse the scrollbar first, so the rows are sized for the space that is really left
+    var avail = window.innerHeight - $("bar").offsetHeight - $("hs").offsetHeight - ($("th").offsetHeight || headH) - 4;
+    var first = tStart(page);
+    perPage = Math.max(3, Math.floor(avail / rowH));
+    lastAvail = avail; lastRowH = rowH;
+    starts = [0]; greedy(0);
+    page = pageOf(first);
+    renderBody(); renderPager(starts.length); syncScroll();
+  }
+  // Pages: wrapped rows are taller, so each page holds as many rows as fit its height (estimated from the text
+  // widths, then checked against the drawn rows). starts[p] = index in view of the first row of page p.
+  var starts = [0], lineH = 25.6, lastAvail = 0, lastRowH = 44;
+  function tStart(p) { return starts[p] || 0; }
+  function tEnd(p) { return p + 1 < starts.length ? starts[p + 1] : view.length; }
+  function pageOf(i) { for (var p = starts.length - 1; p > 0; p--) if (starts[p] <= i) return p; return 0; }
+  function estH(r) {
+    var lines = 1;
+    cols.forEach(function (c) {
+      if (!c.wrap || hiddenCols[c.name]) return;
+      var t = r.cells[c.i] && r.cells[c.i].formattedValue; if (t == null) return;
+      lines = Math.max(lines, Math.ceil((textW(String(t), false) * 16 / 17 + 4) / Math.max(40, (c.drawn || c.width) - 24)));
+    });
+    return lines > 1 ? Math.max(lastRowH, lines * lineH + 17) : lastRowH;
+  }
+  function greedy(from) {
+    var used = 0;
+    for (var i = from; i < view.length; i++) {
+      var h = estH(view[i]);
+      if (used + h > lastAvail && i > starts[starts.length - 1]) { starts.push(i); used = 0; }
+      used += h;
+    }
+  }
+  function renderBody() {
+    var tb = $("tb"); tb.textContent = "";
+    var start = tStart(page), slice = view.slice(start, tEnd(page));
+    if (!slice.length) {
+      var tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = Math.max(1, cols.filter(function (c) { return !hiddenCols[c.name]; }).length); td.className = "empty"; td.textContent = L.none; tr.appendChild(td); tb.appendChild(tr);
+    }
+    slice.forEach(function (r) {
+      var tr = document.createElement("tr");
+      cols.forEach(function (c) {
+        if (hiddenCols[c.name]) return;
+        var td = document.createElement("td"), v = r.cells[c.i], txt = v.formattedValue == null ? "" : String(v.formattedValue);
+        if (txt === "Null" || txt === "%null%") txt = "";
+        if (c.num) td.className = "num"; else if (c.wrap) td.className = "wr";   // not "wrap": that is the page container class
+        if (c.align === "right") td.style.textAlign = "right";
+        var href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
+        if (c.link && /^https?:\/\//i.test(href) && !c.na.test(txt.trim())) {
+          var a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = txt;
+          var sr = document.createElement("span"); sr.className = "sr-only"; sr.textContent = " " + L.newtab; a.appendChild(sr);
+          a.insertAdjacentHTML("beforeend", '<svg class="ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2L7 9M12 9v5H2V4h5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>');
+          td.appendChild(a);
+        } else if (c.link && r.tuple != null && !c.na.test(txt.trim())) {
+          var b = document.createElement("button"); b.type = "button"; b.className = "lnk"; b.textContent = txt;
+          b.addEventListener("click", function () { openRow(r); });
+          td.appendChild(b);
+        } else if (isStatus(c) && txt) td.appendChild(badge(txt));
+        else td.textContent = txt;
+        td.title = txt;
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    // check the estimate against the drawn rows: if this page is too tall, end it earlier and re-split the rest
+    if (lastAvail && slice.length > 1) {
+      var trs = tb.querySelectorAll("tr"), used = 0, k = 0;
+      for (; k < trs.length; k++) { used += trs[k].getBoundingClientRect().height; if (used > lastAvail + 1) break; }
+      if (k < trs.length && k > 0) {
+        for (var m = trs.length - 1; m >= k; m--) tb.removeChild(trs[m]);
+        starts = starts.slice(0, page + 1); starts.push(start + k); greedy(start + k);
+        slice = slice.slice(0, k); renderPager(starts.length);
+      }
+    }
+    var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + slice.length);
+    $("count").textContent = L.showing(a, z, n);
+    $("cap").textContent = L.showing(a, z, n);
+  }
+  function btn(label, aria, on, cur, dis, cls) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    if (aria) b.setAttribute("aria-label", aria);
+    if (cls) b.className = cls;
+    if (cur) b.setAttribute("aria-current", "page");
+    if (dis) b.disabled = true; else if (!cur) b.addEventListener("click", on);
+    return b;
+  }
+  function renderPager(pages, target) {
+    var p = target || $("pager"), bottom = !!target; p.textContent = "";
+    if (pages === 9999) { pages = deck ? Math.max(1, Math.ceil(view.length / Math.max(perPage, 1))) : Math.max(starts.length, Math.ceil(view.length / Math.max(perPage, 1))); }
+    if (bottom) p.hidden = !deck;
+    if (pages <= 1) { p.style.display = "none"; return; }
+    p.style.display = "flex";
+    p.appendChild(btn(L.prev, null, function () { go(page - 1, bottom); }, false, page === 0));
+    var win = $("bar").classList.contains("tight") ? 3 : 5;
+    var lo = Math.max(0, Math.min(page - Math.floor(win / 2), pages - win)), hi = Math.min(pages - 1, lo + win - 1), base = [0, pages - 1];
+    for (var q = lo; q <= hi; q++) base.push(q);
+    var set = {}, list = base.filter(function (x) { return x >= 0 && x < pages && !set[x] && (set[x] = 1); }).sort(function (a, b) { return a - b; });
+    list.forEach(function (x, k) {
+      if (k && x - list[k - 1] > 1) { var g = document.createElement("span"); g.className = "gap"; g.textContent = "…"; g.setAttribute("aria-hidden", "true"); p.appendChild(g); }
+      p.appendChild(btn(String(x + 1), L.page + " " + (x + 1) + " " + L.of + " " + pages, function () { go(x, bottom); }, x === page, false, "num"));
+    });
+    p.appendChild(btn(L.next, null, function () { go(page + 1, bottom); }, false, page >= pages - 1));
+    if (bottom) return;
+    var bar = $("bar");
+    if (!bar.classList.contains("narrow") && p.getBoundingClientRect().right > bar.getBoundingClientRect().right + 1) { bar.classList.add("narrow"); }
+    if (bar.classList.contains("narrow") && !bar.classList.contains("tight") && p.scrollWidth > bar.clientWidth + 1) { bar.classList.add("tight"); renderPager(pages); }
+  }
+  window.addEventListener("resize", function () { $("bar").classList.remove("narrow", "tight"); });
+  function go(n, fromBottom) {
+    var pages = Math.max(1, Math.ceil(view.length / perPage));
+    if (deck) {
+      page = Math.max(0, Math.min(pages - 1, n)); renderDeck();
+      // from the bottom pager, move to the first record of the new page; from the top, stay on the page buttons
+      var h = fromBottom ? $("cards").querySelector("h3") : $("pager").querySelector('[aria-current="page"]');
+      if (h) { if (fromBottom) h.tabIndex = -1; h.focus(); }
+      say(L.showing(page * perPage + 1, Math.min(view.length, (page + 1) * perPage), view.length));
+      return;
+    }
+    page = Math.max(0, Math.min(starts.length - 1, n)); renderBody(); renderPager(starts.length);
+    var cur = $("pager").querySelector('[aria-current="page"]'); if (cur) cur.focus();
+    say(L.showing(tStart(page) + 1, Math.min(view.length, tEnd(page)), view.length));
+  }
+  // clicking a link selects the row's mark, which runs the workbook's own URL action (opens the PDF)
+  function openRow(r) {
+    ws.selectTuplesAsync([r.tuple], tableau.SelectOptions.Simple).then(function () {
+      setTimeout(function () { ws.selectTuplesAsync([], tableau.SelectOptions.Simple).catch(function () {}); }, 600);
+    }).catch(function () {});
+  }
+  var live = document.createElement("div"); live.className = "sr-only"; live.setAttribute("aria-live", "polite"); document.body.appendChild(live);
+  function say(m) { live.textContent = ""; setTimeout(function () { live.textContent = m; }, 60); }
+
+  // ---------- columns: show / hide / move (kept per viewer in this browser) ----------
+  function save() { try { localStorage.setItem(store, JSON.stringify({ h: hiddenCols, o: cols.map(function (c) { return c.name; }) })); } catch (e) {} }
+  function applyOrder() {
+    if (!orderOverride) return;
+    var pos = {}; orderOverride.forEach(function (n, k) { pos[n] = k; });
+    var sorted = cols.slice().sort(function (a, b) { return (pos[a.name] != null ? pos[a.name] : 999) - (pos[b.name] != null ? pos[b.name] : 999); });
+    var sc = sortCol >= 0 ? cols[sortCol] : null; cols = sorted; sortCol = sc ? cols.indexOf(sc) : -1;
+  }
+  function move(ci, to) {
+    var sc = sortCol >= 0 ? cols[sortCol] : null, c = cols.splice(ci, 1)[0];
+    cols.splice(Math.max(0, Math.min(cols.length, to)), 0, c);
+    sortCol = sc ? cols.indexOf(sc) : -1; orderOverride = cols.map(function (x) { return x.name; }); save(); apply(false); panel(true, c.name);
+  }
+  var icoFirst = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2v12M13 3L7 8l6 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  var icoLeft = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  var icoRight = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  var icoLast = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 2v12M3 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  function panel(open, focusName) {
+    var p = $("colPanel"), b = $("colBtn");
+    if (!open) { p.hidden = true; b.setAttribute("aria-expanded", "false"); return; }
+    p.textContent = "";
+    var h = document.createElement("h2"); h.id = "colHead"; h.textContent = L.colsHead; p.appendChild(h);
+    var shown = cols.filter(function (c) { return !hiddenCols[c.name]; }).length;
+    cols.forEach(function (c, ci) {
+      var row = document.createElement("div"); row.className = "row";
+      var lb = document.createElement("label"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !hiddenCols[c.name];
+      cb.disabled = cb.checked && shown === 1; cb.dataset.n = c.name;
+      cb.addEventListener("change", function () { if (cb.checked) delete hiddenCols[c.name]; else hiddenCols[c.name] = 1; save(); apply(false); panel(true, c.name); });
+      lb.appendChild(cb); lb.appendChild(document.createTextNode(c.name)); row.appendChild(lb);
+      var n = cols.length;
+      [[0, icoFirst, L.first], [ci - 1, icoLeft, L.left], [ci + 1, icoRight, L.right], [n - 1, icoLast, L.last]].forEach(function (m) {
+        var mb = document.createElement("button"); mb.type = "button"; mb.className = "mv"; mb.innerHTML = m[1];
+        mb.setAttribute("aria-label", m[2] + ": " + c.name); mb.title = m[2];
+        mb.disabled = m[0] < 0 || m[0] > n - 1 || m[0] === ci; if (mb.disabled) mb.style.opacity = ".35";
+        mb.addEventListener("click", function () { move(ci, m[0]); }); row.appendChild(mb);
+      });
+      p.appendChild(row);
+    });
+    var f = document.createElement("div"); f.className = "foot"; var rb = document.createElement("button"); rb.type = "button"; rb.textContent = L.reset;
+    rb.addEventListener("click", function () { hiddenCols = {}; orderOverride = null; try { localStorage.removeItem(store); } catch (e) {} load().then(function () { panel(true); }); });
+    f.appendChild(rb); p.appendChild(f);
+    var br = b.getBoundingClientRect(); p.style.top = (br.bottom + 4) + "px";
+    p.hidden = false; b.setAttribute("aria-expanded", "true");
+    p.style.left = Math.max(8, Math.min(br.left, window.innerWidth - p.offsetWidth - 8)) + "px";
+    var t = focusName ? p.querySelector('input[data-n="' + focusName.replace(/"/g, '\\"') + '"]') : p.querySelector("input"); if (t) t.focus();
+  }
+  $("colBtn").addEventListener("click", function () { panel($("colPanel").hidden); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("colPanel").hidden) { panel(false); $("colBtn").focus(); } });
+  document.addEventListener("mousedown", function (e) { if (!$("colPanel").hidden && !$("colPanel").contains(e.target) && !$("colBtn").contains(e.target)) panel(false); });
+  $("clr").addEventListener("click", function () { filters = {}; pick = {}; buildPicks(); apply(true); $("q").focus(); });
+
+  // ---------- scrollbar above the table kept in step with it ----------
+  var lock = false;
+  function syncScroll() {
+    var g = $("grid"), h = $("hs");
+    $("hsInner").style.width = Math.max(g.scrollWidth, $("tbl").offsetWidth) + "px";   // the bar's range is the table's drawn width
+    h.classList.toggle("none", g.scrollWidth <= g.clientWidth + 1);
+    h.scrollLeft = g.scrollLeft; pct();
+  }
+  // scrollbar position for screen readers (WCAG 4.1.2: a role=scrollbar needs its current value)
+  function pct() { var g = $("grid"), m = g.scrollWidth - g.clientWidth; $("hs").setAttribute("aria-valuenow", String(m > 0 ? Math.round(g.scrollLeft * 100 / m) : 0)); }
+  $("hs").addEventListener("scroll", function () { if (lock) return; lock = true; $("grid").scrollLeft = $("hs").scrollLeft; lock = false; });
+  $("grid").addEventListener("scroll", function () { pct(); if (lock) return; lock = true; $("hs").scrollLeft = $("grid").scrollLeft; lock = false; });
+  $("hs").addEventListener("keydown", function (e) {
+    var g = $("grid");
+    if (e.key === "ArrowRight") { g.scrollLeft += 80; e.preventDefault(); }
+    else if (e.key === "ArrowLeft") { g.scrollLeft -= 80; e.preventDefault(); }
+    else if (e.key === "End") { g.scrollLeft = g.scrollWidth; e.preventDefault(); }
+    else if (e.key === "Home") { g.scrollLeft = 0; e.preventDefault(); }
+  });
+  // mouse wheel over the rows scrolls sideways (there is nothing to scroll vertically)
+  $("grid").addEventListener("wheel", function (e) {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && $("grid").scrollWidth > $("grid").clientWidth) { $("grid").scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { passive: false });
+  // a resize can cross the phone breakpoint or change the space to fill, so the header widths are rebuilt too
+  var rt = null, lastW = window.innerWidth; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { var w = window.innerWidth; if (w !== lastW) { lastW = w; apply(false); } else fit(); }, 120); });
+  if (window.ResizeObserver) {
+    var gw = 0, ro = null;
+    new ResizeObserver(function () {
+      var w = $("grid").clientWidth; if (!w || w === gw || deck) return; gw = w;
+      clearTimeout(ro); ro = setTimeout(function () { if (rows.length) apply(false); }, 120);
+    }).observe($("grid"));
+  }
+  var qt = null; $("q").addEventListener("input", function () { clearTimeout(qt); qt = setTimeout(function () { term = $("q").value; apply(true); }, 200); });
+
+  // ---------- start ----------
+  $("count").textContent = "…";
+  // Reload on every change that can alter the rows. The report's year / quarter / sector controls are
+  // parameters read by calculated filters, and a parameter change does not always raise SummaryDataChanged
+  // for an extension table — so listen for parameter and filter changes too. Bursts collapse into one reload.
+  var rt2 = null;
+  function reloadSoon() { clearTimeout(rt2); rt2 = setTimeout(function () { load(); }, 120); }
+  tableau.extensions.initializeAsync().then(function () {
+    ws = tableau.extensions.worksheetContent.worksheet;
+    var E = tableau.TableauEventType;
+    ws.addEventListener(E.SummaryDataChanged, reloadSoon);
+    try { ws.addEventListener(E.FilterChanged, reloadSoon); } catch (e) {}
+    if (ws.getParametersAsync) {
+      ws.getParametersAsync().then(function (ps) {
+        ps.forEach(function (p) { try { p.addEventListener(E.ParameterChanged, reloadSoon); } catch (e) {} });
+      }).catch(function () {});
+    }
+    tableau.extensions.settings.addEventListener && tableau.extensions.settings.addEventListener(E.SettingsChanged, reloadSoon);
+    return load();
+  }).catch(function (e) { $("msg").hidden = false; $("msg").textContent = T.en.err + " / " + T.fr.err; if (window.console) console.error(e); });
+  window.__odsTable = { fit: fit, panel: panel, state: function () { return { perPage: perPage, page: page, view: view.length, cols: cols.map(function (c) { return c.name; }) }; } };
+})();
+</script>
+</body>
+</html>
