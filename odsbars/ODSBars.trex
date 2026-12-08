@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
+  <worksheet-extension id="ca.on.mlitsd.extensions.odsbars" extension-version="1.0.0">
+    <default-locale>en_US</default-locale>
+    <name resource-id="name"/>
+    <description>Ontario Design System paired bar chart: one row per category, one bar per series, every value label shown without overlap.</description>
+    <author name="Ontario Ministry of Labour, Immigration, Training and Skills Development" email="lrib@ontario.ca" organization="MLITSD" website="https://www.ontario.ca"/>
+    <min-api-version>1.11</min-api-version>
+    <source-location>
+      <url>https://ermiasgelaye.github.io/Tableau-Extension-ExportAll/odsbars/</url>
+    </source-location>
+    <icon/>
+    <permissions>
+      <permission>full data</permission>
+    </permissions>
+  </worksheet-extension>
+  <resources>
+    <resource id="name">
+      <text locale="en_US">ODS Bars</text>
+      <text locale="fr_CA">Barres SDO</text>
+    </resource>
+  </resources>
+</manifest>

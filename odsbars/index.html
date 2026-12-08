@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ODS bars</title>
+<style>
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
+    src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: block;
+    src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: block;
+    src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
+  /* 21.333px = 16 pt, the same size as Tableau's own Open Sans text in the reports. Nothing here is smaller. */
+  :root { --fs: 21.333px; --ink: #1a1a1a; --axis: #4d4d4d; --focus: #009adb; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #fff; color: var(--ink);
+    font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); line-height: 1.25; }
+  body { overflow: hidden; }
+  body.scroll { overflow-y: auto; }
+  .chart { position: relative; margin: 2px 0 0; padding: 0; list-style: none; }
+  .grp { position: absolute; left: 4px; right: 4px; display: flex; align-items: center; border-radius: 4px; }
+  .grp:focus { outline: 4px solid var(--focus); outline-offset: 0; }
+  .cat { flex: 0 0 auto; padding-right: 16px; overflow-wrap: anywhere; }
+  .bars { position: relative; flex: 1 1 auto; align-self: stretch; }
+  /* the axis line, so a 0.0% bar still has a visible start */
+  .bars::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--axis); }
+  .row { position: absolute; left: 0; right: 0; display: flex; align-items: center; white-space: nowrap; }
+  .bar { flex: 0 0 auto; }
+  .val { flex: 0 0 auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
+  body.narrow .grp { display: block; }
+  body.narrow .cat { position: absolute; left: 0; right: 0; top: 0; padding-right: 0; font-weight: 600; }
+  body.narrow .bars { position: absolute; left: 0; right: 0; bottom: 0; }
+  .tip { position: fixed; z-index: 10; pointer-events: none; background: #fff; color: var(--ink); border: 1px solid var(--ink);
+    border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,.25); padding: 8px 12px; max-width: calc(100vw - 8px); white-space: normal; }
+  .tip b { font-weight: 700; }
+  .tip p { margin: 0; }
+  .tip .sw { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -1px; }
+  .msg { padding: 8px 0; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="msg" class="msg" role="status" hidden></div>
+<ul id="chart" class="chart"></ul>
+<div id="tip" class="tip" hidden></div>
+<script src="../filterselect/tableau.extensions.1.17.0.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var T = {
+    en: { none: "No data for the selected filters.", err: "The chart could not be loaded.", of: " of ", sep: ": ", list: "Chart" },
+    fr: { none: "Aucune donnée pour les filtres sélectionnés.", err: "Le graphique n’a pas pu être chargé.", of: " sur ", sep: " : ", list: "Graphique" }
+  };
+  var lang = "en", L = T.en, cfg = {}, model = null, ws = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var FONT = "400 21.333px 'Open Sans', Arial, sans-serif", FONT_B = "600 21.333px 'Open Sans', Arial, sans-serif";
+  var ctx = document.createElement("canvas").getContext("2d");
+  function textW(t, f) { ctx.font = f || FONT; return ctx.measureText(t).width; }
+  function key(s) { return String(s || "").replace(/^(SUM|AGG|ATTR|MIN|MAX|AVG|CNT|CNTD|COUNT)\((.*)\)$/i, "$2").trim().toLowerCase(); }
+  function parse(s) { try { return JSON.parse(s || "{}") || {}; } catch (e) { return {}; } }
+  function pctFmt(v) {
+    return new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
+  }
+  function numFmt(v) { return new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA", { maximumFractionDigits: 0 }).format(v); }
+
+  function readSettings() {
+    var all = tableau.extensions.settings.getAll();
+    lang = (all.lang || "").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
+    L = T[lang]; document.documentElement.lang = lang;
+    cfg = parse(all.odsbars);
+    cfg.series = cfg.series || [];
+    cfg.tips = cfg.tips || [];
+  }
+
+  // ---------- data ----------
+  var loadSeq = 0;
+  function load() {
+    var my = ++loadSeq;
+    readSettings();
+    return ws.getSummaryDataReaderAsync(undefined, { ignoreSelection: true }).then(function (reader) {
+      return reader.getAllPagesAsync().then(function (dt) { return reader.releaseAsync().then(function () { return dt; }, function () { return dt; }); });
+    }).then(function (dt) {
+      if (my !== loadSeq) return;
+      var cols = dt.columns, byKey = {}, catIdx = -1, nums = [];
+      cols.forEach(function (c, i) {
+        byKey[key(c.fieldName)] = i;
+        var num = c.dataType === "int" || c.dataType === "float";
+        if (num) nums.push(i); else if (catIdx < 0 && !/^(Measure Names|Noms de mesures)$/i.test(c.fieldName)) catIdx = i;
+      });
+      if (cfg.category && cfg.category.field && byKey[key(cfg.category.field)] != null) catIdx = byKey[key(cfg.category.field)];
+      // series: the fields named in the settings, else every number column in order
+      var series = cfg.series.length ? cfg.series.map(function (s, si) {
+        var idx = byKey[key(s.field)]; if (idx == null) idx = nums[si];
+        return { idx: idx, label: s.label || (idx != null ? cols[idx].fieldName : ""), color: s.color || ["#8cc5e3", "#0053b8"][si % 2] };
+      }) : nums.map(function (idx, si) { return { idx: idx, label: cols[idx].fieldName.replace(/^\w+\((.*)\)$/, "$1"), color: ["#8cc5e3", "#0053b8"][si % 2] }; });
+      var tips = cfg.tips.map(function (t) {
+        return { label: t.label, idx: (t.fields || []).map(function (f) { var i = byKey[key(f)]; return i == null ? -1 : i; }) };
+      });
+      // one entry per category; rows with the same category are added up
+      var cats = {}, list = [];
+      dt.data.forEach(function (r) {
+        var cv = catIdx >= 0 ? r[catIdx] : null;
+        if (!cv || cv.value === null || cv.value === undefined || cv.formattedValue === "Null" || String(cv.formattedValue).trim() === "") return;
+        var name = String(cv.formattedValue).trim();
+        var g = cats[name];
+        if (!g) { g = cats[name] = { name: name, v: series.map(function () { return 0; }), t: tips.map(function (t) { return t.idx.map(function () { return 0; }); }) }; list.push(g); }
+        series.forEach(function (s, si) { var c = s.idx != null ? r[s.idx] : null; var v = c ? Number(c.value) : 0; if (isFinite(v)) g.v[si] += v; });
+        tips.forEach(function (t, ti) { t.idx.forEach(function (ci, k) { if (ci < 0) return; var v = Number(r[ci].value); if (isFinite(v)) g.t[ti][k] += v; }); });
+      });
+      // category order: the list in the settings first (the report's order), anything else after it
+      var order = (cfg.order || []).map(function (s) { return String(s).trim().toLowerCase(); });
+      list.forEach(function (g, i) { g.i = i; var o = order.indexOf(g.name.toLowerCase()); g.o = o < 0 ? 1000 + i : o; });
+      list.sort(function (a, b) { return a.o - b.o; });
+      // each series is a share of its own total, as Tableau's percent of total down the categories
+      var totals = series.map(function (s, si) { return list.reduce(function (a, g) { return a + g.v[si]; }, 0); });
+      list.forEach(function (g) { g.p = g.v.map(function (v, si) { return totals[si] ? v / totals[si] : 0; }); });
+      model = { series: series, tips: tips, groups: list, totals: totals };
+      draw();
+    }).catch(function (e) {
+      if (my !== loadSeq) return;
+      $("chart").innerHTML = ""; $("msg").hidden = false; $("msg").textContent = L.err; if (window.console) console.error(e);
+    });
+  }
+
+  // ---------- layout ----------
+  function wrapLines(text, width, font) {
+    var words = text.split(/\s+/), lines = 0, cur = "";
+    words.forEach(function (w) {
+      var t = cur ? cur + " " + w : w;
+      if (cur && textW(t, font) > width) { lines++; cur = w; } else cur = t;
+    });
+    return lines + (cur ? 1 : 0);
+  }
+
+  function draw() {
+    var ul = $("chart"); hideTip();
+    ul.innerHTML = "";
+    if (!model) return;
+    var G = model.groups, S = model.series, nS = Math.max(1, S.length);
+    var anyData = model.totals.some(function (t) { return t > 0; });
+    $("msg").hidden = anyData && G.length > 0; $("msg").textContent = anyData && G.length ? "" : L.none;
+    if (!anyData || !G.length) return;
+    ul.setAttribute("aria-label", cfg.title || L.list);
+    var W = document.documentElement.clientWidth - 8, H = window.innerHeight - 4;   // 4px each side keeps the focus ring inside the frame
+    var narrow = W < 560;
+    document.body.classList.toggle("narrow", narrow);
+    var lineH = Math.round(21.333 * 1.25);
+    var padR = 8, rowGap = 1;
+    // value labels sit just past the end of each bar, so the longest bar leaves room for the widest label
+    var valW = 0;
+    G.forEach(function (g) { g.p.forEach(function (p) { valW = Math.max(valW, textW(pctFmt(p))); }); });
+    valW = Math.ceil(valW) + 8 + 4;
+    var catW = 0, maxCat = 0;
+    G.forEach(function (g) { maxCat = Math.max(maxCat, textW(g.name)); });
+    if (narrow) catW = W; else catW = Math.min(Math.ceil(maxCat) + 16 + 2, Math.round(W * 0.34));
+    var catFont = narrow ? FONT_B : FONT;
+    G.forEach(function (g) { g.lines = wrapLines(g.name, Math.max(40, catW - (narrow ? 0 : 16)), catFont); });
+    var trackW = (narrow ? W : W - catW) - padR;
+    var barMax = Math.max(20, trackW - valW);
+    var maxP = 0; G.forEach(function (g) { g.p.forEach(function (p) { maxP = Math.max(maxP, p); }); });
+    // bar rows share the height: as roomy as fits, never so tight that two labels touch
+    var avail = H - 4;
+    var per = avail / G.length;
+    var gGap = Math.max(4, Math.min(24, Math.round(per * 0.2)));
+    var labelH = function (g) { return narrow ? g.lines * lineH + 4 : 0; };
+    var extra = G.reduce(function (a, g) { return a + labelH(g); }, 0);
+    var fitRow = function () { return Math.floor((avail - extra - G.length * gGap - G.length * (nS - 1) * rowGap) / (G.length * nS)); };
+    var rowH = fitRow();
+    if (rowH < 25) { gGap = 4; rowH = fitRow(); }   // tight: close the gaps between groups before thinning the bars
+    rowH = Math.max(23, Math.min(40, rowH));
+    var barH = Math.max(14, Math.min(28, rowH - 6));
+    var y = 0, html = [];
+    G.forEach(function (g, gi) {
+      var rowsH = nS * rowH + (nS - 1) * rowGap;
+      var gh = narrow ? labelH(g) + rowsH : Math.max(rowsH, g.lines * lineH);
+      var aria = g.name + L.sep + S.map(function (s, si) { return s.label + " " + pctFmt(g.p[si]); }).join(", ");
+      var h = '<li class="grp" tabindex="0" data-g="' + gi + '" style="top:' + y + 'px;height:' + gh + 'px" aria-label="' + esc(aria) + '">';
+      h += '<div class="cat" aria-hidden="true"' + (narrow ? "" : ' style="width:' + catW + 'px"') + '>' + esc(g.name) + '</div>';
+      h += '<div class="bars" aria-hidden="true" style="' + (narrow ? "height:" + rowsH + "px" : "") + '">';
+      var top0 = narrow ? 0 : Math.round((gh - rowsH) / 2);
+      S.forEach(function (s, si) {
+        var p = g.p[si], w = maxP > 0 ? p / maxP * barMax : 0;
+        if (p > 0 && w < 2) w = 2;
+        h += '<div class="row" data-s="' + si + '" style="top:' + (top0 + si * (rowH + rowGap)) + 'px;height:' + rowH + 'px">' +
+          '<div class="bar" style="width:' + w.toFixed(1) + 'px;height:' + barH + 'px;background:' + s.color + '"></div>' +
+          '<span class="val">' + esc(pctFmt(p)) + '</span></div>';
+      });
+      h += '</div></li>';
+      html.push(h);
+      y += gh + gGap;
+    });
+    ul.style.height = (y - gGap) + "px";
+    ul.innerHTML = html.join("");
+    document.body.classList.toggle("scroll", y - gGap > H);
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  // ---------- tooltip ----------
+  function tipHtml(g, only) {
+    var S = model.series, h = "<p><b>" + esc((cfg.category && cfg.category.label) ? cfg.category.label + L.sep : "") + "</b>" + esc(g.name) + "</p>";
+    S.forEach(function (s, si) {
+      if (only != null && only !== si) return;
+      h += '<p><span class="sw" style="background:' + s.color + '"></span><b>' + esc(s.label) + "</b></p>";
+      h += "<p>" + esc((cfg.pctLabel || "%") + L.sep + pctFmt(g.p[si])) + "</p>";
+      model.tips.forEach(function (t, ti) { if (t.idx[si] >= 0) h += "<p>" + esc(t.label + L.sep + numFmt(g.t[ti][si])) + "</p>"; });
+    });
+    return h;
+  }
+  function showTip(html, x, y) {
+    var tp = $("tip"); tp.innerHTML = html; tp.hidden = false;
+    var W = document.documentElement.clientWidth, H = window.innerHeight, r = tp.getBoundingClientRect();
+    var left = Math.min(Math.max(4, x + 16), W - r.width - 4), top = y + 16;
+    if (top + r.height > H - 4) top = Math.max(4, y - r.height - 12);
+    tp.style.left = left + "px"; tp.style.top = top + "px";
+  }
+  function hideTip() { $("tip").hidden = true; }
+  var chart = $("chart");
+  chart.addEventListener("mousemove", function (e) {
+    var row = e.target.closest && e.target.closest(".row"), li = e.target.closest && e.target.closest(".grp");
+    if (!li || !model) { hideTip(); return; }
+    var g = model.groups[+li.getAttribute("data-g")];
+    showTip(tipHtml(g, row ? +row.getAttribute("data-s") : null), e.clientX, e.clientY);
+  });
+  chart.addEventListener("mouseleave", hideTip);
+  chart.addEventListener("focusin", function (e) {
+    var li = e.target.closest && e.target.closest(".grp"); if (!li || !model) return;
+    var r = li.getBoundingClientRect(), g = model.groups[+li.getAttribute("data-g")];
+    showTip(tipHtml(g, null), Math.max(0, r.left + 40), r.bottom - 8);
+  });
+  chart.addEventListener("focusout", hideTip);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideTip(); });
+
+  var rt = null;
+  window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(draw, 80); });
+
+  // ---------- start ----------
+  var rt2 = null;
+  function reloadSoon() { clearTimeout(rt2); rt2 = setTimeout(load, 120); }
+  var fontsReady = (document.fonts && document.fonts.load) ? Promise.all([document.fonts.load(FONT), document.fonts.load(FONT_B)]).catch(function () {}) : Promise.resolve();
+  tableau.extensions.initializeAsync().then(function () {
+    ws = tableau.extensions.worksheetContent.worksheet;
+    var E = tableau.TableauEventType;
+    ws.addEventListener(E.SummaryDataChanged, reloadSoon);
+    try { ws.addEventListener(E.FilterChanged, reloadSoon); } catch (e) {}
+    if (ws.getParametersAsync) {
+      ws.getParametersAsync().then(function (ps) {
+        ps.forEach(function (p) { try { p.addEventListener(E.ParameterChanged, reloadSoon); } catch (e) {} });
+      }).catch(function () {});
+    }
+    tableau.extensions.settings.addEventListener && tableau.extensions.settings.addEventListener(E.SettingsChanged, reloadSoon);
+    return fontsReady.then(load);
+  }).catch(function (e) { $("msg").hidden = false; $("msg").textContent = T.en.err + " / " + T.fr.err; if (window.console) console.error(e); });
+  window.__odsBars = { draw: draw, model: function () { return model; },
+    // test hook: draw from plain data without Tableau
+    demo: function (c, l, data) { cfg = c; lang = l; L = T[l]; document.documentElement.lang = l; model = data; draw(); } };
+})();
+</script>
+</body>
+</html>
