@@ -148,7 +148,6 @@
       });
       h += '</div></li>';
       html.push(h);
-      if (gi < G.length - 1 && gGap >= 14) html.push('<li class="ob-rule" aria-hidden="true" style="top:' + (y + gh + Math.floor(gGap / 2)) + 'px"></li>');
       y += gh + gGap;
     });
     ul.style.height = (y - gGap) + "px";
