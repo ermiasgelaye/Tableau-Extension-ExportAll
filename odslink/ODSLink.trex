@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
+  <dashboard-extension id="ca.on.mlitsd.extensions.odslink" extension-version="1.0.0">
+    <default-locale>en_US</default-locale>
+    <name resource-id="name"/>
+    <description>Sentence with an Ontario Design System link (Open Sans 16 pt, ODS link colours, one underline).</description>
+    <author name="Ontario Ministry of Labour, Immigration, Training and Skills Development" email="drs.infoservices@ontario.ca" organization="MLITSD" website="https://www.ontario.ca"/>
+    <min-api-version>1.4</min-api-version>
+    <source-location>
+      <url>https://ermiasgelaye.github.io/Tableau-Extension-ExportAll/odslink/</url>
+    </source-location>
+    <icon>iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==</icon>
+  </dashboard-extension>
+  <resources>
+    <resource id="name">
+      <text locale="en_US">ODS link</text>
+    </resource>
+  </resources>
+</manifest>
