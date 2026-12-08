@@ -402,7 +402,7 @@
       // the PDF address: a hidden column whose values are web addresses (the workbook's URL action field)
       urlIdx = null;
       hiddenIdx.concat(dt.columns.map(function (c, i) { return i; })).some(function (i) {
-        var hit = dt.data.filter(function (r) { var v = String(r[i].formattedValue || ""); return /^https?:\/\//i.test(v); }).length;
+        var hit = dt.data.some(function (r) { return /^https?:\/\//i.test(String(r[i].formattedValue || "")); });
         if (hit && cols.every(function (c) { return c.i !== i; })) { urlIdx = i; return true; } return false;
       });
       // which rows have a document: a web address for the PDF and a link text that is not "Not available"
@@ -920,7 +920,16 @@
   // parameters read by calculated filters, and a parameter change does not always raise SummaryDataChanged
   // for an extension table — so listen for parameter and filter changes too. Bursts collapse into one reload.
   var rt2 = null;
-  function reloadSoon() { clearTimeout(rt2); rt2 = setTimeout(function () { load(); }, 120); }
+  // One change in the report raises several events (filter, parameter, summary data). They collapse into one
+  // reload, and while a reload is running a new one waits for it, so Tableau is never asked twice at once.
+  var busy = false, again = false;
+  function loadOnce() {
+    if (busy) { again = true; return Promise.resolve(); }
+    busy = true;
+    return load().then(done, done);
+    function done() { busy = false; if (again) { again = false; reloadSoon(); } }
+  }
+  function reloadSoon() { clearTimeout(rt2); rt2 = setTimeout(loadOnce, 250); }
   tableau.extensions.initializeAsync().then(function () {
     // a sheet with an "odsbars" setting is a paired bar chart: hand it to ../odsbars/bars.js instead of the table
     if (tableau.extensions.settings.getAll().odsbars) {
@@ -941,7 +950,7 @@
       }).catch(function () {});
     }
     tableau.extensions.settings.addEventListener && tableau.extensions.settings.addEventListener(E.SettingsChanged, reloadSoon);
-    return load();
+    return loadOnce();
   }).catch(function (e) { $("msg").hidden = false; $("msg").textContent = T.en.err + " / " + T.fr.err; if (window.console) console.error(e); });
   window.__odsTable = { fit: fit, panel: panel, state: function () { return { perPage: perPage, page: page, view: view.length, cols: cols.map(function (c) { return c.name; }) }; } };
 })();
