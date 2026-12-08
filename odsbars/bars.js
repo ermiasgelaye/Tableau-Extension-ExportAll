@@ -164,7 +164,12 @@
       if (only == null) h += (si ? '<hr class="ob-hr">' : "") + '<p class="ob-ser"><span class="ob-sw" style="background:' + s.color + '"></span>' + esc(s.label) + "</p>";
       h += line((cfg.category && cfg.category.label) || "", g.name);
       h += line(cfg.pctLabel || "%", pctFmt(g.p[si]));
-      model.tips.forEach(function (t, ti) { if (t.idx[si] >= 0) h += line(t.label, numFmt(g.t[ti][si])); });
+      model.tips.forEach(function (t, ti) {
+        if (t.idx[si] < 0) return;
+        // tipTotals: the count for the whole category (both sectors), as the report's own tooltips show it
+        var v = cfg.tipTotals ? g.t[ti].reduce(function (a, b) { return a + b; }, 0) : g.t[ti][si];
+        h += line(t.label, numFmt(v));
+      });
     });
     return h;
   }
