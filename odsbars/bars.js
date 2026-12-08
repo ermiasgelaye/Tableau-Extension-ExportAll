@@ -143,8 +143,9 @@
         var p = g.p[si], w = maxP > 0 ? p / maxP * barMax : 0;
         if (p > 0 && w < 2) w = 2;
         h += '<div class="ob-row" data-s="' + si + '" style="top:' + (top0 + si * (rowH + rowGap)) + 'px;height:' + rowH + 'px">' +
+          (Math.round(p * 1000) === 0 ? '' :   // a value that shows as 0.0% gets no bar and no label
           '<div class="ob-bar" style="width:' + w.toFixed(1) + 'px;height:' + barH + 'px;background:' + s.color + '"></div>' +
-          '<span class="ob-val">' + esc(pctFmt(p)) + '</span></div>';
+          '<span class="ob-val">' + esc(pctFmt(p)) + '</span>') + '</div>';
       });
       h += '</div></li>';
       html.push(h);
