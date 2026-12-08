@@ -52,8 +52,9 @@
   function fit() {
     // Keep the text inside the zone: tighten line spacing first, never go below 16 pt.
     var lh = 1.4;
-    p.style.lineHeight = lh;
-    while (p.scrollHeight > window.innerHeight + 1 && lh > 1.15) { lh -= 0.05; p.style.lineHeight = lh.toFixed(2); }
+    p.style.lineHeight = lh; p.style.paddingTop = "";
+    while (p.scrollHeight > window.innerHeight + 1 && lh > 1.1) { lh -= 0.05; p.style.lineHeight = lh.toFixed(2); }
+    if (p.scrollHeight > window.innerHeight + 1) p.style.paddingTop = "0";
   }
   function render() {
     var lang = get("lang", "en") === "fr" ? "fr" : "en";
