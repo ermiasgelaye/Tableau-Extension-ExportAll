@@ -1,7 +1,7 @@
 /* ODS Bars: paired bar chart for Tableau viz extensions. Used by odsbars/ and by odstable/ when the sheet has an "odsbars" setting. */
 (function () {
   "use strict";
-  var CSS = '\n.ob-root { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 5; overflow: hidden; background: #fff; color: #1a1a1a;\n  font-family: "Open Sans", Arial, sans-serif; font-size: 21.333px; line-height: 1.25; font-weight: 400; text-align: left; }\n.ob-root * { box-sizing: border-box; }\n.ob-root.ob-scroll { overflow-y: auto; }\n.ob-chart { position: relative; margin: 2px 0 0; padding: 0; list-style: none; }\n.ob-grp { position: absolute; left: 4px; right: 4px; display: flex; align-items: center; border-radius: 4px; margin: 0; padding: 0; }\n.ob-grp:focus { outline: 4px solid #009adb; outline-offset: 0; }\n.ob-cat { flex: 0 0 auto; padding-right: 16px; overflow-wrap: anywhere; }\n.ob-bars { position: relative; flex: 1 1 auto; align-self: stretch; }\n.ob-bars::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: #4d4d4d; }\n.ob-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; white-space: nowrap; }\n.ob-bar { flex: 0 0 auto; }\n.ob-val { flex: 0 0 auto; padding-left: 8px; font-variant-numeric: tabular-nums; }\n.ob-root.ob-narrow .ob-grp { display: block; }\n.ob-root.ob-narrow .ob-cat { position: absolute; left: 0; right: 0; top: 0; padding-right: 0; font-weight: 600; }\n.ob-root.ob-narrow .ob-bars { position: absolute; left: 0; right: 0; bottom: 0; }\n.ob-tip { position: fixed; z-index: 20; pointer-events: none; background: #fff; color: #1a1a1a; border: 1px solid #c8c8c8;\n  border-radius: 2px; box-shadow: 0 1px 4px rgba(0,0,0,.2); padding: 10px 14px; max-width: calc(100vw - 8px); white-space: normal; }\n.ob-tip b { font-weight: 700; }\n.ob-tip p { margin: 0; }\n.ob-sw { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -1px; }\n.ob-msg { padding: 8px 4px; }\n.ob-rule { position: absolute; left: 4px; right: 4px; height: 0; border-top: 1px solid #e0e0e0; list-style: none; }\n.ob-hr { border: 0; border-top: 1px solid #cccccc; margin: 6px 0; }\n.ob-ser { font-weight: 700; }\n';
+  var CSS = '\n.ob-root { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 5; overflow: hidden; background: #fff; color: #1a1a1a;\n  font-family: "Open Sans", Arial, sans-serif; font-size: 21.333px; line-height: 1.25; font-weight: 400; text-align: left; }\n.ob-root * { box-sizing: border-box; }\n.ob-root.ob-scroll { overflow-y: auto; }\n.ob-chart { position: relative; margin: 2px 0 0; padding: 0; list-style: none; }\n.ob-grp { position: absolute; left: 4px; right: 4px; display: flex; align-items: center; border-radius: 4px; margin: 0; padding: 0; }\n.ob-grp:focus { outline: 4px solid #009adb; outline-offset: 0; }\n.ob-cat { flex: 0 0 auto; padding-right: 16px; overflow-wrap: anywhere; }\n.ob-bars { position: relative; flex: 1 1 auto; align-self: stretch; }\n.ob-bars::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: #4d4d4d; }\n.ob-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; white-space: nowrap; }\n.ob-bar { flex: 0 0 auto; }\n.ob-val { flex: 0 0 auto; padding-left: 8px; font-variant-numeric: tabular-nums; }\n.ob-root.ob-narrow .ob-grp { display: block; }\n.ob-root.ob-narrow .ob-cat { position: absolute; left: 0; right: 0; top: 0; padding-right: 0; font-weight: 600; }\n.ob-root.ob-narrow .ob-bars { position: absolute; left: 0; right: 0; bottom: 0; }\n.ob-tip { position: fixed; z-index: 20; pointer-events: none; background: #fff; color: #1a1a1a; border: 1px solid #c8c8c8;\n  border-radius: 2px; box-shadow: 0 1px 4px rgba(0,0,0,.2); padding: 10px 14px; max-width: calc(100vw - 8px); white-space: normal; }\n.ob-tip b { font-weight: 700; }\n.ob-tip p { margin: 0; }\n.ob-sw { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -1px; }\n.ob-msg { padding: 8px 4px; }\n.ob-rule { position: absolute; left: 4px; right: 4px; height: 0; border-top: 1px solid #c8c8c8; list-style: none; }\n.ob-hr { border: 0; border-top: 1px solid #cccccc; margin: 6px 0; }\n.ob-ser { font-weight: 700; }\n';
   var T = {
     en: { none: "No data for the selected filters.", err: "The chart could not be loaded.", of: " of ", sep: ": ", list: "Chart" },
     fr: { none: "Aucune donnée pour les filtres sélectionnés.", err: "Le graphique n’a pas pu être chargé.", of: " sur ", sep: " : ", list: "Graphique" }
@@ -121,12 +121,15 @@
     // a pair's two bars sit together; whatever height is left goes between the groups
     var rowGap = 0;
     var labelH = function (g) { return narrow ? g.lines * lineH + 4 : 0; };
-    var extra = G.reduce(function (a, g) { return a + (narrow ? labelH(g) : Math.max(0, g.lines * lineH - nS * 22)); }, 0);
-    var rowH = Math.floor((avail - extra - G.length * 12) / (G.length * nS));
-    rowH = Math.max(22, Math.min(26, rowH));
-    var barH = rowH - 4;
-    var gGap = Math.max(4, Math.floor((avail - extra - G.length * nS * rowH) / Math.max(1, G.length - 1)));
-    gGap = Math.min(gGap, Math.max(16, rowH * 2));
+    // thin bars on a tight pitch keep each pair together; the leftover height becomes a clear gap between groups
+    var fits = function (pitch) {
+      var used = G.reduce(function (a, g) { return a + (narrow ? labelH(g) + nS * pitch : Math.max(nS * pitch, g.lines * lineH)); }, 0);
+      return { used: used, gap: Math.floor((avail - used) / Math.max(1, G.length - 1)) };
+    };
+    var rowH = 20, f = fits(rowH);
+    if (f.gap < 14) { rowH = 19; f = fits(rowH); }
+    var barH = rowH - 6;
+    var gGap = Math.min(48, Math.max(14, f.gap));
     var y = 0, html = [];
     G.forEach(function (g, gi) {
       var rowsH = nS * rowH + (nS - 1) * rowGap;
@@ -145,7 +148,7 @@
       });
       h += '</div></li>';
       html.push(h);
-      if (gi < G.length - 1 && gGap >= 10) html.push('<li class="ob-rule" aria-hidden="true" style="top:' + (y + gh + Math.floor(gGap / 2)) + 'px"></li>');
+      if (gi < G.length - 1 && gGap >= 14) html.push('<li class="ob-rule" aria-hidden="true" style="top:' + (y + gh + Math.floor(gGap / 2)) + 'px"></li>');
       y += gh + gGap;
     });
     ul.style.height = (y - gGap) + "px";
