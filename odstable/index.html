@@ -922,6 +922,15 @@
   var rt2 = null;
   function reloadSoon() { clearTimeout(rt2); rt2 = setTimeout(function () { load(); }, 120); }
   tableau.extensions.initializeAsync().then(function () {
+    // a sheet with an "odsbars" setting is a paired bar chart: hand it to ../odsbars/bars.js instead of the table
+    if (tableau.extensions.settings.getAll().odsbars) {
+      $("wrap").hidden = true; $("wrap").style.display = "none";
+      return new Promise(function (ok, no) {
+        var s = document.createElement("script"); s.src = "../odsbars/bars.js";
+        s.onload = function () { window.ODSBars.start().then(ok, no); }; s.onerror = no;
+        document.head.appendChild(s);
+      });
+    }
     ws = tableau.extensions.worksheetContent.worksheet;
     var E = tableau.TableauEventType;
     ws.addEventListener(E.SummaryDataChanged, reloadSoon);
