@@ -1,7 +1,16 @@
 {
   "files": {
-    "main.css": "/Tableau-Extension-ExportAll/static/css/main.95658105.css",
-    "main.js": "/Tableau-Extension-ExportAll/static/js/main.78c97eb0.js",
+    "main.css": "/Tableau-Extension-ExportAll/static/css/main.3a8a538b.css",
+    "main.js": "/Tableau-Extension-ExportAll/static/js/main.27afecae.js",
+    "static/css/480.42e087de.chunk.css": "/Tableau-Extension-ExportAll/static/css/480.42e087de.chunk.css",
+    "static/js/480.0db9a211.chunk.js": "/Tableau-Extension-ExportAll/static/js/480.0db9a211.chunk.js",
+    "static/css/764.cbb0ea38.chunk.css": "/Tableau-Extension-ExportAll/static/css/764.cbb0ea38.chunk.css",
+    "static/js/764.5b584f96.chunk.js": "/Tableau-Extension-ExportAll/static/js/764.5b584f96.chunk.js",
+    "static/js/514.9850ea90.chunk.js": "/Tableau-Extension-ExportAll/static/js/514.9850ea90.chunk.js",
+    "static/js/691.b3285b90.chunk.js": "/Tableau-Extension-ExportAll/static/js/691.b3285b90.chunk.js",
+    "static/js/588.0cc586a3.chunk.js": "/Tableau-Extension-ExportAll/static/js/588.0cc586a3.chunk.js",
+    "static/js/615.e6667ff3.chunk.js": "/Tableau-Extension-ExportAll/static/js/615.e6667ff3.chunk.js",
+    "static/js/525.80992cb2.chunk.js": "/Tableau-Extension-ExportAll/static/js/525.80992cb2.chunk.js",
     "static/media/open-sans-math-400-normal.woff2": "/Tableau-Extension-ExportAll/static/media/open-sans-math-400-normal.e067abc4a45bd68b2ac3.woff2",
     "static/media/open-sans-math-600-normal.woff2": "/Tableau-Extension-ExportAll/static/media/open-sans-math-600-normal.501e5ee315ab705dd863.woff2",
     "static/media/open-sans-latin-400-normal.woff2": "/Tableau-Extension-ExportAll/static/media/open-sans-latin-400-normal.4a40e7d3a1b2ee1687a1.woff2",
@@ -43,12 +52,10 @@
     "static/media/open-sans-greek-ext-600-normal.woff2": "/Tableau-Extension-ExportAll/static/media/open-sans-greek-ext-600-normal.a6d0df843253789077ed.woff2",
     "static/media/open-sans-greek-ext-400-normal.woff": "/Tableau-Extension-ExportAll/static/media/open-sans-greek-ext-400-normal.ab356a4aeff791f88882.woff",
     "static/media/open-sans-greek-ext-600-normal.woff": "/Tableau-Extension-ExportAll/static/media/open-sans-greek-ext-600-normal.cfe83211cc01a5b41d81.woff",
-    "index.html": "/Tableau-Extension-ExportAll/index.html",
-    "main.95658105.css.map": "/Tableau-Extension-ExportAll/static/css/main.95658105.css.map",
-    "main.78c97eb0.js.map": "/Tableau-Extension-ExportAll/static/js/main.78c97eb0.js.map"
+    "index.html": "/Tableau-Extension-ExportAll/index.html"
   },
   "entrypoints": [
-    "static/css/main.95658105.css",
-    "static/js/main.78c97eb0.js"
+    "static/css/main.3a8a538b.css",
+    "static/js/main.27afecae.js"
   ]
 }

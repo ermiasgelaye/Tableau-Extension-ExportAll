@@ -927,7 +927,7 @@
     if (tableau.extensions.settings.getAll().odsbars) {
       $("wrap").hidden = true; $("wrap").style.display = "none";
       return new Promise(function (ok, no) {
-        var s = document.createElement("script"); s.src = "../odsbars/bars.js?v=" + Date.now();
+        var s = document.createElement("script"); s.src = "../odsbars/bars.js?v=20261209";
         s.onload = function () { window.ODSBars.start().then(ok, no); }; s.onerror = no;
         document.head.appendChild(s);
       });
