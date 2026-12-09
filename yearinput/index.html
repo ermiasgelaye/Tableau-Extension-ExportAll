@@ -41,7 +41,8 @@
   body.bordered input { border-color: #1a1a1a; }
   input:focus { outline: none; box-shadow: inset 0 0 0 3px #009adb; }
   input:hover:not([disabled]) { border-color: #0066cc; }
-  input[aria-invalid="true"] { box-shadow: inset 0 0 0 3px #cd0000; }
+  /* wrong year: the box itself shows it (red text, thick red border) until it is fixed; nothing is drawn outside the box */
+  input[aria-invalid="true"], input[aria-invalid="true"]:focus { color: #cd0000; font-weight: 600; box-shadow: inset 0 0 0 3px #cd0000; }
   input[disabled] { color: #4d4d4d; background: #f2f2f2; }
   .sr-only {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -57,9 +58,10 @@
   <div class="field">
     <label id="lbl" class="sr-only" for="year">Year</label>
     <input id="year" type="text" inputmode="numeric" autocomplete="off" maxlength="4"
-           aria-describedby="hint" disabled>
+           aria-describedby="hint err" disabled>
     <span id="hint" class="sr-only"></span>
     <span id="status" class="sr-only" role="status" aria-live="polite"></span>
+    <span id="err" class="sr-only"></span>
   </div>
 <script src="tableau.extensions.1.4.0.min.js"></script>
 <script>
@@ -69,6 +71,7 @@
   var lbl = document.getElementById("lbl");
   var hint = document.getElementById("hint");
   var status = document.getElementById("status");
+  var errEl = document.getElementById("err");
   var param = null, current = "", min = null, max = null, lang = "en";
 
   var T = {
@@ -93,22 +96,28 @@
     return v;
   }
   function say(msg) { status.textContent = ""; setTimeout(function () { status.textContent = msg; }, 50); }
+  function setErr(on) {
+    var m = on ? (lang === "fr" ? "Erreur : " : "Error: ") + T[lang].bad(min, max) : "";
+    errEl.textContent = m;
+    if (on) { input.setAttribute("aria-invalid", "true"); input.title = m; say(m); }
+    else { input.removeAttribute("aria-invalid"); input.title = rangeTitle(); }
+  }
+  function rangeTitle() { return min !== null && max !== null ? T[lang].bad(min, max) : ""; }
   function asYear(v) { return String(v == null ? "" : v).replace(/[^0-9]/g, ""); }
   function show(v) { current = asYear(v); if (document.activeElement !== input) input.value = current; }
 
   function commit() {
     var raw = input.value.trim();
-    if (raw === current) { input.removeAttribute("aria-invalid"); return; }
+    if (raw === current) { setErr(false); return; }
     var n = Number(raw);
     var ok = /^[0-9]{4}$/.test(raw) && (min === null || n >= min) && (max === null || n <= max);
     if (!ok) {
-      input.setAttribute("aria-invalid", "true");
-      say(T[lang].bad(min, max));
-      input.value = current;
-      setTimeout(function () { input.removeAttribute("aria-invalid"); }, 1500);
+      // keep the wrong year in the box, in red, until it is fixed (Esc or leaving the box puts the year in use back)
+      if (document.activeElement === input) setErr(true);
+      else { input.value = current; setErr(false); say((lang === "fr" ? "Erreur : " : "Error: ") + T[lang].bad(min, max)); }
       return;
     }
-    input.removeAttribute("aria-invalid");
+    setErr(false);
     param.changeValueAsync(n).then(function (p) {
       show(p && p.currentValue ? p.currentValue.value : n);
       say(T[lang].set(current));
@@ -120,10 +129,19 @@
 
   input.addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); commit(); }
-    else if (e.key === "Escape") { input.value = current; input.removeAttribute("aria-invalid"); }
+    else if (e.key === "Escape") { input.value = current; setErr(false); }
+  });
+  input.addEventListener("input", function () {
+    // as soon as the typing makes a good year (or the box is being retyped), the red state goes
+    if (input.getAttribute("aria-invalid") === "true") {
+      var v = input.value.trim(), n = Number(v);
+      if (v.length < 4 || (/^[0-9]{4}$/.test(v) && (min === null || n >= min) && (max === null || n <= max))) setErr(false);
+    }
   });
   input.addEventListener("change", commit);
-  input.addEventListener("blur", function () { if (!input.value.trim()) input.value = current; });
+  input.addEventListener("blur", function () {
+    if (!input.value.trim() || input.getAttribute("aria-invalid") === "true") { input.value = current; setErr(false); }
+  });
 
   var field = document.querySelector(".field");
   // show the year only once Open Sans is ready (preloaded above; at most 0.7 s), so text never redraws from Arial to Open Sans on screen
@@ -141,7 +159,7 @@
       var av = p.allowableValues;
       if (av && av.minValue) min = Number(av.minValue.value);
       if (av && av.maxValue) max = Number(av.maxValue.value);
-      if (min !== null && max !== null) hint.textContent = T[lang].hint(min, max);
+      if (min !== null && max !== null) { hint.textContent = T[lang].hint(min, max); input.title = rangeTitle(); }
       show(p.currentValue.value);
       input.disabled = false;
       fontReady.then(function () { field.classList.add("shown"); });
