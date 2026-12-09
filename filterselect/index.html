@@ -389,7 +389,8 @@
     SEARCH_MIN = parseInt(setting("searchMin", "15"), 10) || 15;
     var d = dash();
     cacheKey = "fs2:" + d.name + ":" + myId + ":" + fieldName + ":" + lang;
-    if (restore()) box.disabled = false;   // remembered values show at once; Tableau's answer replaces them
+    var cached = restore();
+    if (cached) box.disabled = false;   // remembered values show at once; Tableau's answer replaces them
     watchPagination(d);
     if (mode === "param") {
       return d.findParameterAsync(fieldName).then(function (p) {
@@ -448,7 +449,12 @@
         if (ev.fieldName === fieldName) reloadSoon(); else staleDomain();
       });
       // fetch the value list shortly after, so the first open is instant, without holding up the other boxes
-      setTimeout(function () { if (!domain) loadDomain().catch(function () {}); }, 1200);
+      // A returning visitor already has the list from the last visit, so it is fetched only when the box is
+      // pointed at or focused. A first visit fetches it in the background, one box after another (by zone),
+      // so the tables and charts get Tableau's answers first.
+      function prefetch() { if (!domain) loadDomain().catch(function () {}); }
+      box.addEventListener("pointerenter", prefetch); box.addEventListener("focus", prefetch);
+      if (!cached) setTimeout(prefetch, 1500 + ((isFinite(myId) ? myId : 0) % 12) * 250);
     });
   }).then(function () { box.disabled = false; markReady(); })
     .catch(function () { box.disabled = true; box.classList.add("failed"); ctl.classList.add("shown"); txt.textContent = L().missing; say(L().missing); });
