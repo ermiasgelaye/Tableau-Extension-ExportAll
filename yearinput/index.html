@@ -43,13 +43,6 @@
   input:hover:not([disabled]) { border-color: #0066cc; }
   input[aria-invalid="true"] { box-shadow: inset 0 0 0 3px #cd0000; }
   input[disabled] { color: #4d4d4d; background: #f2f2f2; }
-  /* Visible hint and error (WCAG 3.3.1, 3.3.2): while the box has focus, the zone grows below the box and shows
-     the allowed years; a wrong year shows the error there until it is corrected. */
-  body.grown .field { height: var(--boxh); }
-  #msg { display: none; box-sizing: border-box; margin: 4px 0 0; padding: 6px 10px; border: 2px solid #1a1a1a; border-radius: 4px;
-    background: #fff; color: #1a1a1a; font-family: "Open Sans", Arial, sans-serif; font-size: 21.333px; line-height: 1.35; }
-  body.grown #msg { display: block; }
-  #msg.err { border-color: #cd0000; color: #cd0000; font-weight: 600; }
   .sr-only {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
@@ -68,8 +61,7 @@
     <span id="hint" class="sr-only"></span>
     <span id="status" class="sr-only" role="status" aria-live="polite"></span>
   </div>
-  <div id="msg" aria-hidden="true"></div>
-<script src="../filterselect/tableau.extensions.1.17.0.min.js"></script>
+<script src="tableau.extensions.1.4.0.min.js"></script>
 <script>
 (function () {
   "use strict";
@@ -77,25 +69,19 @@
   var lbl = document.getElementById("lbl");
   var hint = document.getElementById("hint");
   var status = document.getElementById("status");
-  var msg = document.getElementById("msg");
   var param = null, current = "", min = null, max = null, lang = "en";
-  var myId = null, rect0 = null, growing = null, MSGW = 250, MSGH = 86;
 
   var T = {
     en: {
       hint: function (a, b) { return "Type a year from " + a + " to " + b + ", then press Enter."; },
       bad: function (a, b) { return "Enter a year from " + a + " to " + b + "."; },
       set: function (v) { return "Year set to " + v + "."; },
-      range: function (a, b) { return "Years " + a + " to " + b; },
-      error: "Error: ",
       missing: "Year filter is not available."
     },
     fr: {
       hint: function (a, b) { return "Entrez une année de " + a + " à " + b + ", puis appuyez sur Entrée."; },
       bad: function (a, b) { return "Entrez une année de " + a + " à " + b + "."; },
       set: function (v) { return "Année réglée à " + v + "."; },
-      range: function (a, b) { return "Années " + a + " à " + b; },
-      error: "Erreur : ",
       missing: "Le filtre d’année n’est pas disponible."
     }
   };
@@ -110,44 +96,19 @@
   function asYear(v) { return String(v == null ? "" : v).replace(/[^0-9]/g, ""); }
   function show(v) { current = asYear(v); if (document.activeElement !== input) input.value = current; }
 
-  // ---------- visible hint / error: the extension grows its own floating zone (as the filter dropdowns do)
-  function dash() { return tableau.extensions.dashboardContent.dashboard; }
-  function me() { return dash().objects.filter(function (o) { return o.id === myId; })[0]; }
-  function showMsg(text, isErr) {
-    msg.textContent = text; msg.classList.toggle("err", !!isErr);
-    if (document.body.classList.contains("grown") || growing) return;
-    var o = myId != null ? me() : null;
-    if (!o || !o.isFloating || !dash().moveAndResizeDashboardObjectsAsync) return;
-    rect0 = { x: o.position.x, y: o.position.y, width: o.size.width, height: o.size.height };
-    var dw = dash().size.width, w = Math.max(rect0.width, MSGW), x = Math.min(rect0.x, Math.max(0, dw - w));
-    document.documentElement.style.setProperty("--boxh", rect0.height + "px");
-    growing = dash().moveAndResizeDashboardObjectsAsync([{ dashboardObjectID: myId, x: x, y: rect0.y, width: w, height: rect0.height + MSGH }])
-      .then(function () { if (!rect0) return; document.body.classList.add("grown"); input.style.width = rect0.width + "px"; input.style.marginLeft = (rect0.x - x) + "px"; })
-      .catch(function () { rect0 = null; }).then(function () { growing = null; });
-  }
-  function hideMsg() {
-    var r = rect0; rect0 = null;
-    document.body.classList.remove("grown"); input.style.marginLeft = ""; input.style.width = "";
-    if (r) (growing || Promise.resolve()).then(function () {
-      return dash().moveAndResizeDashboardObjectsAsync([{ dashboardObjectID: myId, x: r.x, y: r.y, width: r.width, height: r.height }]);
-    }).catch(function () {});
-  }
-  function hintMsg() { if (min !== null && max !== null) showMsg(T[lang].range(min, max), false); }
-
   function commit() {
     var raw = input.value.trim();
-    if (raw === current) { input.removeAttribute("aria-invalid"); if (document.activeElement === input) hintMsg(); return; }
+    if (raw === current) { input.removeAttribute("aria-invalid"); return; }
     var n = Number(raw);
     var ok = /^[0-9]{4}$/.test(raw) && (min === null || n >= min) && (max === null || n <= max);
     if (!ok) {
       input.setAttribute("aria-invalid", "true");
       say(T[lang].bad(min, max));
-      if (document.activeElement === input) showMsg(T[lang].error + T[lang].bad(min, max), true);
-      else { input.value = current; input.removeAttribute("aria-invalid"); }
+      input.value = current;
+      setTimeout(function () { input.removeAttribute("aria-invalid"); }, 1500);
       return;
     }
     input.removeAttribute("aria-invalid");
-    if (document.activeElement === input) hintMsg(); else hideMsg();
     param.changeValueAsync(n).then(function (p) {
       show(p && p.currentValue ? p.currentValue.value : n);
       say(T[lang].set(current));
@@ -159,22 +120,16 @@
 
   input.addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); commit(); }
-    else if (e.key === "Escape") { input.value = current; input.removeAttribute("aria-invalid"); hintMsg(); }
+    else if (e.key === "Escape") { input.value = current; input.removeAttribute("aria-invalid"); }
   });
   input.addEventListener("change", commit);
-  input.addEventListener("focus", hintMsg);
-  input.addEventListener("blur", function () {
-    // leaving the box: a wrong year goes back to the year in use, and the hint closes
-    if (!input.value.trim() || input.getAttribute("aria-invalid") === "true") { input.value = current; input.removeAttribute("aria-invalid"); }
-    hideMsg();
-  });
+  input.addEventListener("blur", function () { if (!input.value.trim()) input.value = current; });
 
   var field = document.querySelector(".field");
   // show the year only once Open Sans is ready (preloaded above; at most 0.7 s), so text never redraws from Arial to Open Sans on screen
   var fontReady = (document.fonts && document.fonts.load) ? Promise.race([document.fonts.load("21.333px 'Open Sans'"), new Promise(function (r) { setTimeout(r, 700); })]).catch(function () {}) : Promise.resolve();
   tableau.extensions.initializeAsync().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en";
-    myId = tableau.extensions.dashboardObjectId;
     document.documentElement.lang = lang;
     if (setting("border", "0") === "1") document.body.classList.add("bordered");
     var label = setting("label", lang === "fr" ? "Année" : "Year");
