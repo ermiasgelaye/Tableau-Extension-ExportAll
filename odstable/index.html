@@ -226,7 +226,7 @@
           loading: "Loading…", err: "The table could not be loaded.", na: /^(not available|no document available|)$/i,
           cols: "Columns", colsHead: "Show or hide columns", first: "Move to first", last: "Move to last", left: "Move left", right: "Move right", reset: "Reset columns",
           filt: function (n) { return "Filter " + n; }, filterPh: "Filter", clear: "Clear filters",
-          fhint: "Type to filter, pick a value from the list, or use a formula: = equals, <> not equal, > < >= <= for numbers and dates, * for any text.",
+          fhint: "Type to filter. You can also use = equals, <> not equal, > < >= <= for numbers and dates, and * for any text.",
           newtab: "(opens in a new tab)",
           more: function (n) { return "Show " + n + " more records"; },
           shown: function (a, n) { return "Showing " + a + " of " + n.toLocaleString("en-CA") + " records"; },
@@ -239,7 +239,7 @@
           loading: "Chargement…", err: "Le tableau n’a pas pu être chargé.", na: /^(non disponible|aucun document disponible|not available|)$/i,
           cols: "Colonnes", colsHead: "Afficher ou masquer des colonnes", first: "Placer en premier", last: "Placer en dernier", left: "Déplacer à gauche", right: "Déplacer à droite", reset: "Rétablir les colonnes",
           filt: function (n) { return "Filtrer " + n; }, filterPh: "Filtrer", clear: "Effacer les filtres",
-          fhint: "Tapez pour filtrer, choisissez une valeur dans la liste ou utilisez une formule : = égal, <> différent, > < >= <= pour les nombres et les dates, * pour n’importe quel texte.",
+          fhint: "Tapez pour filtrer. Vous pouvez aussi utiliser = égal, <> différent, > < >= <= pour les nombres et les dates, et * pour n’importe quel texte.",
           newtab: "(s’ouvre dans un nouvel onglet)",
           more: function (n) { return "Afficher " + n + " enregistrements de plus"; },
           shown: function (a, n) { return "Affichage de " + a + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
@@ -433,7 +433,9 @@
     var m = raw.match(/^(<=|>=|<>|!=|=|<|>)\s*(.*)$/);
     var wild = function (pat) { return new RegExp("^" + norm(pat).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$"); };
     if (!m) {
-      if (/[*?]/.test(raw)) return wild(raw).test(shown);
+      // * = any text, ? = any letter; like plain text, the pattern only has to match the start of the value
+      // ("contains" columns: anywhere), so "*Canadian" finds every value with "Canadian" in it
+      if (/[*?]/.test(raw)) { var re = wild(raw).source.replace(/\$$/, ""); if (filterMode === "contains") re = re.replace(/^\^/, ""); return new RegExp(re).test(shown); }
       var at = shown.indexOf(v); return filterMode === "contains" ? at >= 0 : at === 0;
     }
     var op = m[1], rhs = m[2].trim();
@@ -514,10 +516,6 @@
         var fh = document.createElement("th"), inp = document.createElement("input");
         inp.type = "text"; inp.autocomplete = "off"; inp.value = filters[c.name] || ""; inp.setAttribute("aria-label", L.filt(c.name));
         inp.setAttribute("aria-describedby", "fhint"); inp.title = L.fhint;
-        // the list of values is built the first time the box is used, and kept until the data changes
-        var dl = document.createElement("datalist"); dl.id = "dl" + ci; inp.setAttribute("list", dl.id);
-        inp.addEventListener("focus", function () { fillList(dl, c); });
-        fh.appendChild(dl);
         inp.placeholder = L.filterPh; if (inp.value) inp.className = "on";
         inp.addEventListener("input", function () {
           filters[c.name] = inp.value; inp.className = inp.value ? "on" : "";
@@ -538,13 +536,7 @@
     }
     $("hsInner").style.width = $("tbl").offsetWidth + "px";
   }
-  function fillList(dl, c) {
-    if (dlCache[c.name]) { if (!dl.childNodes.length) dl.appendChild(dlCache[c.name].cloneNode(true)); return; }
-    var seen = {}, vals = [], frag = document.createDocumentFragment();
-    rows.forEach(function (r) { var t = String(r.cells[c.i].formattedValue == null ? "" : r.cells[c.i].formattedValue).trim(); if (t && !seen[t] && t !== "%null%") { seen[t] = 1; vals.push(t); } });
-    vals.sort(function (a, b) { return a.localeCompare(b, lang, { numeric: true }); }).slice(0, 500).forEach(function (t) { var o = document.createElement("option"); o.value = t; frag.appendChild(o); });
-    dlCache[c.name] = frag.cloneNode(true); dl.appendChild(frag);
-  }
+
   // ---------- phones / narrow zones: one block per record instead of a table ----------
   var CARD_BP = 600, CARD_STEP = 25, shownCards = 25, dlCache = {};
   function cardMode() { return window.innerWidth < CARD_BP; }
