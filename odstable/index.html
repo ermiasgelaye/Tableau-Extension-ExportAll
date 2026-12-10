@@ -994,13 +994,17 @@
   function reloadSoon() { if (rows.length) updating(true); clearTimeout(rt2); rt2 = setTimeout(loadOnce, 250); }
   // ---------- the rest of the applied filters, sent by the Applied filters zone when "+N more" is pressed.
   // It keeps the filters; a chip pressed here is passed back to it. Messages come only from this same site.
+  // a page that embeds the report in a sandboxed frame gives every frame an opaque ("null") origin: then the
+  // zones can only reach each other with "*" (they still accept only "null"-origin or same-site senders)
+  var opaque = self.origin === "null", TO = opaque ? "*" : location.origin;
+  function fromUs(e) { return e.origin === location.origin || (opaque && e.origin === "null"); }
   (function () {
     var fcp = $("fcp"), fcl = $("fcl"), src = null, key = "";
     var X = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>';
-    function send(m) { m.fc = 2; try { src.postMessage(m, location.origin); } catch (e) {} }
+    function send(m) { m.fc = 2; try { src.postMessage(m, TO); } catch (e) {} }
     function refit() { deckFit = null; try { fit(); } catch (e) {} }
     window.addEventListener("message", function (e) {
-      var d = e.data; if (e.origin !== location.origin || !d || d.fc !== 1) return;
+      var d = e.data; if (!fromUs(e) || !d || d.fc !== 1) return;
       src = e.source; send({ op: "ok" });
       var items = d.op === "show" ? d.items || [] : [];
       var k = items.map(function (x) { return x.text; }).join("\n");
@@ -1055,11 +1059,11 @@
     if (dl.busy) return;
     dl.busy = true; dl.id++; dl.t0 = Date.now(); b.setAttribute("aria-disabled", "true"); dlSay(dlT().prep);
     var me = dl.id;
-    dlFrames(window.top, []).forEach(function (w) { if (w !== window) { try { w.postMessage({ xa: 1, op: "build", id: me }, location.origin); } catch (e) {} } });
+    dlFrames(window.top, []).forEach(function (w) { if (w !== window) { try { w.postMessage({ xa: 1, op: "build", id: me }, TO); } catch (e) {} } });
     setTimeout(function () { if (dl.busy && dl.id === me) { dlDone(); dlSay(dlT().failed); } }, 90000);
   });
   window.addEventListener("message", function (e) {
-    var d = e.data; if (e.origin !== location.origin || !d || d.xa !== 2 || d.id !== dl.id || !dl.busy) return;
+    var d = e.data; if (!fromUs(e) || !d || d.xa !== 2 || d.id !== dl.id || !dl.busy) return;
     if (d.op === "error") { dlDone(); dlSay(dlT().failed); return; }
     if (d.op !== "file") return;
     // browsers only let a page start a download shortly after a click: when the file took longer, the button
