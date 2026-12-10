@@ -45,6 +45,15 @@
   .chip:focus { outline: 4px solid #009adb; outline-offset: 2px; }
   .chip:focus:not(:focus-visible) { outline: none; }
   .none { color: #4d4d4d; margin: 0; padding: 2px 4px; }
+  /* "+3 more" / "Show fewer": same ODS link style as Reset filters */
+  ul { position: relative; }
+  li.mo { display: flex; align-items: center; height: 40px; }
+  li.gone { display: none; }
+  .more { font: inherit; font-weight: 600; color: #0066cc; background: none; border: 0; padding: 0 4px; margin: 0; height: 40px;
+    text-decoration: underline; text-underline-offset: 0.12em; cursor: pointer; border-radius: 2px; white-space: nowrap; }
+  .more:hover { color: #00478f; text-decoration-thickness: 2px; }
+  .more:focus { outline: 4px solid #009adb; outline-offset: 2px; }
+  .more:focus:not(:focus-visible) { outline: none; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   @media (forced-colors: active) {
@@ -83,7 +92,9 @@
           many: function (n) { return n + " selected"; },
           remove: function (t) { return "Remove filter: " + t; },
           removed: function (t, n) { return "Filter removed: " + t + ". " + n + (n === 1 ? " filter" : " filters") + " applied."; },
-          cleared: "All filters removed." },
+          cleared: "All filters removed.",
+          more: function (n) { return "+" + n + " more"; }, moreSr: function (n) { return "Show all filters (" + n + " more)"; },
+          fewer: "Show fewer", shownAll: "All filters shown.", shownFew: "Showing fewer filters." },
     fr: { head: function (n) { return "Filtres appliqués (" + n + ")"; }, reset: "Réinitialiser les filtres",
           none: "Aucun filtre appliqué.", sep: " : ",
           later: function (a) { return a + " ou après"; }, earlier: function (b) { return b + " ou avant"; },
@@ -91,7 +102,9 @@
           many: function (n) { return n + " sélectionnés"; },
           remove: function (t) { return "Retirer le filtre : " + t; },
           removed: function (t, n) { return "Filtre retiré : " + t + ". " + n + (n <= 1 ? " filtre appliqué." : " filtres appliqués."); },
-          cleared: "Tous les filtres ont été retirés." }
+          cleared: "Tous les filtres ont été retirés.",
+          more: function (n) { return "+" + n + " de plus"; }, moreSr: function (n) { return "Afficher tous les filtres (" + n + " de plus)"; },
+          fewer: "Afficher moins", shownAll: "Tous les filtres sont affichés.", shownFew: "Moins de filtres affichés." }
   };
   var MANY = 3;   // more values than this in one dropdown: one chip "Employer: 5 selected"
   var $ = function (id) { return document.getElementById(id); };
@@ -216,7 +229,9 @@
     placeReset();
     if (focusAfter !== null) {
       var bs = list.querySelectorAll(".chip"), k = Math.min(focusAfter, bs.length - 1);
-      if (k >= 0) bs[k].focus(); else { h.setAttribute("tabindex", "-1"); h.focus(); }
+      var tg = k >= 0 ? bs[k] : null;
+      if (tg && tg.parentNode.classList.contains("gone")) tg = list.querySelector(".more");
+      if (tg) tg.focus(); else { h.setAttribute("tabindex", "-1"); h.focus(); }
       focusAfter = null;
     }
     wrap.classList.add("shown");
@@ -254,14 +269,74 @@
 
   // ---------- start
   var head = reset.parentNode;
-  // whole rows of chips only (4 in the desktop zone): no half-cut row at the bottom; more rows scroll
+  // whole rows of chips only (as many as the zone holds, 2 on desktop): no half-cut row at the bottom.
+  // More chips than that: the last row ends with "+N more"; it opens all of them. The zone then grows (the
+  // report items below it move down; the cards list gets that much shorter) where Tableau allows it, else the
+  // chips scroll inside the zone. "Show fewer" puts everything back.
+  var expanded = false, grown = null, CHIP = 40;
+  function rowOf(li, cs) { return Math.round((li.offsetTop - parseFloat(cs.paddingTop)) / (CHIP + (parseFloat(cs.rowGap) || 8))); }
   function fitRows() {
     list.style.flex = ""; list.style.height = "";
+    var old = list.querySelector("li.mo"), refocus = old && old.contains(document.activeElement); if (old) list.removeChild(old);
+    Array.prototype.forEach.call(list.children, function (li) { li.classList.remove("gone"); });
+    if (list.hidden && expanded) { expanded = false; if (grown) { var g = grown; grown = null; dash.moveAndResizeDashboardObjectsAsync(g).catch(function () {}); } }
     if (document.body.classList.contains("strip") || list.hidden) return;
     var cs = getComputedStyle(list), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-    var gap = parseFloat(cs.rowGap) || 8, chip = 40, avail = list.clientHeight;
-    var k = Math.max(1, Math.floor((avail - pad + gap) / (chip + gap)));
-    list.style.flex = "0 0 auto"; list.style.height = (k * chip + (k - 1) * gap) + "px";   // content box: the padding comes on top
+    var gap = parseFloat(cs.rowGap) || 8, avail = list.clientHeight;
+    var k = Math.max(1, Math.floor((avail - pad + gap) / (CHIP + gap)));
+    list.style.flex = "0 0 auto"; list.style.height = (k * CHIP + (k - 1) * gap) + "px";   // content box: the padding comes on top
+    var items = Array.prototype.slice.call(list.querySelectorAll("li:not(.r)"));
+    if (!items.length) return;
+    var mo = document.createElement("li"), b = document.createElement("button");
+    mo.className = "mo"; b.type = "button"; b.className = "more"; mo.appendChild(b);
+    if (expanded) {
+      b.textContent = L.fewer; b.setAttribute("aria-expanded", "true");
+      b.addEventListener("click", function () { setExpanded(false); });
+      list.appendChild(mo); if (refocus) b.focus();
+      var rows = rowOf(mo, cs) + 1;
+      if (rows > k && !grown) grow((rows - k) * (CHIP + gap));
+      return;
+    }
+    if (rowOf(items[items.length - 1], cs) < k) return;   // everything fits
+    list.appendChild(mo);
+    b.setAttribute("aria-expanded", "false");
+    b.addEventListener("click", function () { setExpanded(true); });
+    var hidden = 0;
+    function label() { b.textContent = L.more(hidden); b.setAttribute("aria-label", L.moreSr(hidden)); }
+    for (var i = items.length - 1; i >= 0; i--) {
+      label();
+      if (rowOf(mo, cs) < k && rowOf(items[i], cs) < k) break;
+      items[i].classList.add("gone"); hidden++;
+    }
+    label(); if (refocus) b.focus();
+  }
+  function setExpanded(on) {
+    expanded = on;
+    if (!on && grown) { var g = grown; grown = null; dash.moveAndResizeDashboardObjectsAsync(g).catch(function () {}); }
+    fitRows();
+    var t = list.querySelector(".more"); if (t) t.focus();
+    say(on ? L.shownAll : L.shownFew);
+  }
+  // make the zone taller by px: every report item below it moves down, the one that reaches the bottom of the
+  // dashboard (the cards list) gets that much shorter, so the dashboard keeps its size
+  function grow(px) {
+    try {
+      if (!dash.moveAndResizeDashboardObjectsAsync) return;
+      var id = tableau.extensions.dashboardObjectId, me = dash.objects.filter(function (o) { return o.id === id; })[0];
+      if (!me || !me.isFloating) return;
+      var bottom = me.position.y + me.size.height, H = dash.size.height, ups = [], back = [];
+      function upd(o, y, hgt) { return { dashboardObjectID: o.id, x: o.position.x, y: y, width: o.size.width, height: hgt }; }
+      dash.objects.forEach(function (o) {
+        if (!o.isFloating || o.isVisible === false) return;
+        if (o.id === id) { ups.push(upd(o, o.position.y, o.size.height + px)); back.push(upd(o, o.position.y, o.size.height)); return; }
+        if (o.position.y < bottom - 2) return;
+        var hgt = o.size.height;
+        if (o.position.y + hgt >= H - 2) { if (hgt - px < 120) throw new Error("no room"); hgt -= px; }
+        ups.push(upd(o, o.position.y + px, hgt)); back.push(upd(o, o.position.y, o.size.height));
+      });
+      grown = back;
+      dash.moveAndResizeDashboardObjectsAsync(ups).catch(function () { grown = null; });   // not allowed: the chips scroll instead
+    } catch (e) { grown = null; }
   }
   function placeReset() {
     var strip = window.innerHeight < 120;
