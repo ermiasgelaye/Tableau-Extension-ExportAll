@@ -1045,7 +1045,10 @@
     b.textContent = label; b.setAttribute("aria-label", dlName()); b.setAttribute("aria-disabled", "false");
   }
   function dlSay(m) { var s = $("dlst"); s.textContent = ""; setTimeout(function () { s.textContent = m; }, 60); }
-  function dlFrames(w, out) { try { for (var i = 0; i < w.frames.length; i++) { out.push(w.frames[i]); dlFrames(w.frames[i], out); } } catch (e) {} return out; }
+  function dlFrames(w, out) { try { for (var i = 0; i < w.frames.length; i++) { if (out.indexOf(w.frames[i]) < 0) out.push(w.frames[i]); dlFrames(w.frames[i], out); } } catch (e) {} return out; }
+  // a page that puts the report inside a web component (shadow DOM) hides its frame from window.top.frames,
+  // so look under every frame between this one and the top
+  function dlAll() { var out = [], w = window; try { while (w !== window.top) { w = w.parent; dlFrames(w, out); } } catch (e) {} return out; }
   function dlSave(buf, name) {
     var url = URL.createObjectURL(new Blob([buf], { type: "application/octet-stream" })), a = document.createElement("a");
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -1059,7 +1062,7 @@
     if (dl.busy) return;
     dl.busy = true; dl.id++; dl.t0 = Date.now(); b.setAttribute("aria-disabled", "true"); dlSay(dlT().prep);
     var me = dl.id;
-    dlFrames(window.top, []).forEach(function (w) { if (w !== window) { try { w.postMessage({ xa: 1, op: "build", id: me }, TO); } catch (e) {} } });
+    dlAll().forEach(function (w) { if (w !== window) { try { w.postMessage({ xa: 1, op: "build", id: me }, TO); } catch (e) {} } });
     setTimeout(function () { if (dl.busy && dl.id === me) { dlDone(); dlSay(dlT().failed); } }, 90000);
   });
   window.addEventListener("message", function (e) {

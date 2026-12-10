@@ -319,10 +319,13 @@
   // make its own zone taller, so the cards extension draws them; this zone keeps doing the work (removing
   // a chip there is passed back here). Where the cards list doesn't answer, the chips scroll in this zone.
   var expanded = false, inline = false, cardsWin = null, shown = null, waitAck = null;
-  function frames(w, out) {   // every frame of this page (the cards list is a sibling frame somewhere in it)
-    try { for (var i = 0; i < w.frames.length; i++) { out.push(w.frames[i]); frames(w.frames[i], out); } } catch (e) {}
+  function frames(w, out) {   // every frame under w (the cards list is a sibling frame somewhere in it)
+    try { for (var i = 0; i < w.frames.length; i++) { if (out.indexOf(w.frames[i]) < 0) out.push(w.frames[i]); frames(w.frames[i], out); } } catch (e) {}
     return out;
   }
+  // a page that puts the report inside a web component (shadow DOM) hides its frame from window.top.frames,
+  // so look under every frame between this one and the top, nearest first
+  function allFrames() { var out = [], w = window; try { while (w !== window.top) { w = w.parent; frames(w, out); } } catch (e) {} return out; }
   // a page that embeds the report in a sandboxed frame gives every frame an opaque ("null") origin: then the
   // two zones can only reach each other with "*" (they still accept only "null"-origin or same-site senders)
   var opaque = self.origin === "null", TO = opaque ? "*" : location.origin;
@@ -336,7 +339,7 @@
               items: (idx || []).map(function (i) { return { i: i, text: chips[i].text, label: L.remove(chips[i].text) }; }) };
     if (cardsWin) { post(cardsWin, m); return; }
     if (!idx) return;
-    frames(window.top, []).forEach(function (w) { if (w !== window) post(w, m); });
+    allFrames().forEach(function (w) { if (w !== window) post(w, m); });
     clearTimeout(waitAck);
     waitAck = setTimeout(function () { if (!cardsWin) { inline = false; shown = null; fitRows(); say(L.shownAll); } }, 700);   // nobody answered: scroll here
   }
