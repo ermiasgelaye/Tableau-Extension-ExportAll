@@ -254,11 +254,21 @@
 
   // ---------- start
   var head = reset.parentNode;
+  // whole rows of chips only (4 in the desktop zone): no half-cut row at the bottom; more rows scroll
+  function fitRows() {
+    list.style.flex = ""; list.style.height = "";
+    if (document.body.classList.contains("strip") || list.hidden) return;
+    var cs = getComputedStyle(list), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    var gap = parseFloat(cs.rowGap) || 8, chip = 40, avail = list.clientHeight;
+    var k = Math.max(1, Math.floor((avail - pad + gap) / (chip + gap)));
+    list.style.flex = "0 0 auto"; list.style.height = (k * chip + (k - 1) * gap) + "px";   // content box: the padding comes on top
+  }
   function placeReset() {
     var strip = window.innerHeight < 120;
     document.body.classList.toggle("strip", strip);
     if (strip && chips.length) { if (reset.parentNode && reset.parentNode.parentNode === list) return; var li = document.createElement("li"); li.className = "r"; li.appendChild(reset); list.appendChild(li); }
     else if (reset.parentNode !== head) { var old = reset.parentNode; head.appendChild(reset); if (old && old.parentNode === list) list.removeChild(old); }
+    fitRows();
   }
   window.addEventListener("resize", placeReset);
   tableau.extensions.initializeAsync().then(function () {

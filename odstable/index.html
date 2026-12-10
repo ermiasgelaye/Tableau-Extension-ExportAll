@@ -103,7 +103,9 @@
   /* cards: no record matches the reader's search and filters */
   .noresults { padding: 24px 0; max-width: 60em; }
   .noresults p { margin: 0; line-height: 1.5; }
-  .noresults .nr1 { font-weight: 700; margin-bottom: 8px; }
+  .noresults .nr1 { margin-bottom: 24px; }
+  /* nothing matches: the message takes the place of the cards and the page buttons */
+  body.deck.nores #pager, body.deck.nores #pager2 { display: none !important; }
   /* cards: dimmed while the report answers a filter change, so the reader sees it is working */
   body.deck.updating #cards { opacity: .45; transition: opacity .15s; cursor: progress; }
   /* pagination */
@@ -426,7 +428,12 @@
       // a dashboard filter changes the row count: go back to page 1; a refresh with the same rows keeps the page
       apply(rows.length !== before);
     }).catch(function (e) {
-      $("msg").hidden = false; $("msg").textContent = L.err; if (window.console) console.error(e);
+      if (window.console) console.error(e);
+      if (my !== loadSeq) return;
+      // cards: Tableau has no rows to hand over when the filters match nothing; show the no-results message
+      // in place of the cards (never under the old ones)
+      if (deck) { rows = []; deckFit = null; apply(true); return; }
+      $("msg").hidden = false; $("msg").textContent = L.err;
     });
   }
 
@@ -677,6 +684,7 @@
       }
       var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + perPage);
       $("count").textContent = L.showing(a, z, n); $("cap").textContent = L.showing(a, z, n);
+      document.body.classList.toggle("nores", !n);
       renderPager(pages); renderPager(pages, $("pager2"));
       return pages;
     };
