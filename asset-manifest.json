@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "/Tableau-Extension-ExportAll/static/css/main.3a8a538b.css",
-    "main.js": "/Tableau-Extension-ExportAll/static/js/main.41ff5429.js",
+    "main.js": "/Tableau-Extension-ExportAll/static/js/main.bf77e429.js",
     "static/css/480.42e087de.chunk.css": "/Tableau-Extension-ExportAll/static/css/480.42e087de.chunk.css",
     "static/js/480.0db9a211.chunk.js": "/Tableau-Extension-ExportAll/static/js/480.0db9a211.chunk.js",
     "static/css/764.cbb0ea38.chunk.css": "/Tableau-Extension-ExportAll/static/css/764.cbb0ea38.chunk.css",
@@ -56,6 +56,6 @@
   },
   "entrypoints": [
     "static/css/main.3a8a538b.css",
-    "static/js/main.41ff5429.js"
+    "static/js/main.bf77e429.js"
   ]
 }

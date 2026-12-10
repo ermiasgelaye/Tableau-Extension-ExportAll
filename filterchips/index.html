@@ -323,7 +323,11 @@
     try { for (var i = 0; i < w.frames.length; i++) { out.push(w.frames[i]); frames(w.frames[i], out); } } catch (e) {}
     return out;
   }
-  function post(w, m) { try { w.postMessage(m, location.origin); } catch (e) {} }
+  // a page that embeds the report in a sandboxed frame gives every frame an opaque ("null") origin: then the
+  // two zones can only reach each other with "*" (they still accept only "null"-origin or same-site senders)
+  var opaque = self.origin === "null", TO = opaque ? "*" : location.origin;
+  function fromUs(e) { return e.origin === location.origin || (opaque && e.origin === "null"); }
+  function post(w, m) { try { w.postMessage(m, TO); } catch (e) {} }
   function panel(idx) {
     var key = idx ? idx.map(function (i) { return chips[i] ? chips[i].text : ""; }).join("\n") : null;
     if (key === shown) return;
@@ -337,7 +341,7 @@
     waitAck = setTimeout(function () { if (!cardsWin) { inline = false; shown = null; fitRows(); say(L.shownAll); } }, 700);   // nobody answered: scroll here
   }
   window.addEventListener("message", function (e) {
-    var d = e.data; if (e.origin !== location.origin || !d || d.fc !== 2) return;
+    var d = e.data; if (!fromUs(e) || !d || d.fc !== 2) return;
     if (d.op === "ok") { cardsWin = e.source; clearTimeout(waitAck); }
     else if (d.op === "remove") { var i = chips.map(function (c) { return c.text; }).indexOf(d.text); if (i >= 0) removeChip(i, true); }
     else if (d.op === "fewer") { setExpanded(false); var t = list.querySelector(".more"); if (t) t.focus(); }
