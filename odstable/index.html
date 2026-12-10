@@ -280,7 +280,8 @@
     });
     lang = (all.lang || "").toLowerCase().indexOf("fr") === 0 ? "fr" : "en";
     deck = all.layout === "cards";
-    deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0, top: all.cardTop || "" };
+    deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0, top: all.cardTop || "",
+                hide: String(all.cardHide || "").split("|").map(function (n) { return norm(n.trim()); }).filter(Boolean) };   // fields left off the cards (still sorted / searched)
     statusCol = all.statusField || "";
     // rows that have a document (a working PDF link) are listed first unless docFirst = false
     docFirst = String(all.docFirst || "").toLowerCase() !== "false";
@@ -613,7 +614,7 @@
     return m ? m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2) : t;
   }
   function deckCard(r, idx) {
-    var vis = cols.filter(function (c) { return !hiddenCols[c.name]; });
+    var vis = cols.filter(function (c) { return !hiddenCols[c.name] && (deckOpt.hide || []).indexOf(norm(c.name)) < 0; });
     var tc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.title); })[0] || vis[0];
     var lc = vis.filter(function (c) { return norm(c.name) === norm(deckOpt.link); })[0] || null;
     var li = document.createElement("li"), art = document.createElement("article"); art.className = "acard";
