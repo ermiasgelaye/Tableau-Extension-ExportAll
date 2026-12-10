@@ -191,6 +191,22 @@
   body.status-tinted .status.s-hist { background: #f1e9e8; border-left-color: #c12b20; }
   .acard dd.na { color: #4d4d4d; }
   .search[hidden] { display: none; }
+  /* the rest of the applied filters ("+N more" in the Applied filters zone just above): same chips, drawn here */
+  .fcp { flex: 0 0 auto; margin: 0 0 12px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+  .fcp[hidden] { display: none; }
+  .fcp ul { list-style: none; margin: 0; padding: 7px; display: flex; flex-wrap: wrap; gap: 8px 12px; }
+  .fcp li { margin: 0; flex: 0 0 auto; max-width: 100%; }
+  .fcp .chip { box-sizing: border-box; display: inline-flex; align-items: center; gap: 10px; max-width: 100%; height: 40px;
+    padding: 0 12px 0 16px; border: 2px solid #00478f; border-radius: 20px; background: #e8f1fb; color: #002142;
+    font: inherit; font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap; }
+  .fcp .chip span { overflow: hidden; text-overflow: ellipsis; }
+  .fcp .chip svg { flex: 0 0 auto; width: 16px; height: 16px; }
+  .fcp .chip:hover { background: #d4e6f8; border-color: #002142; }
+  .fcp .chip:focus-visible, .fcp .few:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .fcp .few { font: inherit; font-weight: 600; color: var(--blue); background: none; border: 0; padding: 0 4px; height: 40px;
+    text-decoration: underline; text-underline-offset: 0.12em; cursor: pointer; border-radius: 2px; white-space: nowrap; }
+  .fcp .few:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  @media (forced-colors: active) { .fcp .chip { border-color: ButtonText; background: ButtonFace; color: ButtonText; } }
   .pager.bottom { justify-content: flex-end; padding: 4px 0 8px; }
   body:not(.deck) #pager2 { display: none !important; }   /* the bottom pager is for cards only; in tables it left a 12 px gap above the headers */
   @media (max-width: 600px) { .acard { padding: 16px; } }
@@ -201,6 +217,7 @@
 </head>
 <body>
 <div class="wrap" id="wrap">
+  <section class="fcp" id="fcp" hidden><ul id="fcl"></ul></section>
   <div class="bar" id="bar">
     <div class="tools">
       <div class="search" id="searchBox"><label for="q" id="qlbl">Search</label><input id="q" type="search" autocomplete="off"></div>
@@ -719,7 +736,7 @@
     var rowH = parseFloat(cs.getPropertyValue("--row")) || 44, headH = parseFloat(cs.getPropertyValue("--head")) || 52;
     $("pager").style.display = "flex"; renderPager(9999); // provisional, to measure its height
     syncScroll();   // show or collapse the scrollbar first, so the rows are sized for the space that is really left
-    var avail = window.innerHeight - $("bar").offsetHeight - $("hs").offsetHeight - ($("th").offsetHeight || headH) - 4;
+    var avail = window.innerHeight - $("fcp").offsetHeight - $("bar").offsetHeight - $("hs").offsetHeight - ($("th").offsetHeight || headH) - 4;
     var first = tStart(page);
     perPage = Math.max(3, Math.floor(avail / rowH));
     lastAvail = avail; lastRowH = rowH;
@@ -951,6 +968,41 @@
   }
   function updating(on) { document.body.classList.toggle("updating", on); $("cards").setAttribute("aria-busy", on ? "true" : "false"); }
   function reloadSoon() { if (rows.length) updating(true); clearTimeout(rt2); rt2 = setTimeout(loadOnce, 250); }
+  // ---------- the rest of the applied filters, sent by the Applied filters zone when "+N more" is pressed.
+  // It keeps the filters; a chip pressed here is passed back to it. Messages come only from this same site.
+  (function () {
+    var fcp = $("fcp"), fcl = $("fcl"), src = null, key = "";
+    var X = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>';
+    function send(m) { m.fc = 2; try { src.postMessage(m, location.origin); } catch (e) {} }
+    function refit() { deckFit = null; try { fit(); } catch (e) {} }
+    window.addEventListener("message", function (e) {
+      var d = e.data; if (e.origin !== location.origin || !d || d.fc !== 1) return;
+      src = e.source; send({ op: "ok" });
+      var items = d.op === "show" ? d.items || [] : [];
+      var k = items.map(function (x) { return x.text; }).join("\n");
+      if (k === key) return; key = k;
+      var act = document.activeElement, was = fcp.contains(act) ? Array.prototype.indexOf.call(fcl.querySelectorAll("button"), act) : -1;
+      fcl.textContent = "";
+      fcp.setAttribute("aria-label", d.head || "");
+      items.forEach(function (x) {
+        var li = document.createElement("li"), b = document.createElement("button"), t = document.createElement("span");
+        b.type = "button"; b.className = "chip"; b.setAttribute("aria-label", x.label); b.title = x.label;
+        t.textContent = x.text; b.appendChild(t); b.insertAdjacentHTML("beforeend", X);
+        b.addEventListener("click", function () { send({ op: "remove", text: x.text }); });
+        li.appendChild(b); fcl.appendChild(li);
+      });
+      if (items.length) {
+        var li = document.createElement("li"), f = document.createElement("button");
+        f.type = "button"; f.className = "few"; f.textContent = d.fewer || "Show fewer";
+        f.addEventListener("click", function () { send({ op: "fewer" }); });
+        li.appendChild(f); fcl.appendChild(li);
+      }
+      var had = !fcp.hidden; fcp.hidden = !items.length;
+      if (was >= 0) { var bs = fcl.querySelectorAll("button"); if (bs.length) bs[Math.min(was, bs.length - 1)].focus(); }
+      if (had !== !fcp.hidden || items.length) refit();
+    });
+  })();
+
   tableau.extensions.initializeAsync().then(function () {
     // a sheet with an "odsbars" setting is a paired bar chart: hand it to ../odsbars/bars.js instead of the table
     if (tableau.extensions.settings.getAll().odsbars) {
