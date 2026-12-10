@@ -104,29 +104,30 @@
   function bound(p, k) { var av = p.allowableValues; return av && av[k] ? Number(av[k].value) : null; }
 
   // ---------- read what is applied
-  function readYears(d) {
-    return Promise.all([dash.findParameterAsync(d.from), dash.findParameterAsync(d.to)]).then(function (ps) {
-      var f = ps[0], t = ps[1]; d.pf = f; d.pt = t;
-      if (!f || !t) return [];
-      var a = num(f), b = num(t), lo = bound(f, "minValue"), hi = bound(t, "maxValue");
-      var hasA = lo === null || a > lo, hasB = hi === null || b < hi;
-      if (!hasA && !hasB) return [];
-      var txt = hasA && hasB ? L.range(a, b) : hasA ? L.later(a) : L.earlier(b);
-      return [{ text: d.label + L.sep + txt, clear: function () {
-        var p = [];
-        if (hasA && lo !== null) p.push(f.changeValueAsync(lo));
-        if (hasB && hi !== null) p.push(t.changeValueAsync(hi));
-        return Promise.all(p);
-      } }];
-    });
+  // One refresh = one call for all the parameters + one call per worksheet that holds a dropdown filter,
+  // sent together (not one call per filter, one after another), so the chips follow a change sooner.
+  function readYears(d, P) {
+    var f = P[d.from], t = P[d.to];
+    if (!f || !t) return [];
+    var a = num(f), b = num(t), lo = bound(f, "minValue"), hi = bound(t, "maxValue");
+    var hasA = lo === null || a > lo, hasB = hi === null || b < hi;
+    if (!hasA && !hasB) return [];
+    var txt = hasA && hasB ? L.range(a, b) : hasA ? L.later(a) : L.earlier(b);
+    function clear() {
+      var p = [];
+      if (hasA && lo !== null) p.push(f.changeValueAsync(lo));
+      if (hasB && hi !== null) p.push(t.changeValueAsync(hi));
+      return Promise.all(p);
+    }
+    return [{ text: d.label + L.sep + txt, clear: clear, all: clear, def: d }];
   }
-  function readParam(d) {
-    return dash.findParameterAsync(d.param).then(function (p) {
-      d.p = p;
-      if (!p || String(p.currentValue.value) === d.all) return [];
-      return [{ text: d.label + L.sep + p.currentValue.formattedValue, clear: function () { return p.changeValueAsync(d.all); } }];
-    });
+  function readParam(d, P) {
+    var p = P[d.param];
+    if (!p || String(p.currentValue.value) === d.all) return [];
+    function clear() { return p.changeValueAsync(d.all); }
+    return [{ text: d.label + L.sep + p.currentValue.formattedValue, clear: clear, all: clear, def: d }];
   }
+  var watched = [];
   function findSheet(d) {
     if (d.ws) return Promise.resolve(d.ws);
     var sheets = dash.worksheets, own = sheets.filter(function (w) { return d.sheet && w.name === d.sheet; })[0];
@@ -137,7 +138,12 @@
       return ws.getFiltersAsync().then(function (fs) {
         if (fs.some(function (x) { return x.fieldName === d.field; })) {
           d.ws = ws;
-          ws.addEventListener(tableau.TableauEventType.FilterChanged, function (ev) { if (ev.fieldName === d.field) soon(); });
+          if (watched.indexOf(ws) < 0) {   // one listener per sheet
+            watched.push(ws);
+            ws.addEventListener(tableau.TableauEventType.FilterChanged, function (ev) {
+              if (defs.some(function (x) { return x.ws === ws && x.field === ev.fieldName; })) soon();
+            });
+          }
           return ws;
         }
         return next();
@@ -145,35 +151,42 @@
     }
     return next();
   }
-  function readFilter(d) {
-    return findSheet(d).then(function (ws) {
-      if (!ws) return [];
-      return ws.getFiltersAsync().then(function (fs) {
-        var f = fs.filter(function (x) { return x.fieldName === d.field; })[0];
-        if (!f || f.isAllSelected || f.isExcludeMode) return [];
-        var av = f.appliedValues || [];
-        if (!av.length) return [];
-        function clearAll() { return ws.clearFilterAsync(d.field); }
-        if (av.length > MANY) return [{ text: d.label + L.sep + L.many(av.length), clear: clearAll, all: clearAll, def: d }];
-        return av.map(function (v) {
-          return { def: d, all: clearAll, text: d.label + L.sep + v.formattedValue, clear: function () {
-            var rest = av.filter(function (x) { return x !== v; }).map(function (x) { return x.value; });
-            return rest.length ? ws.applyFilterAsync(d.field, rest, tableau.FilterUpdateType.Replace) : clearAll();
-          } };
-        });
-      });
+  function readFilter(d, fs) {
+    var ws = d.ws, f = (fs || []).filter(function (x) { return x.fieldName === d.field; })[0];
+    if (!ws || !f || f.isAllSelected || f.isExcludeMode) return [];
+    var av = f.appliedValues || [];
+    if (!av.length) return [];
+    function clearAll() { return ws.clearFilterAsync(d.field); }
+    if (av.length > MANY) return [{ text: d.label + L.sep + L.many(av.length), clear: clearAll, all: clearAll, def: d }];
+    return av.map(function (v) {
+      return { def: d, all: clearAll, text: d.label + L.sep + v.formattedValue, clear: function () {
+        var rest = av.filter(function (x) { return x !== v; }).map(function (x) { return x.value; });
+        return rest.length ? ws.applyFilterAsync(d.field, rest, tableau.FilterUpdateType.Replace) : clearAll();
+      } };
     });
   }
+  function params() {
+    if (dash.getParametersAsync) return dash.getParametersAsync();
+    var names = [];
+    defs.forEach(function (d) { if (d.type === "years") names.push(d.from, d.to); else if (d.type === "param") names.push(d.param); });
+    return Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); }));
+  }
   function readAll() {
-    // one call after another: Tableau answers extension calls one at a time anyway
-    var out = [], i = 0;
-    function next() {
-      if (i >= defs.length) return out;
-      var d = defs[i++];
-      var p = d.type === "years" ? readYears(d) : d.type === "param" ? readParam(d) : readFilter(d);
-      return p.catch(function () { return []; }).then(function (c) { out = out.concat(c); return next(); });
-    }
-    return Promise.resolve().then(next);
+    var sheets = [];
+    defs.forEach(function (d) { if (d.type === "filter" && d.ws && sheets.indexOf(d.ws) < 0) sheets.push(d.ws); });
+    return Promise.all([params().catch(function () { return []; })].concat(sheets.map(function (ws) {
+      return ws.getFiltersAsync().catch(function () { return []; });
+    }))).then(function (res) {
+      var P = {}; (res[0] || []).forEach(function (p) { if (p) P[p.name] = p; });
+      var out = [];
+      defs.forEach(function (d) {
+        try {
+          out = out.concat(d.type === "years" ? readYears(d, P) : d.type === "param" ? readParam(d, P)
+                           : readFilter(d, res[1 + sheets.indexOf(d.ws)]));
+        } catch (e) {}
+      });
+      return out;
+    });
   }
 
   // ---------- draw
@@ -209,6 +222,7 @@
     wrap.classList.add("shown");
   }
   function refresh() {
+    if (acting) return;   // a chip removal / reset reads the row itself when it is done
     if (busy) { again = true; return; }
     busy = true;
     readAll().then(draw).catch(function () {}).then(function () { busy = false; if (again) { again = false; refresh(); } });
@@ -216,18 +230,26 @@
   function soon() { clearTimeout(timer); timer = setTimeout(refresh, 200); }
 
   // ---------- act
+  // The chip goes at once (the report then takes its time to update); the row is read again afterwards.
+  var acting = 0;
+  function settle(fn) {
+    acting++; clearTimeout(timer);
+    return fn().catch(function () {}).then(function () { acting--; return readAll(); });
+  }
   function removeChip(i) {
     var ch = chips[i]; if (!ch) return;
-    ch.clear().catch(function () {}).then(function () { return readAll(); }).then(function (c) {
-      focusAfter = i; draw(c); say(L.removed(ch.text, c.length));
-    });
+    var left = chips.filter(function (x) { return x !== ch; });
+    focusAfter = i; draw(left); say(L.removed(ch.text, left.length));
+    settle(ch.clear).then(function (c) { if (!acting) draw(c); });
   }
   reset.addEventListener("click", function () {
-    // one call per filter (a dropdown with several chips is cleared once)
-    var all = [], seen = [], i = 0;
+    // every filter is cleared in one go: the calls are sent together, not one after another
+    // (a dropdown with several chips is cleared once)
+    var all = [], seen = [];
     chips.forEach(function (c) { if (c.def && seen.indexOf(c.def) >= 0) return; if (c.def) seen.push(c.def); all.push(c.all || c.clear); });
-    function next() { if (i >= all.length) return Promise.resolve(); return all[i++]().catch(function () {}).then(next); }
-    next().then(readAll).then(function (c) { focusAfter = -1; draw(c); say(L.cleared); });
+    focusAfter = -1; draw([]); say(L.cleared);
+    settle(function () { return Promise.all(all.map(function (f) { return f().catch(function () {}); })); })
+      .then(function (c) { if (!acting) draw(c); });
   });
 
   // ---------- start
@@ -247,11 +269,14 @@
     dash = tableau.extensions.dashboardContent.dashboard;
     var names = [];
     defs.forEach(function (d) { if (d.type === "years") names.push(d.from, d.to); else if (d.type === "param") names.push(d.param); });
-    // listen to every parameter the dropdowns and year boxes use
-    return Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); })).then(function (ps) {
-      ps.forEach(function (p) { if (p) p.addEventListener(tableau.TableauEventType.ParameterChanged, soon); });
-      return readAll().then(draw);
-    });
+    // listen to every parameter the dropdowns and year boxes use; find the sheet of each dropdown filter once
+    var fdefs = defs.filter(function (d) { return d.type === "filter"; });
+    return Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); })
+      .concat(fdefs.map(function (d) { return findSheet(d).catch(function () { return null; }); })))
+      .then(function (ps) {
+        ps.slice(0, names.length).forEach(function (p) { if (p) p.addEventListener(tableau.TableauEventType.ParameterChanged, soon); });
+        return readAll().then(draw);
+      });
   }).catch(function () { wrap.classList.add("shown"); });
 })();
 </script>
