@@ -359,6 +359,9 @@
   window.addEventListener("resize", placeReset);
   tableau.extensions.initializeAsync().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang];
+    // room on the right of the heading row for a button that sits over it (setting headRoom = "width,height" in px)
+    var hr = String(setting("headRoom", "")).split(","), hw = parseInt(hr[0], 10), hh = parseInt(hr[1], 10);
+    if (hw > 0) { head.style.paddingRight = hw + "px"; if (hh > 0) { head.style.minHeight = hh + "px"; head.style.alignItems = "center"; head.style.alignContent = "center"; } }
     document.documentElement.lang = lang;
     reset.textContent = L.reset; none.textContent = L.none; h.textContent = L.head(0);
     try { defs = JSON.parse(setting("filters", "[]")); } catch (e) { defs = []; }
