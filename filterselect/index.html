@@ -268,7 +268,8 @@
   // ---------- list
   function render() {
     var term = norm(q.value.trim());
-    var hits = options.filter(function (o) { return !term || (o.value !== null && norm(o.label).indexOf(term) >= 0); });
+    var one = only();   // only one value left: list just that value, no "All" choice
+    var hits = options.filter(function (o) { if (one && o.value === null) return false; return !term || (o.value !== null && norm(o.label).indexOf(term) >= 0); });
     list.textContent = ""; rows = [];
     hits.slice(0, MAX).forEach(function (o, i) {
       var d = document.createElement("div");
