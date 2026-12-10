@@ -215,6 +215,7 @@
   </div>
   <div class="sr-only" id="fhint"></div>
   <div class="cards" id="cards" hidden></div>
+  <div class="sr-only" id="nrlive" aria-live="polite"></div>
   <nav class="pager bottom" id="pager2" hidden></nav>
   <div class="hscroll" id="hs" tabindex="0" role="scrollbar" aria-orientation="horizontal" aria-controls="grid" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="hsInner"></div></div>
   <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
@@ -675,7 +676,7 @@
       var start = page * perPage, slice = view.slice(start, start + perPage);
       if (!slice.length) {
         var e = document.createElement("div"), p1 = document.createElement("p"), p2 = document.createElement("p");
-        e.className = "noresults"; e.setAttribute("role", "status"); p1.className = "nr1"; p1.textContent = L.noRes; p2.textContent = L.noTip;
+        e.className = "noresults"; p1.className = "nr1"; p1.textContent = L.noRes; p2.textContent = L.noTip;
         e.appendChild(p1); e.appendChild(p2); box.appendChild(e);
       }
       else {
@@ -684,7 +685,11 @@
       }
       var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + perPage);
       $("count").textContent = L.showing(a, z, n); $("cap").textContent = L.showing(a, z, n);
+      // screen readers hear the no-results message once, when the results go from some to none
+      var was = document.body.classList.contains("nores");
       document.body.classList.toggle("nores", !n);
+      if (!n && !was) { $("nrlive").textContent = ""; setTimeout(function () { $("nrlive").textContent = L.noRes + " " + L.noTip; }, 80); }
+      else if (n && was) $("nrlive").textContent = "";
       renderPager(pages); renderPager(pages, $("pager2"));
       return pages;
     };
