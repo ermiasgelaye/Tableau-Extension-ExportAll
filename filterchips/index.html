@@ -49,6 +49,10 @@
   ul { position: relative; }
   li.mo { display: flex; align-items: center; height: 40px; }
   li.gone { display: none; }
+  /* while the rest of the filters are shown with the results, their own "Show fewer" ends that list: this one
+     stays for keyboard and screen reader users only and shows when it has keyboard focus */
+  li.mo.away { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  li.mo.away:has(:focus-visible) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .more { font: inherit; font-weight: 600; color: #0066cc; background: none; border: 0; padding: 0 4px; margin: 0; height: 40px;
     text-decoration: underline; text-underline-offset: 0.12em; cursor: pointer; border-radius: 2px; white-space: nowrap; }
   .more:hover { color: #00478f; text-decoration-thickness: 2px; }
@@ -300,6 +304,7 @@
     if (rowOf(items[items.length - 1], cs) < k) { panel(null); if (expanded) expanded = false; return; }   // everything fits
     list.appendChild(mo);
     b.setAttribute("aria-expanded", expanded ? "true" : "false");
+    mo.classList.toggle("away", expanded && inline);
     b.addEventListener("click", function () { setExpanded(!expanded); });
     var hidden = [];
     function label() {
