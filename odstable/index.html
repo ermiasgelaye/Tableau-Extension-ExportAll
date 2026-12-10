@@ -200,6 +200,18 @@
   .fcp:has(+ .rhead:not([hidden])) { border-bottom: 0; padding-bottom: 4px; }
   .rhead .rl { height: 2px; background: #000; margin: 0 0 24px; }
   .rhead h2 { margin: 0; font-size: var(--fs); font-weight: 700; line-height: 1.5; }
+  .rhead .rrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 48px; }
+  /* Download data: same ODS primary button as the Download data extension (288 x 48, #0066CC) */
+  .dlb { font: inherit; font-size: var(--fs); font-weight: 600; line-height: 1.2; letter-spacing: 0.01em; color: #fff; background: #0066cc;
+    border: 2px solid #0066cc; border-radius: 4px; height: 48px; width: min(288px, 100%); padding: 0 16px; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-font-smoothing: antialiased; }
+  .dlb[hidden] { display: none; }
+  .dlb:hover { background: #004c99; border-color: #004c99; text-decoration: underline; }
+  .dlb:active { background: #003d7a; border-color: #003d7a; }
+  .dlb:focus { outline: none; }
+  .dlb:focus-visible { outline: 3px solid #fff; outline-offset: -6px; background: #004c99; border-color: #004c99; }
+  .dlb[aria-disabled="true"] { background: #e0e0e0; border-color: #e0e0e0; color: #4d4d4d; cursor: progress; text-decoration: none; }
+  @media (forced-colors: active) { .dlb { border: 2px solid ButtonText; } .dlb:focus-visible { outline: 3px solid Highlight; } }
   .fcp ul { list-style: none; margin: 0; padding: 7px; display: flex; flex-wrap: wrap; gap: 8px 12px; }
   .fcp li { margin: 0; flex: 0 0 auto; max-width: 100%; }
   .fcp .chip { box-sizing: border-box; display: inline-flex; align-items: center; gap: 10px; max-width: 100%; height: 40px;
@@ -224,7 +236,7 @@
 <body>
 <div class="wrap" id="wrap">
   <section class="fcp" id="fcp" hidden><ul id="fcl"></ul></section>
-  <div class="rhead" id="rhead" hidden><div class="rl"></div><h2 id="rh"></h2></div>
+  <div class="rhead" id="rhead" hidden><div class="rl"></div><div class="rrow"><h2 id="rh"></h2><button type="button" class="dlb" id="dlb" hidden></button></div><span class="sr-only" id="dlst" role="status" aria-live="polite"></span></div>
   <div class="bar" id="bar">
     <div class="tools">
       <div class="search" id="searchBox"><label for="q" id="qlbl">Search</label><input id="q" type="search" autocomplete="off"></div>
@@ -309,6 +321,9 @@
     statusCol = all.statusField || "";
     // "Results" heading above the cards (not on phones, which keep their own)
     $("rh").textContent = all.resultsHead || ""; $("rhead").hidden = !all.resultsHead || window.innerWidth < 600;
+    // Download data button next to "Results" (setting downloadLabel): the file comes from the Download data
+    // extension on the same dashboard (its zone set to remote = true), so it is the same file as before
+    dlSet(all.downloadLabel || "", all.downloadName || "");
     // rows that have a document (a working PDF link) are listed first unless docFirst = false
     docFirst = String(all.docFirst || "").toLowerCase() !== "false";
     // dropdown filters for the named fields, e.g. cardFilter = "Document type" (several: separate with |)
@@ -1011,6 +1026,48 @@
       if (had !== !fcp.hidden || items.length) refit();
     });
   })();
+
+  // ---------- Download data (drawn here, built by the Download data extension elsewhere on the page)
+  var dl = { label: "", name: "", busy: false, id: 0, t0: 0, ready: null };
+  var DLT = { en: { file: "Excel file", sep: ": ", prep: "Preparing your Excel file.", started: "Your Excel file has started downloading.",
+                    failed: "The download could not be completed. Please try again.", save: "Save Excel file" },
+              fr: { file: "fichier Excel", sep: " : ", prep: "Préparation de votre fichier Excel.", started: "Le téléchargement de votre fichier Excel a commencé.",
+                    failed: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", save: "Enregistrer le fichier Excel" } };
+  function dlT() { return DLT[lang === "fr" ? "fr" : "en"]; }
+  function dlName() { return dl.label + (dl.name ? dlT().sep + dl.name : "") + ", " + dlT().file; }
+  function dlSet(label, name) {
+    var b = $("dlb"); dl.label = label; dl.name = name;
+    b.hidden = !label; if (!label) return;
+    b.textContent = label; b.setAttribute("aria-label", dlName()); b.setAttribute("aria-disabled", "false");
+  }
+  function dlSay(m) { var s = $("dlst"); s.textContent = ""; setTimeout(function () { s.textContent = m; }, 60); }
+  function dlFrames(w, out) { try { for (var i = 0; i < w.frames.length; i++) { out.push(w.frames[i]); dlFrames(w.frames[i], out); } } catch (e) {} return out; }
+  function dlSave(buf, name) {
+    var url = URL.createObjectURL(new Blob([buf], { type: "application/octet-stream" })), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    dlSay(dlT().started);
+  }
+  function dlDone() { dl.busy = false; var b = $("dlb"); b.setAttribute("aria-disabled", "false"); b.textContent = dl.label; b.setAttribute("aria-label", dlName()); }
+  $("dlb").addEventListener("click", function () {
+    var b = $("dlb");
+    if (dl.ready) { var r = dl.ready; dl.ready = null; dlDone(); dlSave(r.buf, r.name); return; }   // second press: save the file built earlier
+    if (dl.busy) return;
+    dl.busy = true; dl.id++; dl.t0 = Date.now(); b.setAttribute("aria-disabled", "true"); dlSay(dlT().prep);
+    var me = dl.id;
+    dlFrames(window.top, []).forEach(function (w) { if (w !== window) { try { w.postMessage({ xa: 1, op: "build", id: me }, location.origin); } catch (e) {} } });
+    setTimeout(function () { if (dl.busy && dl.id === me) { dlDone(); dlSay(dlT().failed); } }, 90000);
+  });
+  window.addEventListener("message", function (e) {
+    var d = e.data; if (e.origin !== location.origin || !d || d.xa !== 2 || d.id !== dl.id || !dl.busy) return;
+    if (d.op === "error") { dlDone(); dlSay(dlT().failed); return; }
+    if (d.op !== "file") return;
+    // browsers only let a page start a download shortly after a click: when the file took longer, the button
+    // turns into "Save Excel file" and the next press saves it
+    if (Date.now() - dl.t0 < 4000) { dlDone(); dlSave(d.buf, d.name); }
+    else { dl.busy = false; dl.ready = { buf: d.buf, name: d.name }; var b = $("dlb"); b.setAttribute("aria-disabled", "false");
+      b.textContent = dlT().save; b.setAttribute("aria-label", dlT().save + dlT().sep + d.name); dlSay(dlT().save + "."); }
+  });
 
   tableau.extensions.initializeAsync().then(function () {
     // a sheet with an "odsbars" setting is a paired bar chart: hand it to ../odsbars/bars.js instead of the table
