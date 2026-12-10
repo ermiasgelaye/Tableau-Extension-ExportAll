@@ -158,7 +158,7 @@
   body.cardmode .hscroll, body.cardmode .grid, body.cardmode .pager, body.cardmode #colBtn { display: none !important; }
   /* "cards" layout (setting layout = cards): one ODS card per record, same toolbar and pager as the tables */
   body.deck .hscroll, body.deck .grid, body.deck #colBtn { display: none !important; }
-  body.deck .cards { overflow-y: auto; }
+  body.deck .cards { overflow: hidden; }   /* cards never scroll: each page holds only the cards that fit, the pager does the rest */
   .deck { list-style: none; margin: 0; padding: 0; }
   /* a full page: whole cards only, stretched evenly to the bottom of the zone (no scroll bar, no empty band) */
   .deck.fill { display: flex; flex-direction: column; min-height: 100%; }
@@ -166,6 +166,7 @@
   .deck.fill > li > article { flex: 1 1 auto; margin-bottom: 0; }
   .deck.fill > li:last-child { margin-bottom: 0; }
   .deck > li { margin: 0 0 16px; }
+  .deck > li:last-child { margin-bottom: 0; }
   .acard { border: 1px solid var(--line); border-radius: 4px; padding: 20px 24px; background: #fff; }
   .acard h3 { margin: 0 0 8px; font-size: var(--fs-card); line-height: 1.5; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
   .acard h3:focus { outline: 4px solid var(--focus); outline-offset: 4px; }
@@ -754,7 +755,8 @@
     };
     draw();
     // as many whole cards per page as the zone holds
-    if (!deckFit.done && !deckOpt.per) {
+    // (not while "Loading" hides the list: it has no height then, and the count would be wrong)
+    if (!deckFit.done && !deckOpt.per && !document.body.classList.contains("loading")) {
       // cards per page = as many as fit the zone; measured, then checked again with the new count
       for (var pass = 0; pass < 3; pass++) {
         var items = $("cards").querySelectorAll(".deck > li"); if (!items.length) break;
@@ -766,6 +768,13 @@
       }
       deckFit.done = true; draw();
     }
+    // cards differ in height (long names wrap): if this page's cards are taller than the room, take one card
+    // off every page until it fits, so the list never needs to scroll (the pager shows the rest)
+    var box = $("cards"), guard = 0;
+    while (!deckOpt.per && perPage > 1 && box.querySelector(".deck") && box.querySelector(".deck").offsetHeight > box.clientHeight + 1 && guard++ < 50) {
+      var first0 = page * perPage; perPage--; page = Math.floor(first0 / perPage); draw();
+    }
+    box.scrollTop = 0;
   }
   // rows per page = whatever fits in the table area, so the table never scrolls vertically
   function fit() {
@@ -1016,6 +1025,7 @@
     var was = document.body.classList.contains("loading");
     $("ldgt").textContent = L && L.loading || (lang === "fr" ? "Chargement" : "Loading");
     document.body.classList.toggle("loading", on); $("cards").setAttribute("aria-busy", on ? "true" : "false");
+    if (was && !on && deck) { deckFit = null; try { fit(); } catch (e) {} }   // the list is visible again: fit its cards now
     if (was && !on && !view.length && $("msg").hidden) { $("nrlive").textContent = ""; setTimeout(function () { $("nrlive").textContent = L.noRes + " " + L.noTip; }, 80); }
   }
   function settle() {
