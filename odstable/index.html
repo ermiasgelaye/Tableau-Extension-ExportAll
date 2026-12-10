@@ -194,6 +194,12 @@
   /* the rest of the applied filters ("+N more" in the Applied filters zone just above): same chips, drawn here */
   .fcp { flex: 0 0 auto; margin: 0 0 12px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
   .fcp[hidden] { display: none; }
+  /* "Results" heading under the applied filters (setting resultsHead): it moves down with the filters above it */
+  .rhead { flex: 0 0 auto; margin: 0 0 12px; }
+  .rhead[hidden] { display: none; }
+  .fcp:has(+ .rhead:not([hidden])) { border-bottom: 0; padding-bottom: 4px; }
+  .rhead .rl { height: 2px; background: #000; margin: 0 0 24px; }
+  .rhead h2 { margin: 0; font-size: var(--fs); font-weight: 700; line-height: 1.5; }
   .fcp ul { list-style: none; margin: 0; padding: 7px; display: flex; flex-wrap: wrap; gap: 8px 12px; }
   .fcp li { margin: 0; flex: 0 0 auto; max-width: 100%; }
   .fcp .chip { box-sizing: border-box; display: inline-flex; align-items: center; gap: 10px; max-width: 100%; height: 40px;
@@ -218,6 +224,7 @@
 <body>
 <div class="wrap" id="wrap">
   <section class="fcp" id="fcp" hidden><ul id="fcl"></ul></section>
+  <div class="rhead" id="rhead" hidden><div class="rl"></div><h2 id="rh"></h2></div>
   <div class="bar" id="bar">
     <div class="tools">
       <div class="search" id="searchBox"><label for="q" id="qlbl">Search</label><input id="q" type="search" autocomplete="off"></div>
@@ -300,6 +307,8 @@
     deckOpt = { title: all.cardTitle || "", link: all.cardLink || "", sort: all.sortBy || "", per: parseInt(all.perPage, 10) || 0, top: all.cardTop || "",
                 hide: String(all.cardHide || "").split("|").map(function (n) { return norm(n.trim()); }).filter(Boolean) };   // fields left off the cards (still sorted / searched)
     statusCol = all.statusField || "";
+    // "Results" heading above the cards (not on phones, which keep their own)
+    $("rh").textContent = all.resultsHead || ""; $("rhead").hidden = !all.resultsHead || window.innerWidth < 600;
     // rows that have a document (a working PDF link) are listed first unless docFirst = false
     docFirst = String(all.docFirst || "").toLowerCase() !== "false";
     // dropdown filters for the named fields, e.g. cardFilter = "Document type" (several: separate with |)
@@ -736,7 +745,7 @@
     var rowH = parseFloat(cs.getPropertyValue("--row")) || 44, headH = parseFloat(cs.getPropertyValue("--head")) || 52;
     $("pager").style.display = "flex"; renderPager(9999); // provisional, to measure its height
     syncScroll();   // show or collapse the scrollbar first, so the rows are sized for the space that is really left
-    var avail = window.innerHeight - $("fcp").offsetHeight - $("bar").offsetHeight - $("hs").offsetHeight - ($("th").offsetHeight || headH) - 4;
+    var avail = window.innerHeight - $("fcp").offsetHeight - $("rhead").offsetHeight - $("bar").offsetHeight - $("hs").offsetHeight - ($("th").offsetHeight || headH) - 4;
     var first = tStart(page);
     perPage = Math.max(3, Math.floor(avail / rowH));
     lastAvail = avail; lastRowH = rowH;
