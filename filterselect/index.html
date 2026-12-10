@@ -108,9 +108,21 @@
     try { var p = JSON.parse(v); if (typeof p === "string") return p; } catch (e) {} return v; }
   function say(m) { status.textContent = ""; setTimeout(function () { status.textContent = m; }, 50); }
   function norm(s) { return String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
-  function isSel(o) { return o.value === null ? selected === null : (selected !== null && selected.indexOf(o.value) >= 0); }
+  // A dependent list (Union under Employer, Sub-industry under Industry) left with ONE value by the other
+  // filters shows that value instead of "All". Display only: nothing is applied to Tableau, so when the
+  // other filter changes again the list opens up as before. Only lists fetched fresh on this page count
+  // (never the list remembered from a past visit, which may have been narrowed by older choices).
+  function only() {
+    if (selected !== null || !showAll) return null;
+    if (mode === "param") { if (!parentParam || parentValue === null) return null; }
+    else if (domainType === "all" || !domain || stale) return null;
+    var v = options.filter(function (o) { return o.value !== null; });
+    return v.length === 1 ? v[0] : null;
+  }
+  function isSel(o) { var one = only(); if (one) return o.value !== null && o.value === one.value;
+    return o.value === null ? selected === null : (selected !== null && selected.indexOf(o.value) >= 0); }
   function summary() {
-    if (selected === null) return L().all;
+    if (selected === null) { var one = only(); return one ? one.label : L().all; }
     if (selected.length === 1) { var o = options.filter(function (x) { return x.value === selected[0]; })[0]; return o ? o.label : (labels[String(selected[0])] || String(selected[0])); }
     return L().many;
   }
@@ -173,7 +185,15 @@
     }, function (e) { domainP = null; throw e; });
     return domainP;
   }
-  function staleDomain() { if (domainType === "all") return; domainP = null; stale = true; if (isOpen) refreshDomain(); }
+  var autoT = null;
+  function staleDomain() { if (domainType === "all") return; domainP = null; stale = true;
+    if (isOpen) { refreshDomain(); return; }
+    // showing All: look again shortly (after the charts have their answers) in case one value is left
+    if (!inited || !txt.textContent) return;
+    paint();
+    if (showAll && selected === null) { clearTimeout(autoT);
+      autoT = setTimeout(function () { if (stale && !isOpen && selected === null) refreshDomain().catch(function () {}); }, 600); }
+  }
   var stale = false;
   function refreshDomain() { stale = false; domainP = null; return loadDomain(); }
   function loadFilter() { return readApplied(); }
