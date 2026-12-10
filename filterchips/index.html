@@ -54,6 +54,15 @@
   .more:hover { color: #00478f; text-decoration-thickness: 2px; }
   .more:focus { outline: 4px solid #009adb; outline-offset: 2px; }
   .more:focus:not(:focus-visible) { outline: none; }
+  /* pop-up (all applied filters): the list scrolls, Close sits under it */
+  body.dlg .wrap { padding: 16px 20px 16px 20px; }
+  body.dlg ul { overflow-y: auto; }
+  .foot { flex: 0 0 auto; padding: 12px 3px 0; }
+  .foot[hidden] { display: none; }
+  .close { font: inherit; font-weight: 600; color: #fff; background: #0066cc; border: 2px solid #0066cc; border-radius: 4px;
+    height: 48px; padding: 0 24px; cursor: pointer; }
+  .close:hover { background: #00478f; border-color: #00478f; }
+  .close:focus { outline: 4px solid #009adb; outline-offset: 2px; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   @media (forced-colors: active) {
@@ -71,6 +80,7 @@
   </div>
   <ul id="list"></ul>
   <p class="none" id="none" hidden></p>
+  <div class="foot" id="foot" hidden><button type="button" class="close" id="close"></button></div>
   <span id="status" class="sr-only" role="status" aria-live="polite"></span>
 </div>
 <script src="../filterselect/tableau.extensions.1.17.0.min.js"></script>
@@ -94,7 +104,7 @@
           removed: function (t, n) { return "Filter removed: " + t + ". " + n + (n === 1 ? " filter" : " filters") + " applied."; },
           cleared: "All filters removed.",
           more: function (n) { return "+" + n + " more"; }, moreSr: function (n) { return "Show all filters (" + n + " more)"; },
-          fewer: "Show fewer", shownAll: "All filters shown.", shownFew: "Showing fewer filters." },
+          fewer: "Show fewer", shownAll: "All filters shown.", shownFew: "Showing fewer filters.", close: "Close" },
     fr: { head: function (n) { return "Filtres appliqués (" + n + ")"; }, reset: "Réinitialiser les filtres",
           none: "Aucun filtre appliqué.", sep: " : ",
           later: function (a) { return a + " ou après"; }, earlier: function (b) { return b + " ou avant"; },
@@ -104,7 +114,7 @@
           removed: function (t, n) { return "Filtre retiré : " + t + ". " + n + (n <= 1 ? " filtre appliqué." : " filtres appliqués."); },
           cleared: "Tous les filtres ont été retirés.",
           more: function (n) { return "+" + n + " de plus"; }, moreSr: function (n) { return "Afficher tous les filtres (" + n + " de plus)"; },
-          fewer: "Afficher moins", shownAll: "Tous les filtres sont affichés.", shownFew: "Moins de filtres affichés." }
+          fewer: "Afficher moins", shownAll: "Tous les filtres sont affichés.", shownFew: "Moins de filtres affichés.", close: "Fermer" }
   };
   var MANY = 3;   // more values than this in one dropdown: one chip "Employer: 5 selected"
   var $ = function (id) { return document.getElementById(id); };
@@ -270,17 +280,15 @@
   // ---------- start
   var head = reset.parentNode;
   // whole rows of chips only (as many as the zone holds, 2 on desktop): no half-cut row at the bottom.
-  // More chips than that: the last row ends with "+N more"; it opens all of them. The zone then grows (the
-  // report items below it move down; the cards list gets that much shorter) where Tableau allows it, else the
-  // chips scroll inside the zone. "Show fewer" puts everything back.
-  var expanded = false, grown = null, CHIP = 40;
+  // More chips than that: the last row ends with "+N more"; it opens a pop-up with all of them.
+  var expanded = false, CHIP = 40;
   function rowOf(li, cs) { return Math.round((li.offsetTop - parseFloat(cs.paddingTop)) / (CHIP + (parseFloat(cs.rowGap) || 8))); }
   function fitRows() {
     list.style.flex = ""; list.style.height = "";
     var old = list.querySelector("li.mo"), refocus = old && old.contains(document.activeElement); if (old) list.removeChild(old);
     Array.prototype.forEach.call(list.children, function (li) { li.classList.remove("gone"); });
-    if (list.hidden && expanded) { expanded = false; if (grown) { var g = grown; grown = null; dash.moveAndResizeDashboardObjectsAsync(g).catch(function () {}); } }
-    if (document.body.classList.contains("strip") || list.hidden) return;
+    if (list.hidden && expanded) expanded = false;
+    if (DLG || document.body.classList.contains("strip") || list.hidden) return;
     var cs = getComputedStyle(list), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     var gap = parseFloat(cs.rowGap) || 8, avail = list.clientHeight;
     var k = Math.max(1, Math.floor((avail - pad + gap) / (CHIP + gap)));
@@ -293,14 +301,14 @@
       b.textContent = L.fewer; b.setAttribute("aria-expanded", "true");
       b.addEventListener("click", function () { setExpanded(false); });
       list.appendChild(mo); if (refocus) b.focus();
-      var rows = rowOf(mo, cs) + 1;
-      if (rows > k && !grown) grow((rows - k) * (CHIP + gap));
+      list.style.overflowY = "auto";
       return;
     }
     if (rowOf(items[items.length - 1], cs) < k) return;   // everything fits
     list.appendChild(mo);
     b.setAttribute("aria-expanded", "false");
-    b.addEventListener("click", function () { setExpanded(true); });
+    b.setAttribute("aria-haspopup", "dialog");
+    b.addEventListener("click", openAll);
     var hidden = 0;
     function label() { b.textContent = L.more(hidden); b.setAttribute("aria-label", L.moreSr(hidden)); }
     for (var i = items.length - 1; i >= 0; i--) {
@@ -312,31 +320,37 @@
   }
   function setExpanded(on) {
     expanded = on;
-    if (!on && grown) { var g = grown; grown = null; dash.moveAndResizeDashboardObjectsAsync(g).catch(function () {}); }
     fitRows();
     var t = list.querySelector(".more"); if (t) t.focus();
     say(on ? L.shownAll : L.shownFew);
   }
-  // make the zone taller by px: every report item below it moves down, the one that reaches the bottom of the
-  // dashboard (the cards list) gets that much shorter, so the dashboard keeps its size
-  function grow(px) {
-    try {
-      if (!dash.moveAndResizeDashboardObjectsAsync) return;
-      var id = tableau.extensions.dashboardObjectId, me = dash.objects.filter(function (o) { return o.id === id; })[0];
-      if (!me || !me.isFloating) return;
-      var bottom = me.position.y + me.size.height, H = dash.size.height, ups = [], back = [];
-      function upd(o, y, hgt) { return { dashboardObjectID: o.id, x: o.position.x, y: y, width: o.size.width, height: hgt }; }
-      dash.objects.forEach(function (o) {
-        if (!o.isFloating || o.isVisible === false) return;
-        if (o.id === id) { ups.push(upd(o, o.position.y, o.size.height + px)); back.push(upd(o, o.position.y, o.size.height)); return; }
-        if (o.position.y < bottom - 2) return;
-        var hgt = o.size.height;
-        if (o.position.y + hgt >= H - 2) { if (hgt - px < 120) throw new Error("no room"); hgt -= px; }
-        ups.push(upd(o, o.position.y + px, hgt)); back.push(upd(o, o.position.y, o.size.height));
+  // "+N more" opens Tableau's own pop-up with every applied filter (each one removable, Reset, Close).
+  // Tableau won't let a viewer's extension make its zone taller, so the pop-up is how all of them are shown.
+  // Where the pop-up can't open, the chips scroll inside the zone instead ("Show fewer" folds them back).
+  var open = false;
+  function openAll() {
+    if (open) return;
+    var ui = tableau.extensions.ui;
+    if (!ui || !ui.displayDialogAsync) { setExpanded(true); return; }
+    // size the pop-up to hold every chip: lay the chips out at the pop-up's width (they keep their width here)
+    var w = Math.min(760, Math.max(420, window.innerWidth - 40)), room = w - 40 - 14, x = 0, rows = 1;
+    Array.prototype.forEach.call(list.querySelectorAll("li:not(.mo):not(.r)"), function (li) {
+      var g = li.classList.contains("gone"); li.classList.remove("gone");
+      var cw = Math.min(li.offsetWidth, room); if (g) li.classList.add("gone");
+      if (x > 0 && x + 12 + cw > room) { rows++; x = cw; } else x += (x > 0 ? 12 : 0) + cw;
+    });
+    var hgt = Math.min(640, Math.max(260, rows * 48 - 8 + 14 + 34 + 64 + 32 + 16));
+    var url = location.href.split("#")[0].split("?")[0] + "?dialog=1";
+    open = true;
+    ui.displayDialogAsync(url, lang, { width: w, height: hgt })
+      .catch(function (e) {
+        // closed with Tableau's own X is fine; anything else: show the chips in place instead
+        if (!(e && e.errorCode === tableau.ErrorCodes.DialogClosedByUser)) { open = false; setExpanded(true); }
+      })
+      .then(function () {
+        if (!open) return; open = false;
+        refresh(); var t = list.querySelector(".more") || list.querySelector(".chip") || reset; if (t && !t.hidden) t.focus();
       });
-      grown = back;
-      dash.moveAndResizeDashboardObjectsAsync(ups).catch(function () { grown = null; });   // not allowed: the chips scroll instead
-    } catch (e) { grown = null; }
   }
   function placeReset() {
     var strip = window.innerHeight < 120;
@@ -346,10 +360,17 @@
     fitRows();
   }
   window.addEventListener("resize", placeReset);
-  tableau.extensions.initializeAsync().then(function () {
+  var DLG = /[?&]dialog=1/.test(location.search);
+  if (DLG) {
+    document.body.classList.add("dlg"); $("foot").hidden = false;
+    wrap.removeAttribute("role");
+    $("close").addEventListener("click", function () { tableau.extensions.ui.closeDialog(""); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") tableau.extensions.ui.closeDialog(""); });
+  }
+  (DLG ? tableau.extensions.initializeDialogAsync() : tableau.extensions.initializeAsync()).then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang];
     document.documentElement.lang = lang;
-    reset.textContent = L.reset; none.textContent = L.none; h.textContent = L.head(0);
+    reset.textContent = L.reset; none.textContent = L.none; h.textContent = L.head(0); $("close").textContent = L.close;
     try { defs = JSON.parse(setting("filters", "[]")); } catch (e) { defs = []; }
     dash = tableau.extensions.dashboardContent.dashboard;
     var names = [];
@@ -360,7 +381,10 @@
       .concat(fdefs.map(function (d) { return findSheet(d).catch(function () { return null; }); })))
       .then(function (ps) {
         ps.slice(0, names.length).forEach(function (p) { if (p) p.addEventListener(tableau.TableauEventType.ParameterChanged, soon); });
-        return readAll().then(draw);
+        return readAll().then(draw).then(function () {
+          if (!DLG) return;
+          var f = list.querySelector(".chip") || $("close"); f.focus();   // the pop-up opens on its first chip
+        });
       });
   }).catch(function () { wrap.classList.add("shown"); });
 })();
