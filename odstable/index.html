@@ -100,6 +100,12 @@
   td a .ext { width: 14px; height: 14px; margin-left: 6px; vertical-align: -1px; }
   td .lnk:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .empty { padding: 24px 12px; }
+  /* cards: no record matches the reader's search and filters */
+  .noresults { padding: 24px 0; max-width: 60em; }
+  .noresults p { margin: 0; line-height: 1.5; }
+  .noresults .nr1 { font-weight: 700; margin-bottom: 8px; }
+  /* cards: dimmed while the report answers a filter change, so the reader sees it is working */
+  body.deck.updating #cards { opacity: .45; transition: opacity .15s; cursor: progress; }
   /* pagination */
   .pager { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; }
   .pager button { min-width: 44px; height: 44px; padding: 0 12px; border: 2px solid var(--blue); border-radius: 4px; background: #fff;
@@ -231,7 +237,9 @@
           more: function (n) { return "Show " + n + " more records"; },
           shown: function (a, n) { return "Showing " + a + " of " + n.toLocaleString("en-CA") + " records"; },
           record: function (k) { return "Record " + k; },
-          empty: "Not available", all: "All", results: "Results", navTop: "Results pages", navBottom: "Results pages, bottom" },
+          empty: "Not available", all: "All", results: "Results", navTop: "Results pages", navBottom: "Results pages, bottom",
+          noRes: "We couldn't find results that match your search and filters.",
+          noTip: "Try removing one or more filters, checking your search terms, or searching a broader term." },
     fr: { search: "Rechercher", searchPh: "Rechercher", searchCards: "Rechercher par mot-clé", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
           showing: function (a, b, n) { return "Affichage de " + a + " à " + b + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           none: "Aucun enregistrement ne correspond.", nav: "Pages du tableau", scroll: "Faire défiler le tableau vers la gauche ou la droite",
@@ -244,7 +252,9 @@
           more: function (n) { return "Afficher " + n + " enregistrements de plus"; },
           shown: function (a, n) { return "Affichage de " + a + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           record: function (k) { return "Enregistrement " + k; },
-          empty: "Non disponible", all: "Tous", results: "Résultats", navTop: "Pages des résultats", navBottom: "Pages des résultats, bas de page" }
+          empty: "Non disponible", all: "Tous", results: "Résultats", navTop: "Pages des résultats", navBottom: "Pages des résultats, bas de page",
+          noRes: "Nous n’avons trouvé aucun résultat correspondant à votre recherche et à vos filtres.",
+          noTip: "Essayez de retirer un ou plusieurs filtres, de vérifier vos termes de recherche ou de chercher un terme plus général." }
   };
   var lang = "en", L = T.en, deck = false, deckOpt = {}, deckFit = null, statusCol = "";
   // status label: Active / Current / Historical (Actif / Actuelle / Historique)
@@ -656,7 +666,11 @@
       if (page > pages - 1) page = pages - 1;
       var box = $("cards"); box.textContent = "";
       var start = page * perPage, slice = view.slice(start, start + perPage);
-      if (!slice.length) { var e = document.createElement("p"); e.className = "empty"; e.textContent = L.none; box.appendChild(e); }
+      if (!slice.length) {
+        var e = document.createElement("div"), p1 = document.createElement("p"), p2 = document.createElement("p");
+        e.className = "noresults"; e.setAttribute("role", "status"); p1.className = "nr1"; p1.textContent = L.noRes; p2.textContent = L.noTip;
+        e.appendChild(p1); e.appendChild(p2); box.appendChild(e);
+      }
       else {
         var ul = document.createElement("ul"); ul.className = "deck" + (deckFit && deckFit.done && slice.length === perPage ? " fill" : ""); ul.setAttribute("aria-label", L.results);
         slice.forEach(function (r, k) { ul.appendChild(deckCard(r, start + k)); }); box.appendChild(ul);
@@ -919,9 +933,10 @@
     if (busy) { again = true; return Promise.resolve(); }
     busy = true;
     return load().then(done, done);
-    function done() { busy = false; if (again) { again = false; reloadSoon(); } }
+    function done() { busy = false; if (again) { again = false; reloadSoon(); } else updating(false); }
   }
-  function reloadSoon() { clearTimeout(rt2); rt2 = setTimeout(loadOnce, 250); }
+  function updating(on) { document.body.classList.toggle("updating", on); $("cards").setAttribute("aria-busy", on ? "true" : "false"); }
+  function reloadSoon() { if (rows.length) updating(true); clearTimeout(rt2); rt2 = setTimeout(loadOnce, 250); }
   tableau.extensions.initializeAsync().then(function () {
     // a sheet with an "odsbars" setting is a paired bar chart: hand it to ../odsbars/bars.js instead of the table
     if (tableau.extensions.settings.getAll().odsbars) {
