@@ -105,6 +105,16 @@
   .empty { padding: 24px 12px; }
   /* cards: no record matches the reader's search and filters */
   .noresults { padding: 24px 0; max-width: 60em; }
+  /* while the results load (first visit, or after no results): a spinner and "Loading" in place of the results,
+     never the no-results message */
+  .ldg { display: none; flex-direction: column; align-items: center; gap: 12px; padding: 96px 0; color: var(--ink); }
+  body.loading .ldg { display: flex; }
+  body.loading #cards, body.loading .grid, body.loading .hscroll, body.loading .pager, body.loading #count, body.loading .empty { display: none !important; }
+  .ldg .spin { width: 36px; height: 36px; box-sizing: border-box; border: 4px solid #cccccc; border-top-color: #0066cc; border-radius: 50%;
+    animation: ldgspin .9s linear infinite; }
+  @keyframes ldgspin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ldg .spin { animation-duration: 2.4s; } }
+  @media (forced-colors: active) { .ldg .spin { border-color: GrayText; border-top-color: CanvasText; } }
   .noresults p { margin: 0; line-height: 1.5; }
   .noresults .nr1 { margin-bottom: 24px; }
   /* nothing matches: the message takes the place of the cards and the page buttons */
@@ -206,7 +216,7 @@
   .rhead .rrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 48px; }
   /* Download data: same ODS primary button as the Download data extension (288 x 48, #0066CC) */
   .dlb { font: inherit; font-size: var(--fs); font-weight: 600; line-height: 1.2; letter-spacing: 0.01em; color: #fff; background: #0066cc;
-    border: 2px solid #0066cc; border-radius: 4px; height: 48px; width: min(288px, 100%); padding: 0 16px; cursor: pointer;
+    border: 2px solid #0066cc; border-radius: 4px; height: 48px; width: auto; min-width: min(288px, 100%); max-width: 100%; padding: 0 16px; cursor: pointer;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-font-smoothing: antialiased; }
   .dlb[hidden] { display: none; }
   .dlb:hover { background: #004c99; border-color: #004c99; text-decoration: underline; }
@@ -236,7 +246,7 @@
   @media (forced-colors: active) { th { border-bottom: 2px solid CanvasText; } .pager button[aria-current="page"] { outline: 2px solid Highlight; } .card { border-color: CanvasText; } }
 </style>
 </head>
-<body>
+<body class="loading">
 <div class="wrap" id="wrap">
   <section class="fcp" id="fcp" hidden><ul id="fcl"></ul></section>
   <div class="rhead" id="rhead" hidden><div class="rl"></div><div class="rrow"><h2 id="rh"></h2><button type="button" class="dlb" id="dlb" hidden></button></div><span class="sr-only" id="dlst" role="status" aria-live="polite"></span></div>
@@ -260,6 +270,7 @@
   <div class="grid" id="grid"><table id="tbl"><caption class="sr-only" id="cap"></caption><colgroup id="cg"></colgroup><thead id="th"></thead><tbody id="tb"></tbody></table></div>
   <div class="colpanel" id="colPanel" role="dialog" aria-labelledby="colHead" hidden></div>
   <div class="msg" id="msg" hidden></div>
+  <div class="ldg" id="ldg" role="status"><span class="spin" aria-hidden="true"></span><span id="ldgt">Loading</span></div>
 </div>
 <script src="../filterselect/tableau.extensions.1.17.0.min.js"></script>
 <script>
@@ -280,6 +291,7 @@
           shown: function (a, n) { return "Showing " + a + " of " + n.toLocaleString("en-CA") + " records"; },
           record: function (k) { return "Record " + k; },
           empty: "Not available", all: "All", results: "Results", navTop: "Results pages", navBottom: "Results pages, bottom",
+          loading: "Loading",
           noRes: "We couldn't find results that match your search and filters.",
           noTip: "Try removing one or more filters, checking your search terms, or searching a broader term." },
     fr: { search: "Rechercher", searchPh: "Rechercher", searchCards: "Rechercher par mot-clé", prev: "Précédent", next: "Suivant", page: "Page", of: "sur",
@@ -295,6 +307,7 @@
           shown: function (a, n) { return "Affichage de " + a + " sur " + n.toLocaleString("fr-CA") + " enregistrements"; },
           record: function (k) { return "Enregistrement " + k; },
           empty: "Non disponible", all: "Tous", results: "Résultats", navTop: "Pages des résultats", navBottom: "Pages des résultats, bas de page",
+          loading: "Chargement",
           noRes: "Nous n’avons trouvé aucun résultat correspondant à votre recherche et à vos filtres.",
           noTip: "Essayez de retirer un ou plusieurs filtres, de vérifier vos termes de recherche ou de chercher un terme plus général." }
   };
@@ -400,7 +413,7 @@
   function load() {
     $("msg").hidden = true;
     var my = ++loadSeq;   // only the newest load may draw: an older, slower one is dropped
-    var st = readSettings(); L = T[lang]; document.documentElement.lang = lang;
+    var st = readSettings(); L = T[lang]; document.documentElement.lang = lang; $("ldgt").textContent = L.loading;
     showSearch = st.table.showSearch !== false;
     showFilters = st.table.showFilters === true; filterMode = st.table.columnFilterType === "contains" ? "contains" : "startswith";
     $("colLbl").textContent = L.cols; $("clr").textContent = L.clear;
@@ -734,7 +747,7 @@
       // screen readers hear the no-results message once, when the results go from some to none
       var was = document.body.classList.contains("nores");
       document.body.classList.toggle("nores", !n);
-      if (!n && !was) { $("nrlive").textContent = ""; setTimeout(function () { $("nrlive").textContent = L.noRes + " " + L.noTip; }, 80); }
+      if (!n && !was && !document.body.classList.contains("loading")) { $("nrlive").textContent = ""; setTimeout(function () { $("nrlive").textContent = L.noRes + " " + L.noTip; }, 80); }
       else if (n && was) $("nrlive").textContent = "";
       renderPager(pages); renderPager(pages, $("pager2"));
       return pages;
@@ -992,10 +1005,25 @@
     if (busy) { again = true; return Promise.resolve(); }
     busy = true;
     return load().then(done, done);
-    function done() { busy = false; if (again) { again = false; reloadSoon(); } else updating(false); }
+    function done() { busy = false; if (again) { again = false; reloadSoon(); } else { updating(false); settle(); } }
   }
   function updating(on) { document.body.classList.toggle("updating", on); $("cards").setAttribute("aria-busy", on ? "true" : "false"); }
-  function reloadSoon() { if (rows.length) updating(true); clearTimeout(rt2); rt2 = setTimeout(loadOnce, 250); }
+  function reloadSoon() { if (rows.length) updating(true); else loading(true); clearTimeout(rt2); rt2 = setTimeout(loadOnce, 250); }
+  // While the report is still opening, Tableau can hand over no rows before the real ones arrive. Until rows have
+  // come back once, an empty answer keeps "Loading" and asks again (4 times, 1.5 s apart) before it says no results.
+  var settled = false, tries = 0, rt3 = null;
+  function loading(on) {
+    var was = document.body.classList.contains("loading");
+    $("ldgt").textContent = L && L.loading || (lang === "fr" ? "Chargement" : "Loading");
+    document.body.classList.toggle("loading", on); $("cards").setAttribute("aria-busy", on ? "true" : "false");
+    if (was && !on && !view.length && $("msg").hidden) { $("nrlive").textContent = ""; setTimeout(function () { $("nrlive").textContent = L.noRes + " " + L.noTip; }, 80); }
+  }
+  function settle() {
+    clearTimeout(rt3);
+    if (rows.length || !$("msg").hidden) { settled = true; loading(false); return; }
+    if (!settled && tries < 4) { tries++; loading(true); rt3 = setTimeout(loadOnce, 1500); return; }
+    settled = true; loading(false);
+  }
   // ---------- the rest of the applied filters, sent by the Applied filters zone when "+N more" is pressed.
   // It keeps the filters; a chip pressed here is passed back to it. Messages come only from this same site.
   // a page that embeds the report in a sandboxed frame gives every frame an opaque ("null") origin: then the
@@ -1101,7 +1129,7 @@
     }
     tableau.extensions.settings.addEventListener && tableau.extensions.settings.addEventListener(E.SettingsChanged, reloadSoon);
     return loadOnce();
-  }).catch(function (e) { $("msg").hidden = false; $("msg").textContent = T.en.err + " / " + T.fr.err; if (window.console) console.error(e); });
+  }).catch(function (e) { document.body.classList.remove("loading"); $("msg").hidden = false; $("msg").textContent = T.en.err + " / " + T.fr.err; if (window.console) console.error(e); });
   window.__odsTable = { fit: fit, panel: panel, state: function () { return { perPage: perPage, page: page, view: view.length, cols: cols.map(function (c) { return c.name; }) }; } };
 })();
 </script>
