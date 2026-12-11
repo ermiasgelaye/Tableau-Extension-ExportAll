@@ -225,14 +225,14 @@
   .dlb:focus { outline: none; }
   .dlb:focus-visible { outline: 3px solid #fff; outline-offset: -6px; background: #004c99; border-color: #004c99; }
   .dlb[aria-disabled="true"] { background: #e0e0e0; border-color: #e0e0e0; color: #4d4d4d; cursor: progress; text-decoration: none; }
-  /* while the Excel file is prepared: stays the blue primary button, with a spinner and "Preparing download…" */
+  /* while the Excel file is prepared: stays the blue primary button with the same label and the ODS small
+     loading indicator (24 px spinner, same motion as ODS), white on blue */
   .dlb[aria-busy="true"], .dlb[aria-busy="true"]:hover { background: #0066cc; border-color: #0066cc; color: #fff; cursor: progress; text-decoration: none; }
-  .dlb[aria-busy="true"]::before { content: ""; display: inline-block; box-sizing: border-box; width: 20px; height: 20px; margin: 0 12px 0 0; vertical-align: -3px;
-    border: 3px solid rgba(255, 255, 255, 0.4); border-top-color: #fff; border-radius: 50%; animation: dlspin 0.8s linear infinite; }
-  @keyframes dlspin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .dlb[aria-busy="true"]::before { animation-duration: 2.4s; } }
-  @media (forced-colors: active) { .dlb[aria-busy="true"]::before { border-color: ButtonText; border-top-color: transparent; } }
-  @media (forced-colors: active) { .dlb { border: 2px solid ButtonText; } .dlb:focus-visible { outline: 3px solid Highlight; } }
+  .dlb .dlsp { width: 24px; height: 24px; margin: 0 12px 0 0; vertical-align: -6px; overflow: visible; animation: dlrot 1.5s linear infinite; }
+  .dlb .dlsp circle { stroke: #fff; stroke-linecap: round; stroke-dasharray: 1, 200; stroke-dashoffset: 0; animation: dldash 1.5s ease-in-out infinite; }
+  @keyframes dlrot { 100% { transform: rotate(360deg); } }
+  @keyframes dldash { 0% { stroke-dasharray: 1, 200; stroke-dashoffset: 0; } 50% { stroke-dasharray: 89, 200; stroke-dashoffset: -35px; } 100% { stroke-dasharray: 89, 200; stroke-dashoffset: -124px; } }
+  @media (forced-colors: active) { .dlb .dlsp circle { stroke: ButtonText; } }
   .fcp ul { list-style: none; margin: 0; padding: 3px 7px 7px; display: flex; flex-wrap: wrap; gap: 8px 12px; }
   .fcp li { margin: 0; flex: 0 0 auto; max-width: 100%; }
   .fcp .chip { box-sizing: border-box; display: inline-flex; align-items: center; gap: 10px; max-width: 100%; height: 40px;
@@ -1082,9 +1082,9 @@
 
   // ---------- Download data (drawn here, built by the Download data extension elsewhere on the page)
   var dl = { label: "", name: "", busy: false, id: 0, t0: 0, ready: null };
-  var DLT = { en: { file: "Excel file", sep: ": ", prep: "Preparing your Excel file.", busy: "Preparing download…", started: "Your Excel file has started downloading.",
+  var DLT = { en: { file: "Excel file", sep: ": ", prep: "Preparing your Excel file.", started: "Your Excel file has started downloading.",
                     failed: "The download could not be completed. Please try again.", save: "Save Excel file" },
-              fr: { file: "fichier Excel", sep: " : ", prep: "Préparation de votre fichier Excel.", busy: "Préparation…", started: "Le téléchargement de votre fichier Excel a commencé.",
+              fr: { file: "fichier Excel", sep: " : ", prep: "Préparation de votre fichier Excel.", started: "Le téléchargement de votre fichier Excel a commencé.",
                     failed: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", save: "Enregistrer le fichier Excel" } };
   function dlT() { return DLT[lang === "fr" ? "fr" : "en"]; }
   function dlName() { return dl.label + (dl.name ? dlT().sep + dl.name : "") + ", " + dlT().file; }
@@ -1104,12 +1104,17 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     dlSay(dlT().started);
   }
-  function dlDone() { dl.busy = false; var b = $("dlb"); b.removeAttribute("aria-busy"); b.setAttribute("aria-disabled", "false"); b.textContent = dl.label; b.setAttribute("aria-label", dlName()); }
+  // ODS: a loading indicator stays at least 1 second so it never just flashes
+  function dlIdle(b, text) { var wait = Math.max(0, 1000 - (Date.now() - dl.t0));
+    setTimeout(function () { if (dl.busy) return; b.removeAttribute("aria-busy"); b.textContent = text; }, wait); }
+  function dlDone() { dl.busy = false; var b = $("dlb"); dlIdle(b, dl.label); b.setAttribute("aria-disabled", "false"); b.setAttribute("aria-label", dlName()); }
   $("dlb").addEventListener("click", function () {
     var b = $("dlb");
     if (dl.ready) { var r = dl.ready; dl.ready = null; dlDone(); dlSave(r.buf, r.name); return; }   // second press: save the file built earlier
     if (dl.busy) return;
-    dl.busy = true; dl.id++; dl.t0 = Date.now(); b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-busy", "true"); b.textContent = dlT().busy; dlSay(dlT().prep);
+    dl.busy = true; dl.id++; dl.t0 = Date.now(); b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-busy", "true");
+    b.innerHTML = '<svg class="dlsp" viewBox="25 25 50 50" aria-hidden="true" focusable="false"><circle cx="50" cy="50" r="20" fill="none" stroke-width="4"/></svg>';
+    b.appendChild(document.createTextNode(dl.label)); dlSay(dlT().prep);
     var me = dl.id;
     dlAll().forEach(function (w) { if (w !== window) { try { w.postMessage({ xa: 1, op: "build", id: me }, TO); } catch (e) {} } });
     setTimeout(function () { if (dl.busy && dl.id === me) { dlDone(); dlSay(dlT().failed); } }, 90000);
@@ -1121,8 +1126,8 @@
     // browsers only let a page start a download shortly after a click: when the file took longer, the button
     // turns into "Save Excel file" and the next press saves it
     if (Date.now() - dl.t0 < 4000) { dlDone(); dlSave(d.buf, d.name); }
-    else { dl.busy = false; dl.ready = { buf: d.buf, name: d.name }; var b = $("dlb"); b.removeAttribute("aria-busy"); b.setAttribute("aria-disabled", "false");
-      b.textContent = dlT().save; b.setAttribute("aria-label", dlT().save + dlT().sep + d.name); dlSay(dlT().save + "."); }
+    else { dl.busy = false; dl.ready = { buf: d.buf, name: d.name }; var b = $("dlb"); b.setAttribute("aria-disabled", "false");
+      dlIdle(b, dlT().save); b.setAttribute("aria-label", dlT().save + dlT().sep + d.name); dlSay(dlT().save + "."); }
   });
 
   tableau.extensions.initializeAsync().then(function () {
