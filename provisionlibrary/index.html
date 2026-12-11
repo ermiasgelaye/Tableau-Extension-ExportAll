@@ -34,10 +34,12 @@
   .btn { min-height: 48px; padding: 0 24px; border-radius: 4px; border: 2px solid var(--blue); font-weight: 600; line-height: 1.5; }
   .btn.primary { background: var(--blue); color: #fff; }
   .btn.primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
-  .btn.secondary { background: #fff; color: var(--blue); }
-  .btn.secondary:hover { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  /* ODS secondary button (white, blue outline): Download results. It keeps these colours whenever the mouse is not on it,
+     and while a file is being prepared, so it never turns grey. The Download data (Export All) button stays ODS primary. */
+  .btn.secondary, .btn.secondary:focus, .btn.secondary[aria-disabled=true] { background: #fff; color: var(--blue); border-color: var(--blue); }
+  .btn.secondary:hover, .btn.secondary:active { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
   .btn:focus-visible, .lnk:focus-visible, a:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
-  .btn[aria-disabled=true] { opacity: .6; cursor: default; }
+  .btn[aria-disabled=true] { cursor: progress; }
   .lnk { color: var(--blue); text-decoration: underline; background: none; border: 0; padding: 0; text-align: left; }
   .lnk:hover, a:hover { color: var(--blue-dark); }
   a { color: var(--blue); }
