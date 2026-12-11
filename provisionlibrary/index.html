@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Provision library</title>
+<style>
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
+    src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: block;
+    src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: block;
+    src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
+  /* Ontario Design System colours and type */
+  :root { --fs: 16px; --fs-sm: 14px; --fs-h2: 24px; --fs-h3: 19px; --ink: #1a1a1a; --sub: #4d4d4d; --line: #cccccc; --blue: #0066cc;
+          --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; --err: #cd0000; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #fff; color: var(--ink); font-family: "Open Sans", Arial, sans-serif;
+    font-size: var(--fs); line-height: 1.5; }
+  body { overflow-y: auto; overflow-x: hidden; }
+  body.mode-filters { background: var(--grey); }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  h2 { font-size: var(--fs-h2); line-height: 1.4; font-weight: 700; margin: 0 0 12px; }
+  h3 { font-size: var(--fs-h3); line-height: 1.4; font-weight: 700; margin: 0 0 6px; }
+  label, .lbl { display: block; font-weight: 700; line-height: 1.5; margin: 0 0 2px; }
+  .opt { font-weight: 400; }
+  .hint { display: block; color: var(--sub); font-size: var(--fs-sm); line-height: 1.5; margin: 0 0 6px; }
+  a { color: var(--blue); }
+  a:hover { color: var(--blue-dark); }
+  input[type=text], select { display: block; width: 100%; height: 40px; margin: 0; padding: 0 10px; border: 2px solid var(--ink);
+    border-radius: 4px; background: #fff; color: var(--ink); font: inherit; }
+  select { padding-right: 32px; }
+  input[type=text]:focus, select:focus { outline: none; box-shadow: 0 0 0 4px var(--focus); }
+  input[aria-invalid=true] { border-color: var(--err); }
+  .err { display: block; color: var(--err); font-weight: 600; font-size: var(--fs-sm); }
+  button { font: inherit; cursor: pointer; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 20px;
+    border-radius: 4px; border: 2px solid var(--blue); font-weight: 600; line-height: 1.5; }
+  /* ODS primary */
+  .btn.primary { background: var(--blue); color: #fff; }
+  .btn.primary:hover, .btn.primary:active { background: var(--blue-dark); border-color: var(--blue-dark); }
+  /* ODS secondary (white, blue outline). It keeps these colours when the mouse is off it and while busy: never grey. */
+  .btn.secondary, .btn.secondary:focus, .btn.secondary[aria-disabled=true] { background: #fff; color: var(--blue); border-color: var(--blue); }
+  .btn.secondary:hover, .btn.secondary:active { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
+  .btn:focus-visible, .lnk:focus-visible, a:focus-visible, input[type=checkbox]:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .btn[aria-disabled=true] { cursor: progress; }
+  .lnk { color: var(--blue); text-decoration: underline; background: none; border: 0; padding: 0; text-align: left; }
+  .lnk:hover { color: var(--blue-dark); }
+  .wide { width: 100%; }
+
+  /* ---------- filters panel */
+  .panel { padding: 20px 20px 24px; }
+  .sec { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
+  .sec.first { border-top: 0; padding-top: 0; margin-top: 0; }
+  .yrs { display: flex; gap: 16px; }
+  .yrs > div { flex: 0 0 96px; }
+  .yrs label { font-weight: 400; font-size: var(--fs-sm); }
+  .grp { margin-top: 10px; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend { padding: 0; }
+  .checks { list-style: none; margin: 6px 0 0; padding: 0; }
+  .checks li { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 8px; }
+  .checks input { width: 24px; height: 24px; margin: 0; flex: 0 0 auto; accent-color: var(--blue); }
+  .checks label { font-weight: 400; font-size: var(--fs-sm); line-height: 1.5; margin: 0; }
+  .more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
+  .more svg { width: 14px; height: 14px; }
+  .acts { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+
+  /* ---------- search form */
+  .form { padding: 4px 4px 8px; border-top: 1px solid var(--line); }
+  .form h2 { margin-top: 20px; }
+  .fld { margin: 0 0 16px; }
+  .fact { display: flex; align-items: center; gap: 24px; margin-top: 4px; }
+
+  /* ---------- results */
+  .res { padding: 4px 4px 24px; border-top: 1px solid var(--line); }
+  .rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 20px 0 16px; }
+  .rtop h2 { margin: 0; }
+  .count { margin: 0; font-size: var(--fs-sm); }
+  .agree { list-style: none; margin: 0; padding: 0; }
+  .card { background: var(--grey); border-radius: 4px; padding: 16px 16px 12px; margin: 0 0 24px; }
+  .head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin: 0 0 12px; font-size: var(--fs-sm); }
+  .head p { margin: 0; overflow-wrap: anywhere; }
+  .provs { list-style: none; margin: 0; padding: 0; }
+  .prov { background: #fff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.25); padding: 12px 16px; margin: 0 0 12px; font-size: var(--fs-sm); }
+  .prov a, .prov b { display: inline-block; margin-bottom: 6px; }
+  .prov p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .prov p.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .cfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; flex-wrap: wrap; margin-top: 4px; font-size: var(--fs-sm); }
+  .cfoot .lnk, .cfoot a { display: inline-flex; align-items: center; gap: 6px; }
+  .cfoot svg { width: 14px; height: 14px; }
+  .lnk[aria-expanded=true] svg.chev { transform: rotate(180deg); }
+  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
+  .pager button { min-width: 40px; height: 40px; padding: 0 10px; border: 2px solid var(--blue); border-radius: 4px;
+    background: #fff; color: var(--blue); font-weight: 600; }
+  .pager button:hover:not([disabled]):not([aria-current]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
+  .pager button[aria-current=page] { background: var(--blue); color: #fff; cursor: default; }
+  .pager button[disabled] { border-color: #ccc; color: #757575; cursor: default; }
+  .pager .gap { padding: 0 4px; }
+  .empty { background: var(--grey); border-radius: 4px; padding: 16px; margin: 0; }
+  .skel { height: 160px; border-radius: 4px; background: var(--grey); margin: 0 0 24px; }
+  body.narrow .head { grid-template-columns: 1fr; }
+  body.narrow .rtop { flex-direction: column; }
+  @media (forced-colors: active) { .card, .prov { border: 1px solid CanvasText; } .pager button[aria-current=page] { outline: 2px solid Highlight; } }
+</style>
+</head>
+<body>
+  <!-- mode "filters": the whole left Filters panel; nothing changes until Apply filters -->
+  <form id="filters" class="panel" hidden novalidate aria-labelledby="fh">
+    <h2 id="fh"></h2>
+    <div class="sec first"><label for="cat" id="lcat"></label><select id="cat"></select></div>
+    <div class="sec"><label for="sub" id="lsub"></label><select id="sub"></select></div>
+    <div class="sec">
+      <label for="rid" id="lrid" style="font-size:var(--fs-h3)"></label>
+      <span class="hint" id="hrid"></span>
+      <input id="rid" type="text" inputmode="numeric" autocomplete="off" aria-describedby="hrid erid">
+      <span class="err" id="erid" role="alert"></span>
+    </div>
+    <div class="sec">
+      <h3 id="lterm"></h3><span class="hint" id="hterm"></span>
+      <fieldset class="grp"><legend class="lbl" id="leff"></legend>
+        <div class="yrs"><div><label for="ef" id="lef"></label><input id="ef" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+             <div><label for="et" id="let"></label><input id="et" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
+      </fieldset>
+      <fieldset class="grp"><legend class="lbl" id="lexp"></legend>
+        <div class="yrs"><div><label for="xf" id="lxf"></label><input id="xf" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+             <div><label for="xt" id="lxt"></label><input id="xt" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
+      </fieldset>
+      <span class="err" id="eyr" role="alert"></span>
+    </div>
+    <div class="sec">
+      <fieldset><legend><h3 id="lind"></h3></legend><span class="hint" id="hind"></span><ul class="checks" id="ind"></ul></fieldset>
+      <button type="button" class="lnk more" id="mind" hidden></button>
+    </div>
+    <div class="sec">
+      <fieldset><legend><h3 id="lsec"></h3></legend><span class="hint" id="hsec"></span><ul class="checks" id="sct"></ul></fieldset>
+    </div>
+    <div class="acts">
+      <button class="btn primary wide" id="apply" type="submit"></button>
+      <button class="btn secondary wide" id="freset" type="button"></button>
+    </div>
+  </form>
+
+  <!-- mode "search": provision, employer and union boxes with Search / Reset search -->
+  <form id="search" class="form" hidden novalidate aria-labelledby="sh">
+    <h2 id="sh"></h2>
+    <div class="fld"><label for="q1"><span id="l1"></span> <span class="opt" id="o1"></span></label><span class="hint" id="h1"></span>
+      <input id="q1" type="text" autocomplete="off" aria-describedby="h1"></div>
+    <div class="fld"><label for="q2"><span id="l2"></span> <span class="opt" id="o2"></span></label><span class="hint" id="h2"></span>
+      <input id="q2" type="text" autocomplete="off" aria-describedby="h2"></div>
+    <div class="fld"><label for="q3"><span id="l3"></span> <span class="opt" id="o3"></span></label><span class="hint" id="h3"></span>
+      <input id="q3" type="text" autocomplete="off" aria-describedby="h3"></div>
+    <div class="fact">
+      <button class="btn primary" id="go" type="submit"></button>
+      <button class="lnk" id="clr" type="button"></button>
+    </div>
+  </form>
+
+  <!-- mode "input": one text box for one parameter -->
+  <div id="one" class="panel" hidden>
+    <label for="v" id="lv"></label><span class="hint" id="hv"></span>
+    <input id="v" type="text" autocomplete="off" aria-describedby="hv ev">
+    <span class="err" id="ev" role="alert"></span>
+  </div>
+
+  <!-- mode "results": agreements as cards with their matching provisions -->
+  <section id="res" class="res" hidden aria-labelledby="rh">
+    <div class="rtop">
+      <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p></div>
+      <button class="btn secondary" id="dlb" type="button" hidden></button>
+    </div>
+    <div id="list"></div>
+    <nav class="pager" id="pg" hidden></nav>
+  </section>
+  <span id="status" class="sr-only" role="status" aria-live="polite"></span>
+
+<script src="../filterselect/tableau.extensions.1.17.0.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  var ICON = {
+    dl: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 20h14v-2H5v2zm7-3l6-6-1.4-1.4-3.6 3.6V3h-2v10.2L7.4 9.6 6 11l6 6z"/></svg>',
+    ext: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14 3v2h3.6l-9.8 9.8 1.4 1.4L19 6.4V10h2V3h-7zM19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7z"/></svg>',
+    chev: '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7.4 8.6L12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg>'
+  };
+  var T = {
+    en: { filters: "Filters", cat: "Provision category", sub: "Provision subcategory", select: "Select",
+          rid: "Relationship ID", ridHint: "Enter your relationship ID. You can find it using the ", ridLink: "Collective Agreements Interactive Search", ridErr: "Enter numbers only.",
+          term: "Agreement term", termHint: "Enter a year or a range of years under Effective year, Expiry year or both.",
+          eff: "Effective year", exp: "Expiry year", from: "From", to: "To",
+          yrErr: function (a, b) { return "Enter a 4-digit year from " + a + " to " + b + "."; },
+          yrOrder: "The From year must be the same as or before the To year.",
+          ind: "Industry", indHint: "Select one industry or more. You can find the organization’s industry using the ", naics: "NAICS search tool", dot: ".",
+          sector: "Sector", secHint: "You can select more than one.", more: "Show more", less: "Show less",
+          apply: "Apply filters", freset: "Reset filters", applied: "Filters applied.", cleared: "Filters reset.",
+          search: "Search", reset: "Reset search", optional: "(optional)", prov: "Provision",
+          provHint: "Search by provision name, keyword, or quoted phrase.  AND/OR operators are not supported.",
+          emp: "Employer", empHint: "Search by employer name", union: "Trade union", unionHint: "Search by union name",
+          results: "Results", loading: "Loading results.",
+          showing: function (n) { return "Showing " + n.toLocaleString("en-CA") + " agreement(s)."; },
+          none: "No agreements match your search and filters. Try fewer words or remove a filter.",
+          tu: "Union", period: "Agreement period", rat: "Ratification date", ind1: "Industry", act: "Legislation act",
+          showAll: function (n) { return "Show all (" + n.toLocaleString("en-CA") + ")"; }, fewer: "Show fewer",
+          open: "Open collective agreement", newTab: " (opens in a new tab)",
+          prev: "Previous", next: "Next", pageOf: function (a, b) { return "Page " + a + " of " + b; },
+          dl: "Download results (CSV)", dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
+          dlFail: "The download could not be completed. Please try again.", dlBig: "Too many provisions to download at once. Narrow your search, then try again.",
+          clause: "Clause text", link: "Provision link", file: "provision-library-results" },
+    fr: { filters: "Filtres", cat: "Catégorie de disposition", sub: "Sous-catégorie de disposition", select: "Sélectionner",
+          rid: "Numéro de relation", ridHint: "Entrez votre numéro de relation. Vous pouvez le trouver dans la ", ridLink: "recherche interactive des conventions collectives", ridErr: "Entrez des chiffres seulement.",
+          term: "Durée de la convention", termHint: "Entrez une année ou une plage d’années sous Année d’entrée en vigueur, Année d’expiration ou les deux.",
+          eff: "Année d’entrée en vigueur", exp: "Année d’expiration", from: "De", to: "À",
+          yrErr: function (a, b) { return "Entrez une année à 4 chiffres de " + a + " à " + b + "."; },
+          yrOrder: "L’année De doit être la même que l’année À ou la précéder.",
+          ind: "Industrie", indHint: "Sélectionnez une ou plusieurs industries. Vous pouvez trouver l’industrie de l’organisation avec l’", naics: "outil de recherche du SCIAN", dot: ".",
+          sector: "Secteur", secHint: "Vous pouvez en sélectionner plusieurs.", more: "Afficher plus", less: "Afficher moins",
+          apply: "Appliquer les filtres", freset: "Réinitialiser les filtres", applied: "Filtres appliqués.", cleared: "Filtres réinitialisés.",
+          search: "Rechercher", reset: "Réinitialiser la recherche", optional: "(facultatif)", prov: "Disposition",
+          provHint: "Recherchez par nom de disposition, mot-clé ou expression entre guillemets. Les opérateurs ET/OU ne sont pas pris en charge.",
+          emp: "Employeur", empHint: "Recherchez par nom d’employeur", union: "Syndicat", unionHint: "Recherchez par nom de syndicat",
+          results: "Résultats", loading: "Chargement des résultats.",
+          showing: function (n) { return n.toLocaleString("fr-CA") + " convention(s) affichée(s)."; },
+          none: "Aucune convention ne correspond à votre recherche et à vos filtres.",
+          tu: "Syndicat", period: "Durée de la convention", rat: "Date de ratification", ind1: "Industrie", act: "Loi",
+          showAll: function (n) { return "Tout afficher (" + n.toLocaleString("fr-CA") + ")"; }, fewer: "Afficher moins",
+          open: "Ouvrir la convention collective", newTab: " (s’ouvre dans un nouvel onglet)",
+          prev: "Précédent", next: "Suivant", pageOf: function (a, b) { return "Page " + a + " de " + b; },
+          dl: "Télécharger les résultats (CSV)", dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
+          dlFail: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", dlBig: "Trop de dispositions à télécharger. Précisez votre recherche.",
+          clause: "Texte de la clause", link: "Lien vers la disposition", file: "bibliotheque-dispositions-resultats" }
+  };
+  var L = T.en, lang = "en", dash = null, E = null;
+  function setting(k, d) { var v = tableau.extensions.settings.get(k); return (v == null || v === "") ? d : v; }
+  function say(m) { var s = $("status"); s.textContent = ""; setTimeout(function () { s.textContent = m; }, 60); }
+  function fitWidth() { document.body.classList.toggle("narrow", window.innerWidth < 560); }
+  window.addEventListener("resize", fitWidth);
+  function param(name) { return dash.findParameterAsync(name).catch(function () { return null; }); }
+  function pval(p) { return p ? String(p.currentValue.value == null ? "" : p.currentValue.value) : ""; }
+  function onParams(names, fn) {
+    names.forEach(function (n) { param(n).then(function (p) { if (p) p.addEventListener(E.ParameterChanged, fn); }); });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function linkTo(href, text) {
+    var a = el("a"); a.href = href; a.target = "_blank"; a.rel = "noopener"; a.textContent = text;
+    a.appendChild(el("span", "sr-only", L.newTab)); return a;
+  }
+  function sheetNamed(n) { return dash.worksheets.filter(function (w) { return w.name === n; })[0]; }
+
+  // ======================================================== mode "filters"
+  function initFilters() {
+    document.body.classList.add("mode-filters");
+    var S = sheetNamed(setting("sheet", "Agreements data")) || dash.worksheets[0];
+    var F = { cat: setting("catField", "Provision category"), sub: setting("subField", "Provision subcategory"),
+              type: setting("typeField", "Provision type"), ind: setting("indField", "Industry"), sec: setting("secField", "Sector") };
+    var P = { rid: setting("ridParam", "Relationship ID"), ef: setting("effFrom", "Effective year from"), et: setting("effTo", "Effective year to"),
+              xf: setting("expFrom", "Expiry year from"), xt: setting("expTo", "Expiry year to") };
+    var SHOW = parseInt(setting("showFirst", "5"), 10) || 5;
+    $("fh").textContent = L.filters; $("lcat").textContent = L.cat; $("lsub").textContent = L.sub;
+    $("lrid").textContent = L.rid; $("hrid").textContent = L.ridHint;
+    $("hrid").appendChild(linkTo(setting("ridUrl", "https://prod-ca-a.online.tableau.com/#/site/mlitsdlrib/views/CollectiveAgreementsInteractiveSearch-report-en_CA/CollectiveAgreementsInteractiveSearch"), L.ridLink));
+    $("hrid").appendChild(document.createTextNode(L.dot));
+    $("lterm").textContent = L.term; $("hterm").textContent = L.termHint;
+    $("leff").textContent = L.eff; $("lexp").textContent = L.exp;
+    ["lef", "lxf"].forEach(function (i) { $(i).textContent = L.from; }); ["let", "lxt"].forEach(function (i) { $(i).textContent = L.to; });
+    $("ef").setAttribute("aria-label", L.eff + ", " + L.from); $("et").setAttribute("aria-label", L.eff + ", " + L.to);
+    $("xf").setAttribute("aria-label", L.exp + ", " + L.from); $("xt").setAttribute("aria-label", L.exp + ", " + L.to);
+    $("lind").textContent = L.ind; $("hind").textContent = L.indHint;
+    $("hind").appendChild(linkTo(setting("naicsUrl", "https://www23.statcan.gc.ca/imdb/p3VD.pl?Function=getVD&TVD=1369825"), L.naics));
+    $("hind").appendChild(document.createTextNode(L.dot));
+    $("lsec").textContent = L.sector; $("hsec").textContent = L.secHint;
+    $("apply").textContent = setting("applyLabel", L.apply); $("freset").textContent = L.freset;
+    $("filters").hidden = false;
+
+    var pairs = [], params = {}, open = false, doms = null, busy = false;
+    function opt(sel, values, cur) {
+      sel.textContent = "";
+      var o = el("option", "", L.select); o.value = ""; sel.appendChild(o);
+      values.forEach(function (v) { var x = el("option", "", v); x.value = v; sel.appendChild(x); });
+      sel.value = values.indexOf(cur) >= 0 ? cur : "";
+    }
+    function subsFor(cat) {
+      var out = [];
+      pairs.forEach(function (p) { if ((!cat || p[0] === cat) && out.indexOf(p[1]) < 0) out.push(p[1]); });
+      return out.sort();
+    }
+    function checks(ul, name, values, chosen) {
+      ul.textContent = "";
+      values.forEach(function (v, i) {
+        var li = el("li"), id = name + i, c = el("input"); c.type = "checkbox"; c.id = id; c.value = v; c.checked = chosen.indexOf(v) >= 0;
+        var lb = el("label", "", v); lb.htmlFor = id; li.appendChild(c); li.appendChild(lb); ul.appendChild(li);
+      });
+    }
+    function picked(ul) { return Array.prototype.filter.call(ul.querySelectorAll("input"), function (c) { return c.checked; }).map(function (c) { return c.value; }); }
+    function moreBtn() {
+      var n = $("ind").children.length, b = $("mind");
+      b.hidden = n <= SHOW; b.textContent = open ? L.less : L.more; b.insertAdjacentHTML("afterbegin", ICON.chev); b.setAttribute("aria-expanded", String(open));
+      Array.prototype.forEach.call($("ind").children, function (li, i) { li.hidden = !open && i >= SHOW && !li.querySelector("input").checked; });
+    }
+    $("mind").addEventListener("click", function () { open = !open; moreBtn(); });
+    $("cat").addEventListener("change", function () { opt($("sub"), subsFor($("cat").value), $("sub").value); });
+
+    function domain(fs, field) {
+      var f = fs.filter(function (x) { return x.fieldName === field; })[0];
+      if (!f) return Promise.resolve([]);
+      return f.getDomainAsync(tableau.FilterDomainType.Database).then(function (d) {
+        return d.values.map(function (v) { return v.formattedValue; }).filter(function (v) { return v && v !== "Null"; }).sort();
+      }).catch(function () { return []; });
+    }
+    function applied(fs, field) {
+      var f = fs.filter(function (x) { return x.fieldName === field; })[0];
+      return (!f || f.isAllSelected || f.isExcludeMode) ? [] : (f.appliedValues || []).map(function (v) { return v.formattedValue; });
+    }
+    function read() {
+      return Promise.all([S.getFiltersAsync(), Promise.all(Object.keys(P).map(function (k) { return param(P[k]); }))]).then(function (r) {
+        var fs = r[0]; Object.keys(P).forEach(function (k, i) { params[k] = r[1][i]; });
+        var dp = doms ? Promise.resolve(doms) : Promise.all([domain(fs, F.type), domain(fs, F.cat), domain(fs, F.ind), domain(fs, F.sec)]).then(function (d) {
+          pairs = d[0].map(function (t) { var i = t.indexOf(" - "); return i < 0 ? [t, "General"] : [t.slice(0, i).trim(), t.slice(i + 3).trim()]; });
+          var cats = d[1]; if (!cats.length) pairs.forEach(function (p) { if (cats.indexOf(p[0]) < 0) cats.push(p[0]); });
+          doms = { cats: cats.sort(), ind: d[2], sec: d[3] };
+          return doms;
+        });
+        return dp.then(function (dm) {
+          var cat = applied(fs, F.cat)[0] || "", sub = applied(fs, F.sub)[0] || "";
+          opt($("cat"), dm.cats, cat); opt($("sub"), subsFor(cat), sub);
+          checks($("ind"), "i", dm.ind, applied(fs, F.ind)); moreBtn();
+          checks($("sct"), "s", dm.sec, applied(fs, F.sec));
+          if (document.activeElement !== $("rid")) $("rid").value = pval(params.rid);
+          [["ef", 0], ["et", 1], ["xf", 0], ["xt", 1]].forEach(function (k) {
+            var p = params[k[0]], box = $(k[0]); if (!p || document.activeElement === box) return;
+            var v = Number(pval(p)); box.value = v === bounds(p)[k[1]] ? "" : String(v);
+          });
+        });
+      });
+    }
+    function bounds(p) { var av = p && p.allowableValues; return [av && av.minValue ? Number(av.minValue.value) : 1900, av && av.maxValue ? Number(av.maxValue.value) : 2100]; }
+    function yearVals() {
+      var out = {}, bad = null;
+      [["ef", 0], ["et", 1], ["xf", 0], ["xt", 1]].forEach(function (k) {
+        var box = $(k[0]), b = bounds(params[k[0]]), t = box.value.trim();
+        box.removeAttribute("aria-invalid");
+        if (!t) { out[k[0]] = b[k[1]]; return; }
+        var n = /^\d{4}$/.test(t) ? Number(t) : NaN;
+        if (!(n >= b[0] && n <= b[1])) { box.setAttribute("aria-invalid", "true"); if (!bad) bad = { msg: L.yrErr(b[0], b[1]), box: box }; return; }
+        out[k[0]] = n;
+      });
+      if (!bad && (out.ef > out.et || out.xf > out.xt)) bad = { msg: L.yrOrder, box: out.ef > out.et ? $("ef") : $("xf") };
+      return { v: out, bad: bad };
+    }
+    function apply(vals, filt) {
+      busy = true;
+      var jobs = [];
+      function setF(field, list) {
+        jobs.push((list && list.length ? S.applyFilterAsync(field, list, tableau.FilterUpdateType.Replace) : S.clearFilterAsync(field)).catch(function () {}));
+      }
+      setF(F.cat, filt.cat ? [filt.cat] : []); setF(F.sub, filt.sub ? [filt.sub] : []); setF(F.ind, filt.ind); setF(F.sec, filt.sec);
+      Object.keys(vals).forEach(function (k) {
+        var p = params[k]; if (p && pval(p) !== String(vals[k])) jobs.push(p.changeValueAsync(vals[k]).catch(function () {}));
+      });
+      return Promise.all(jobs).then(function () { busy = false; }, function () { busy = false; });
+    }
+    $("filters").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var rid = $("rid").value.trim();
+      if (rid && !/^\d+$/.test(rid)) { $("rid").setAttribute("aria-invalid", "true"); $("erid").textContent = L.ridErr; $("rid").focus(); return; }
+      $("rid").removeAttribute("aria-invalid"); $("erid").textContent = "";
+      var y = yearVals();
+      if (y.bad) { $("eyr").textContent = y.bad.msg; y.bad.box.focus(); return; }
+      $("eyr").textContent = "";
+      var v = y.v; v.rid = rid;
+      apply(v, { cat: $("cat").value, sub: $("sub").value, ind: picked($("ind")), sec: picked($("sct")) }).then(function () { say(L.applied); });
+    });
+    $("freset").addEventListener("click", function () {
+      var v = { rid: "" };
+      ["ef", "xf"].forEach(function (k) { v[k] = bounds(params[k])[0]; }); ["et", "xt"].forEach(function (k) { v[k] = bounds(params[k])[1]; });
+      $("eyr").textContent = ""; $("erid").textContent = "";
+      apply(v, { cat: "", sub: "", ind: [], sec: [] }).then(read).then(function () { say(L.cleared); });
+    });
+    // follow changes made elsewhere (chips, Reset filters in the Applied filters row)
+    var t = null;
+    function soon() { if (busy) return; clearTimeout(t); t = setTimeout(function () { read().catch(function () {}); }, 300); }
+    S.addEventListener(E.FilterChanged, soon);
+    onParams(Object.keys(P).map(function (k) { return P[k]; }), soon);
+    read().catch(function () {});
+  }
+
+  // ======================================================== mode "search"
+  function initSearch() {
+    var names = [setting("provParam", "Provision search"), setting("empParam", "Employer search"), setting("unionParam", "Trade union search")];
+    var boxes = [$("q1"), $("q2"), $("q3")];
+    $("sh").textContent = setting("heading", L.search);
+    $("l1").textContent = setting("provLabel", L.prov); $("h1").textContent = setting("provHint", L.provHint);
+    $("l2").textContent = setting("empLabel", L.emp); $("h2").textContent = setting("empHint", L.empHint);
+    $("l3").textContent = setting("unionLabel", L.union); $("h3").textContent = setting("unionHint", L.unionHint);
+    ["o1", "o2", "o3"].forEach(function (i) { $(i).textContent = L.optional; });
+    $("go").textContent = setting("buttonLabel", L.search); $("clr").textContent = L.reset;
+    $("search").hidden = false;
+    var ps = [];
+    function read() { boxes.forEach(function (b, i) { if (document.activeElement !== b) b.value = pval(ps[i]); }); }
+    Promise.all(names.map(param)).then(function (r) { ps = r; read(); });
+    onParams(names, function () { Promise.all(names.map(param)).then(function (r) { ps = r; read(); }); });
+    function apply(vals) {
+      return Promise.all(ps.map(function (p, i) {
+        if (!p || pval(p) === vals[i]) return null;
+        return p.changeValueAsync(vals[i]).catch(function () {});
+      }));
+    }
+    $("search").addEventListener("submit", function (e) {
+      e.preventDefault();
+      apply(boxes.map(function (b) { return b.value.trim(); })).then(function () { say(L.loading); });
+    });
+    $("clr").addEventListener("click", function () {
+      boxes.forEach(function (b) { b.value = ""; });
+      apply(["", "", ""]).then(function () { boxes[0].focus(); });
+    });
+  }
+
+  // ======================================================== mode "input"
+  function initInput() {
+    var name = setting("param", "Relationship ID"), digits = setting("digits", "1") === "1", p = null;
+    $("lv").textContent = setting("label", L.rid); $("hv").textContent = setting("hint", "");
+    $("hv").hidden = !setting("hint", ""); $("one").hidden = false;
+    var box = $("v");
+    function read() { param(name).then(function (x) { p = x; if (document.activeElement !== box) box.value = pval(p); }); }
+    read(); onParams([name], read);
+    function commit() {
+      var v = box.value.trim();
+      if (digits && v && !/^\d+$/.test(v)) { box.setAttribute("aria-invalid", "true"); $("ev").textContent = L.ridErr; return; }
+      box.removeAttribute("aria-invalid"); $("ev").textContent = "";
+      if (p && pval(p) !== v) p.changeValueAsync(v).catch(function () {});
+    }
+    box.addEventListener("change", commit);
+    box.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); commit(); } });
+  }
+
+  // ======================================================== mode "results"
+  var R = { agreeSheet: null, provSheet: null, rows: [], page: 1, per: 5, preview: 5, seq: 0, open: {} };
+  function norm(s) { return String(s || "").toLowerCase().replace(/^(attr|agg|cnt|countd|sum|min|max)\((.*)\)$/, "$2").trim(); }
+  function readSheet(ws) {
+    var opt = { ignoreSelection: true };
+    function table(t) {
+      var cols = t.columns.map(function (c) { return norm(c.fieldName); });
+      return t.data.map(function (row) {
+        var o = {};
+        row.forEach(function (v, i) {
+          var raw = v.value, f = v.formattedValue;
+          o[cols[i]] = (raw === null || raw === undefined || f === "Null" || f === "%null%") ? "" : (typeof raw === "number" ? raw : f);
+        });
+        return o;
+      });
+    }
+    if (ws.getSummaryDataReaderAsync) {
+      return ws.getSummaryDataReaderAsync(undefined, opt).then(function (rd) {
+        return rd.getAllPagesAsync().then(function (t) { rd.releaseAsync().catch(function () {}); return table(t); });
+      });
+    }
+    return ws.getSummaryDataAsync(opt).then(table);
+  }
+  function pick(o, keys) { for (var i = 0; i < keys.length; i++) { var k = norm(keys[i]); if (o[k] !== undefined && o[k] !== "") return o[k]; } return ""; }
+  function isUrl(u) { return /^https?:\/\//i.test(String(u || "")); }
+
+  function initResults() {
+    R.per = parseInt(setting("perPage", "5"), 10) || 5;
+    R.preview = parseInt(setting("preview", "5"), 10) || 5;
+    var an = setting("agreementsSheet", "Agreements data"), pn = setting("provisionsSheet", "Provisions data");
+    R.agreeSheet = sheetNamed(an); R.provSheet = sheetNamed(pn);
+    $("rh").textContent = setting("heading", L.results);
+    $("res").hidden = false;
+    var b = $("dlb"); b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(setting("downloadLabel", L.dl)));
+    if (!R.agreeSheet || !R.provSheet) { $("cnt").textContent = "Missing sheet: " + (!R.agreeSheet ? an : pn); return; }
+    var t = null;
+    function soon() { clearTimeout(t); t = setTimeout(function () { R.page = 1; R.open = {}; load(); }, 250); }
+    if (E.SummaryDataChanged) R.agreeSheet.addEventListener(E.SummaryDataChanged, soon);
+    else R.agreeSheet.addEventListener(E.FilterChanged, soon);
+    (dash.getParametersAsync ? dash.getParametersAsync() : Promise.resolve([])).then(function (ps) {
+      ps.forEach(function (p) { p.addEventListener(E.ParameterChanged, soon); });
+    });
+    b.addEventListener("click", download);
+    load();
+  }
+  function skeleton() {
+    var list = $("list"); list.textContent = ""; $("pg").hidden = true;
+    for (var i = 0; i < 2; i++) list.appendChild(el("div", "skel"));
+  }
+  function load() {
+    var me = ++R.seq;
+    skeleton(); $("cnt").textContent = L.loading;
+    return readSheet(R.agreeSheet).then(function (rows) {
+      if (me !== R.seq) return;
+      var seen = {};
+      R.rows = rows.map(function (o) {
+        return { id: String(pick(o, ["File ID"])), rid: String(pick(o, ["Relationship ID"])), emp: pick(o, ["Employer name", "Employer"]),
+                 union: pick(o, ["Trade union", "Union"]), period: pick(o, ["Agreement period"]), rat: pick(o, ["Ratification"]),
+                 sector: pick(o, ["Sector"]), ind: pick(o, ["Industry"]), act: pick(o, ["Labour Legislation Act", "Legislation act"]),
+                 link: pick(o, ["Agreement link"]), n: Number(pick(o, ["Matching provisions"])) || 0, eff: pick(o, ["Effective sort"]) };
+      }).filter(function (a) { if (!a.id || seen[a.id]) return false; seen[a.id] = 1; return true; });
+      R.rows.sort(function (a, b) { return String(b.eff).localeCompare(String(a.eff)) || String(a.emp).localeCompare(String(b.emp)); });
+      return drawPage(me);
+    }).catch(function () { if (me === R.seq) { $("cnt").textContent = L.dlFail; $("list").textContent = ""; } });
+  }
+  function provsFor(ids) {
+    return R.provSheet.applyFilterAsync("File ID", ids.length ? ids : ["(none)"], tableau.FilterUpdateType.Replace)
+      .then(function () { return readSheet(R.provSheet); })
+      .then(function (rows) {
+        var by = {};
+        rows.forEach(function (o) {
+          var id = String(pick(o, ["File ID"])); if (!id) return;
+          (by[id] = by[id] || []).push({ label: pick(o, ["Provision"]), n: Number(pick(o, ["#", "Clause instance number"])) || 0,
+                                         text: pick(o, ["Clause text"]), link: pick(o, ["PDF link"]) });
+        });
+        Object.keys(by).forEach(function (k) {
+          by[k].sort(function (a, b) { return String(a.label).localeCompare(String(b.label), undefined, { numeric: true }) || a.n - b.n; });
+        });
+        return by;
+      });
+  }
+  function drawPage(me, focusTop) {
+    var n = R.rows.length, pages = Math.max(1, Math.ceil(n / R.per));
+    if (R.page > pages) R.page = pages;
+    var slice = R.rows.slice((R.page - 1) * R.per, R.page * R.per);
+    $("cnt").textContent = L.showing(n); $("dlb").hidden = n === 0;
+    if (!n) { var l = $("list"); l.textContent = ""; l.appendChild(el("p", "empty", L.none)); $("pg").hidden = true; return Promise.resolve(); }
+    skeleton();
+    return provsFor(slice.map(function (a) { return a.id; })).then(function (by) {
+      if (me !== R.seq) return;
+      var list = $("list"); list.textContent = "";
+      var ul = el("ul", "agree"); ul.setAttribute("aria-label", L.results);
+      slice.forEach(function (a) { var li = el("li"); li.appendChild(card(a, by[a.id] || [])); ul.appendChild(li); });
+      list.appendChild(ul);
+      pager(pages);
+      if (focusTop) { var h = list.querySelector(".card"); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
+      say(L.showing(n) + " " + L.pageOf(R.page, pages));
+    });
+  }
+  function kv(label, value) { var p = el("p"); p.appendChild(el("b", "", label + ": ")); p.appendChild(document.createTextNode(value || "")); return p; }
+  function card(a, provs) {
+    var c = el("article", "card"); c.setAttribute("aria-label", L.rid + " " + a.rid + ", " + a.emp);
+    var head = el("div", "head"), left = el("div"), right = el("div");
+    left.appendChild(kv(L.rid, a.rid)); left.appendChild(kv(L.emp, a.emp)); left.appendChild(kv(L.tu, a.union));
+    right.appendChild(kv(L.rat, a.rat)); right.appendChild(kv(L.period, a.period)); right.appendChild(kv(L.sector, a.sector));
+    right.appendChild(kv(L.ind1, a.ind)); right.appendChild(kv(L.act, a.act));
+    head.appendChild(left); head.appendChild(right); c.appendChild(head);
+    var ul = el("ul", "provs"), showAll = !!R.open[a.id];
+    function fill() {
+      ul.textContent = "";
+      (showAll ? provs : provs.slice(0, R.preview)).forEach(function (p) {
+        var li = el("li", "prov");
+        if (isUrl(p.link)) li.appendChild(linkTo(p.link, p.label)); else li.appendChild(el("b", "", p.label));
+        li.appendChild(el("p", showAll ? "" : "clamp", p.text));
+        ul.appendChild(li);
+      });
+    }
+    fill(); c.appendChild(ul);
+    var foot = el("div", "cfoot"), fl = el("div"), fr = el("div");
+    if (provs.length > R.preview) {
+      var b = el("button", "lnk"); b.type = "button";
+      var lab = function () { b.textContent = showAll ? L.fewer : L.showAll(provs.length); b.insertAdjacentHTML("beforeend", ICON.chev); b.setAttribute("aria-expanded", String(showAll)); };
+      lab();
+      b.addEventListener("click", function () { showAll = !showAll; R.open[a.id] = showAll; fill(); lab(); });
+      fl.appendChild(b);
+    }
+    if (isUrl(a.link)) { var o = linkTo(a.link, L.open); o.insertAdjacentHTML("beforeend", ICON.ext); fr.appendChild(o); }
+    foot.appendChild(fl); foot.appendChild(fr); c.appendChild(foot);
+    return c;
+  }
+  function pager(pages) {
+    var nav = $("pg"); nav.textContent = ""; nav.hidden = pages <= 1; nav.setAttribute("aria-label", L.pageOf(R.page, pages));
+    if (pages <= 1) return;
+    function btn(text, page, opts) {
+      var b = el("button", opts && opts.cls, text); b.type = "button";
+      if (opts && opts.label) b.setAttribute("aria-label", opts.label);
+      if (page === R.page && opts && opts.cls === "num") b.setAttribute("aria-current", "page");
+      if (page < 1 || page > pages || (opts && opts.dis)) b.disabled = true;
+      b.addEventListener("click", function () { if (page === R.page) return; R.page = page; drawPage(R.seq, true); });
+      nav.appendChild(b);
+    }
+    btn(L.prev, R.page - 1, { dis: R.page === 1 });
+    var show = {}; [1, pages, R.page - 1, R.page, R.page + 1].forEach(function (p) { if (p >= 1 && p <= pages) show[p] = 1; });
+    var last = 0;
+    Object.keys(show).map(Number).sort(function (x, y) { return x - y; }).forEach(function (p) {
+      if (p - last > 1) nav.appendChild(el("span", "gap", "…"));
+      btn(String(p), p, { cls: "num", label: L.pageOf(p, pages) }); last = p;
+    });
+    btn(L.next, R.page + 1, { dis: R.page === pages });
+  }
+
+  // ---------- Download results (CSV): every matching provision of every agreement found, as a .csv file
+  function csv(v) { v = String(v == null ? "" : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function download() {
+    var b = $("dlb"); if (b.getAttribute("aria-disabled") === "true") return;
+    var max = parseInt(setting("downloadMax", "60000"), 10) || 60000;
+    var total = R.rows.reduce(function (s, a) { return s + a.n; }, 0);
+    if (total > max) { say(L.dlBig); $("cnt").textContent = L.showing(R.rows.length) + " " + L.dlBig; return; }
+    b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
+    var me = R.seq;
+    provsFor(R.rows.map(function (a) { return a.id; })).then(function (by) {
+      var head = [L.rid, L.emp, L.tu, L.period, L.rat, L.sector, L.ind1, L.act, L.prov, L.clause, L.link, L.open];
+      var lines = [head.map(csv).join(",")];
+      R.rows.forEach(function (a) {
+        (by[a.id] || [{}]).forEach(function (p) {
+          lines.push([a.rid, a.emp, a.union, a.period, a.rat, a.sector, a.ind, a.act, p.label || "", p.text || "", p.link || "", a.link].map(csv).join(","));
+        });
+      });
+      var blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+      var url = URL.createObjectURL(blob), x = document.createElement("a");
+      x.href = url; x.download = setting("fileName", L.file) + ".csv"; document.body.appendChild(x); x.click(); x.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      say(L.dlDone);
+    }).catch(function () { say(L.dlFail); }).then(function () {
+      b.setAttribute("aria-disabled", "false");
+      if (me === R.seq) drawPage(R.seq);   // put this page's provisions back on the sheet
+    });
+  }
+
+  tableau.extensions.initializeAsync().then(function () {
+    lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang]; document.documentElement.lang = lang;
+    dash = tableau.extensions.dashboardContent.dashboard; E = tableau.TableauEventType; fitWidth();
+    var mode = setting("mode", "results");
+    if (mode === "filters") initFilters(); else if (mode === "search") initSearch(); else if (mode === "input") initInput(); else initResults();
+  });
+})();
+</script>
+</body>
+</html>
