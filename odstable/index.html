@@ -1081,7 +1081,7 @@
   })();
 
   // ---------- Download data (drawn here, built by the Download data extension elsewhere on the page)
-  var dl = { label: "", name: "", busy: false, id: 0, t0: 0, ready: null };
+  var dl = { label: "", name: "", busy: false, id: 0, t0: 0, ready: null, spin: 0, shown: 0 };
   var DLT = { en: { file: "Excel file", sep: ": ", prep: "Preparing your Excel file.", started: "Your Excel file has started downloading.",
                     failed: "The download could not be completed. Please try again.", save: "Save Excel file" },
               fr: { file: "fichier Excel", sep: " : ", prep: "Préparation de votre fichier Excel.", started: "Le téléchargement de votre fichier Excel a commencé.",
@@ -1105,16 +1105,22 @@
     dlSay(dlT().started);
   }
   // ODS: a loading indicator stays at least 1 second so it never just flashes
-  function dlIdle(b, text) { var wait = Math.max(0, 1000 - (Date.now() - dl.t0));
-    setTimeout(function () { if (dl.busy) return; b.removeAttribute("aria-busy"); b.textContent = text; }, wait); }
+  // the spinner only appears when the file is not ready within 0.3 s (it is usually built ahead of time)
+  function dlIdle(b, text) { clearTimeout(dl.spin); var wait = dl.shown ? Math.max(0, 1000 - (Date.now() - dl.shown)) : 0;
+    setTimeout(function () { if (dl.busy) return; dl.shown = 0; b.removeAttribute("aria-busy"); b.textContent = text; }, wait); }
+  function dlSpin(b) { dl.shown = Date.now(); b.setAttribute("aria-busy", "true");
+    b.innerHTML = '<svg class="dlsp" viewBox="25 25 50 50" aria-hidden="true" focusable="false"><circle cx="50" cy="50" r="20" fill="none" stroke-width="4"/></svg>';
+    b.appendChild(document.createTextNode(dl.label)); }
+  // pointer or keyboard focus on the button: ask the Download data extension to have the file ready
+  function dlPrep() { dlAll().forEach(function (w) { if (w !== window) { try { w.postMessage({ xa: 1, op: "prep" }, TO); } catch (e) {} } }); }
+  ["pointerenter", "focus", "touchstart"].forEach(function (t) { $("dlb").addEventListener(t, dlPrep, { passive: true }); });
   function dlDone() { dl.busy = false; var b = $("dlb"); dlIdle(b, dl.label); b.setAttribute("aria-disabled", "false"); b.setAttribute("aria-label", dlName()); }
   $("dlb").addEventListener("click", function () {
     var b = $("dlb");
     if (dl.ready) { var r = dl.ready; dl.ready = null; dlDone(); dlSave(r.buf, r.name); return; }   // second press: save the file built earlier
     if (dl.busy) return;
-    dl.busy = true; dl.id++; dl.t0 = Date.now(); b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-busy", "true");
-    b.innerHTML = '<svg class="dlsp" viewBox="25 25 50 50" aria-hidden="true" focusable="false"><circle cx="50" cy="50" r="20" fill="none" stroke-width="4"/></svg>';
-    b.appendChild(document.createTextNode(dl.label)); dlSay(dlT().prep);
+    dl.busy = true; dl.id++; dl.t0 = Date.now(); b.setAttribute("aria-disabled", "true");
+    clearTimeout(dl.spin); dl.spin = setTimeout(function () { if (dl.busy) { dlSpin(b); dlSay(dlT().prep); } }, 300);
     var me = dl.id;
     dlAll().forEach(function (w) { if (w !== window) { try { w.postMessage({ xa: 1, op: "build", id: me }, TO); } catch (e) {} } });
     setTimeout(function () { if (dl.busy && dl.id === me) { dlDone(); dlSay(dlT().failed); } }, 90000);
