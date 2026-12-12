@@ -668,7 +668,7 @@
       // line 1: today's date and when the data was last refreshed (column "Last updated", if the sheet has one)
       var parts = ["\ufeff", "", "\r\n" + DL_COLS.map(function (c) { return csv(c[0]); }).join(",")], idx = null, done = 0, upd = null, ui = -1;
       var dates = DL_COLS.map(function (c) { return !!DL_DATES[norm(c[0])]; });
-      var CT = 8, CI = 9, cur = null, curKey = null, rowsOut = 0;   // Clause text, Clause instance number
+      var CT = 8, CI = 9, groups = new Map();   // Clause text, Clause instance number
       function line(v) { return v.map(csv).join(","); }
       prog.hidden = false; prog.textContent = L.dlProg(0, total);
       function page(i) {
@@ -680,26 +680,31 @@
           }
           if (ui >= 0) t.data.forEach(function (row) { var d = toDate(row[ui]); if (d && (!upd || d > upd)) upd = d; });
           // Rows of the same agreement, provision type and PDF page are merged into one: clause texts joined
-          // with a blank line, instance numbers listed ("1, 2"). The sheet sorts so these rows are adjacent.
-          var out = [];
+          // with a blank line in instance order, instance numbers listed ("1, 2"). Grouped by key, so the
+          // merge does not depend on the order Tableau returns rows in; groups keep first-seen order.
           t.data.forEach(function (row) {
             var v = idx.map(function (k, j) { return k < 0 ? "" : dlValue(row[k], dates[j]); });
             var key = v.filter(function (x, j) { return j !== CT && j !== CI; }).join("\u0001");
-            if (cur && key === curKey) {
-              if (v[CT] !== "") cur[CT] = cur[CT] === "" ? v[CT] : cur[CT] + "\n\n" + v[CT];
-              if (v[CI] !== "") cur[CI] = cur[CI] === "" ? v[CI] : cur[CI] + ", " + v[CI];
-              return;
-            }
-            if (cur) { out.push(line(cur)); rowsOut++; }
-            cur = v; curKey = key;
+            var g = groups.get(key);
+            if (!g) { g = { v: v, items: [] }; groups.set(key, g); }
+            g.items.push([v[CI], v[CT]]);
           });
-          if (out.length) parts.push("\r\n" + out.join("\r\n"));
           done += t.data.length; prog.textContent = L.dlProg(done, total);
           return page(i + 1);
         });
       }
       return page(0).then(function () {
-        if (cur) { parts.push("\r\n" + line(cur)); rowsOut++; }
+        var out = [];
+        groups.forEach(function (g) {
+          g.items.sort(function (x, y) { return (Number(x[0]) || 0) - (Number(y[0]) || 0); });
+          var v = g.v.slice();
+          v[CI] = g.items.map(function (x) { return x[0]; }).filter(function (x) { return x !== ""; }).join(", ");
+          v[CT] = g.items.map(function (x) { return x[1]; }).filter(function (x) { return x !== ""; }).join("\n\n");
+          out.push(line(v));
+          if (out.length >= 5000) { parts.push("\r\n" + out.join("\r\n")); out = []; }
+        });
+        if (out.length) parts.push("\r\n" + out.join("\r\n"));
+        groups = null;
         // last update: a "Last updated" column if the sheet has one, else the data source's extract refresh time
         return upd ? null : R.dlSheet.getDataSourcesAsync().then(function (ds) {
           ds.forEach(function (d) { var x = d.extractUpdateTime ? new Date(d.extractUpdateTime) : null; if (x && !isNaN(x) && (!upd || x > upd)) upd = x; });
