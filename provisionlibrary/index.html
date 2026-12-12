@@ -148,6 +148,8 @@
   .res .hr { margin-top: 0; }
   .rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 0 23px; }
   .rtop h2 { margin: 0 0 5px; }
+  .rtop > div { flex: 1 1 auto; min-width: 0; }
+  #dlb { flex: 0 0 auto; white-space: nowrap; }   /* keep the button its full size while download messages grow */
   .count { margin: 0; font-size: 16px; line-height: 22.3px; }
   .count b { font-weight: 700; }
   .agree { list-style: none; margin: 0; padding: 0; }
@@ -184,6 +186,7 @@
   .skel { height: 160px; border-radius: 4px; background: var(--grey); margin: 0 0 24px; }
   body.narrow .head { grid-template-columns: 1fr; }
   body.narrow .rtop { flex-direction: column; }
+  body.narrow #dlb { white-space: normal; }
   body.narrow .alert { padding: 24px 24px 24px 68px; }
   body.narrow .alert svg { left: 16px; }
   @media (forced-colors: active) { .card, .prov, .alert, .panel { border: 1px solid CanvasText; } .pager button[aria-current=page] { outline: 2px solid Highlight; } }
@@ -986,15 +989,15 @@
     var max = parseInt(setting("downloadMax", "100000000"), 10) || 100000000;
     var t3 = parseInt(setting("downloadTier3At", "100000000"), 10) || 100000000;
     var partRows = parseInt(setting("downloadPartRows", "200000"), 10) || 200000;
-    var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;
-    var pause = parseInt(setting("downloadPause", "500"), 10) || 0;
-    // A big download is read in slices of whole agreements (about downloadBatchRows provisions each): the
+    var per = parseInt(setting("downloadPage", "25000"), 10) || 25000;
+    var pause = parseInt(setting("downloadPause", "150"), 10) || 0;
+    // A big download is read in slices of whole agreements (about downloadBatchRows provisions each, default 100,000): the
     // Download data sheet is filtered to one slice's File IDs at a time, so Tableau never has to prepare
     // millions of rows at once (that is what set off "Request Count Exceeded").
     var sliceAt = parseInt(setting("downloadSliceAt", "100000"), 10) || 100000;
-    var batchRows = parseInt(setting("downloadBatchRows", "50000"), 10) || 50000;
-    var batchIds = parseInt(setting("downloadBatchIds", "1500"), 10) || 1500;
-    var batchPause = parseInt(setting("downloadBatchPause", "3000"), 10) || 0;
+    var batchRows = parseInt(setting("downloadBatchRows", "100000"), 10) || 100000;
+    var batchIds = parseInt(setting("downloadBatchIds", "3000"), 10) || 3000;
+    var batchPause = parseInt(setting("downloadBatchPause", "1000"), 10) || 0;
     var idField = setting("downloadIdField", "File ID");
     var waits = String(setting("downloadRetryWaits", "15,30,60,120,240")).split(",").map(function (x) { return parseInt(x, 10) * 1000 || 0; });
     var prog = $("dlp"), lastText = "", savedCount = 0;
