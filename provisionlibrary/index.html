@@ -211,6 +211,7 @@
           dl: "Download results (CSV)", dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
           dlFail: "The download could not be completed. Please try again.", dlBig: "Too many provisions to download at once. Narrow your search, then try again.",
           dlTooBig: function (n, m) { return "Your search has " + n.toLocaleString("en-CA") + " provisions. You can download up to " + m.toLocaleString("en-CA") + " at a time. Narrow your search or add a filter, then try again."; },
+          dlToday: function (t, u) { return "Today is " + t + "." + (u ? " This data was last updated on " + u + "." : ""); },
           dlProg: function (a, b) { return "Preparing your file: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
           clause: "Clause text", link: "Provision link", file: "provision-library-results" },
     fr: { filters: "Filtres", cat: "Catégorie de disposition", sub: "Sous-catégorie de disposition", select: "Sélectionner",
@@ -235,6 +236,7 @@
           dl: "Télécharger les résultats (CSV)", dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
           dlFail: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", dlBig: "Trop de dispositions à télécharger. Précisez votre recherche.",
           dlTooBig: function (n, m) { return "Votre recherche compte " + n.toLocaleString("fr-CA") + " dispositions. Vous pouvez en télécharger jusqu’à " + m.toLocaleString("fr-CA") + " à la fois. Précisez votre recherche ou ajoutez un filtre, puis réessayez."; },
+          dlToday: function (t, u) { return "Nous sommes le " + t + "." + (u ? " Ces données ont été mises à jour le " + u + "." : ""); },
           dlProg: function (a, b) { return "Préparation de votre fichier : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "bibliotheque-dispositions-resultats" }
   };
@@ -623,6 +625,19 @@
     }
     return typeof raw === "number" ? String(raw) : f;
   }
+  // "Friday, December 11, 2026" / "vendredi 11 décembre 2026"
+  function longDate(d) {
+    try { return d.toLocaleDateString(lang === "fr" ? "fr-CA" : "en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" }); }
+    catch (e) { return d.toDateString(); }
+  }
+  function toDate(v) {
+    if (!v) return null;
+    var raw = v.value, f = v.formattedValue;
+    if (raw instanceof Date) return raw;
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(raw)) || /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f));
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    var d = new Date(f); return isNaN(d) ? null : d;
+  }
   function dlIndex(columns) {
     var names = columns.map(function (c) { return norm(c.fieldName); });
     return DL_COLS.map(function (alts) {
@@ -650,12 +665,17 @@
       reader = rd;
       var total = rd.totalRowCount;
       if (total > max) { var msg = L.dlTooBig(total, max); $("cnt").textContent = L.showing(R.rows.length) + " " + msg; say(msg); return; }
-      var parts = ["\ufeff" + DL_COLS.map(function (c) { return csv(c[0]); }).join(",")], idx = null, done = 0;
+      // line 1: today's date and when the data was last refreshed (column "Last updated", if the sheet has one)
+      var parts = ["\ufeff", "", "\r\n" + DL_COLS.map(function (c) { return csv(c[0]); }).join(",")], idx = null, done = 0, upd = null, ui = -1;
       prog.hidden = false; prog.textContent = L.dlProg(0, total);
       function page(i) {
         if (i >= rd.pageCount) return Promise.resolve();
         return rd.getPageAsync(i).then(function (t) {
-          if (!idx) idx = dlIndex(t.columns);
+          if (!idx) {
+            idx = dlIndex(t.columns);
+            t.columns.forEach(function (c, i) { if (norm(c.fieldName) === "last updated") ui = i; });
+          }
+          if (ui >= 0) t.data.forEach(function (row) { var d = toDate(row[ui]); if (d && (!upd || d > upd)) upd = d; });
           var dates = DL_COLS.map(function (c) { return !!DL_DATES[norm(c[0])]; });
           var out = new Array(t.data.length);
           t.data.forEach(function (row, r) {
@@ -666,7 +686,10 @@
           return page(i + 1);
         });
       }
-      return page(0).then(function () { save(parts); say(L.dlDone); });
+      return page(0).then(function () {
+        parts[1] = csv(L.dlToday(longDate(new Date()), upd ? longDate(upd) : ""));
+        save(parts); say(L.dlDone);
+      });
     }).catch(function (e) { if (window.console) console.error(e); say(L.dlFail); }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
       prog.hidden = true; prog.textContent = "";
