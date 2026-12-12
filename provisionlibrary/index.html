@@ -659,6 +659,7 @@
     if (!R.dlSheet) return downloadOld();
     var max = parseInt(setting("downloadMax", "200000"), 10) || 200000;
     var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;
+    var pause = parseInt(setting("downloadPause", "250"), 10) || 0;
     var prog = $("dlp");
     b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
     var reader = null, gate = null;
@@ -698,7 +699,8 @@
             g.items.push([v[CI], v[CT]]);
           });
           done += t.data.length; prog.textContent = L.dlProg(done, total);
-          return page(i + 1);
+          // a short pause between pages so a large download doesn't flood Tableau Cloud with requests
+          return new Promise(function (ok) { setTimeout(ok, pause); }).then(function () { return page(i + 1); });
         });
       }
       return page(0).then(function () {
