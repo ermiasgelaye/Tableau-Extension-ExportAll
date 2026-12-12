@@ -46,9 +46,13 @@
   /* ODS dropdown: the ODS "dropdown-arrow" icon, 20px, 16px from the right */
   select { -webkit-appearance: none; appearance: none; padding-right: 52px; cursor: pointer;
     background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231a1a1a' d='M7.965 10a.4.4 0 0 0-.37.247.4.4 0 0 0 .087.436l4.035 4.035a.4.4 0 0 0 .566 0l4.035-4.035a.4.4 0 0 0 .087-.436.4.4 0 0 0-.37-.247h-8.07z'/%3E%3C/svg%3E") no-repeat right 12px center / 28px 28px; }
-  input[type=text]:focus, select:focus { outline: none; box-shadow: 0 0 0 4px var(--focus); }
+  input[type=text]:focus, select:focus { outline: 2px solid transparent; outline-offset: 2px; box-shadow: 0 0 0 4px var(--focus); }
+  @media (forced-colors: active) { input[type=text]:focus, select:focus { outline: 4px solid Highlight; } }
   input[aria-invalid=true] { border-color: var(--err); }
-  .err { display: block; color: var(--err); font-weight: 600; font-size: 16px; }
+  /* ODS error message: error icon + red bold text, shown above the field (below its label and hint) */
+  .err { display: flex; align-items: flex-start; gap: 8px; color: var(--err); font-weight: 600; font-size: 16px; line-height: 25.6px; margin: 0 0 12px; }
+  .err::before { content: ""; flex: 0 0 24px; height: 24px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23cd0000' d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z'/%3E%3C/svg%3E") no-repeat center / 24px 24px; }
+  @media (forced-colors: active) { .err::before { forced-color-adjust: none; } }
   .err:empty { display: none; }
   button { font: inherit; cursor: pointer; }
   /* ODS buttons: 48px high, Open Sans semibold 18 */
@@ -102,7 +106,12 @@
   /* ODS checkboxes: 32px box, label 16px with 16px gap, 16px apart */
   .checks { list-style: none; margin: 0; padding: 0; }
   .checks li { display: flex; align-items: flex-start; gap: 16px; margin: 0 0 16px; }
-  .checks input { width: 32px; height: 32px; margin: 0; flex: 0 0 auto; accent-color: var(--blue); }
+  .checks input { -webkit-appearance: none; appearance: none; width: 32px; height: 32px; margin: 0; flex: 0 0 auto; cursor: pointer;
+    border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
+  .checks input:checked { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231a1a1a' d='M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E") no-repeat center / 24px 24px; }
+  .checks input:focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 4px var(--focus); }
+  .checks label { cursor: pointer; }
+  @media (forced-colors: active) { .checks input { -webkit-appearance: auto; appearance: auto; } .checks input:focus-visible { outline: 4px solid Highlight; } }
   .checks label { font-weight: 400; font-size: 16px; line-height: 25.6px; padding-top: 3px; margin: 0; }
   /* ODS hint expander: chevron + link-blue text */
   .more { display: inline-flex; align-items: flex-start; gap: 4px; font-size: 16px; line-height: 25.6px; text-decoration: none; }
@@ -196,27 +205,27 @@
     <div class="sec">
       <label for="rid" id="lrid" class="flab h4"></label>
       <span class="hint" id="hrid"></span>
-      <input id="rid" type="text" inputmode="numeric" autocomplete="off" aria-describedby="hrid erid">
       <span class="err" id="erid" role="alert"></span>
+      <input id="rid" type="text" inputmode="numeric" autocomplete="off" aria-describedby="hrid erid">
     </div>
     <div class="sec">
       <h3 id="lterm"></h3><span class="hint" id="hterm"></span>
+      <span class="err" id="eyr" role="alert"></span>
       <fieldset class="grp"><legend class="lbl" id="leff"></legend>
-        <div class="yrs"><div><label for="ef" id="lef"></label><input id="ef" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
-             <div><label for="et" id="let"></label><input id="et" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
+        <div class="yrs"><div><label for="ef" id="lef"></label><input id="ef" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="hterm eyr"></div>
+             <div><label for="et" id="let"></label><input id="et" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="hterm eyr"></div></div>
       </fieldset>
       <fieldset class="grp"><legend class="lbl" id="lexp"></legend>
-        <div class="yrs"><div><label for="xf" id="lxf"></label><input id="xf" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div>
-             <div><label for="xt" id="lxt"></label><input id="xt" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
+        <div class="yrs"><div><label for="xf" id="lxf"></label><input id="xf" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="hterm eyr"></div>
+             <div><label for="xt" id="lxt"></label><input id="xt" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="hterm eyr"></div></div>
       </fieldset>
-      <span class="err" id="eyr" role="alert"></span>
     </div>
     <div class="sec chk">
-      <fieldset><legend><h3 id="lind"></h3></legend><span class="hint" id="hind"></span><ul class="checks" id="ind"></ul></fieldset>
-      <button type="button" class="lnk more" id="mind" hidden></button>
+      <fieldset aria-describedby="hind"><legend><h3 id="lind"></h3></legend><span class="hint" id="hind"></span><ul class="checks" id="ind"></ul></fieldset>
+      <button type="button" class="lnk more" id="mind" aria-controls="ind" hidden></button>
     </div>
     <div class="sec chk">
-      <fieldset><legend><h3 id="lsec"></h3></legend><span class="hint" id="hsec"></span><ul class="checks" id="sct"></ul></fieldset>
+      <fieldset aria-describedby="hsec"><legend><h3 id="lsec"></h3></legend><span class="hint" id="hsec"></span><ul class="checks" id="sct"></ul></fieldset>
     </div>
     <div class="acts">
       <button class="btn primary wide" id="apply" type="submit"></button>
@@ -246,8 +255,8 @@
   <!-- mode "input": one text box for one parameter -->
   <div id="one" class="panel" hidden>
     <label for="v" id="lv" class="flab"></label><span class="hint" id="hv"></span>
-    <input id="v" type="text" autocomplete="off" aria-describedby="hv ev">
     <span class="err" id="ev" role="alert"></span>
+    <input id="v" type="text" autocomplete="off" aria-describedby="hv ev">
   </div>
 
   <!-- mode "results": agreements as cards with their matching provisions -->
@@ -485,7 +494,11 @@
         if (!(n >= b[0] && n <= b[1])) { box.setAttribute("aria-invalid", "true"); if (!bad) bad = { msg: L.yrErr(b[0], b[1]), box: box }; return; }
         out[k[0]] = n;
       });
-      if (!bad && (out.ef > out.et || out.xf > out.xt)) bad = { msg: L.yrOrder, box: out.ef > out.et ? $("ef") : $("xf") };
+      if (!bad && (out.ef > out.et || out.xf > out.xt)) {
+        var pr = out.ef > out.et ? ["ef", "et"] : ["xf", "xt"];
+        pr.forEach(function (k) { $(k).setAttribute("aria-invalid", "true"); });
+        bad = { msg: L.yrOrder, box: $(pr[0]) };
+      }
       return { v: out, bad: bad };
     }
     function apply(vals, filt) {
@@ -515,6 +528,7 @@
       var v = { rid: "" };
       ["ef", "xf"].forEach(function (k) { v[k] = bounds(params[k])[0]; }); ["et", "xt"].forEach(function (k) { v[k] = bounds(params[k])[1]; });
       $("eyr").textContent = ""; $("erid").textContent = "";
+      ["rid", "ef", "et", "xf", "xt"].forEach(function (k) { $(k).removeAttribute("aria-invalid"); });
       apply(v, { cat: "", sub: "", ind: [], sec: [] }).then(read).then(function () { say(L.cleared); });
     });
     // follow changes made elsewhere (chips, Reset filters in the Applied filters row)
