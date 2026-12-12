@@ -170,7 +170,7 @@
   <!-- mode "results": agreements as cards with their matching provisions -->
   <section id="res" class="res" hidden aria-labelledby="rh">
     <div class="rtop">
-      <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p></div>
+      <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p><p class="count" id="dlp" hidden></p></div>
       <button class="btn secondary" id="dlb" type="button" hidden></button>
     </div>
     <div id="list"></div>
@@ -210,6 +210,8 @@
           prev: "Previous", next: "Next", pageOf: function (a, b) { return "Page " + a + " of " + b; },
           dl: "Download results (CSV)", dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
           dlFail: "The download could not be completed. Please try again.", dlBig: "Too many provisions to download at once. Narrow your search, then try again.",
+          dlTooBig: function (n, m) { return "Your search has " + n.toLocaleString("en-CA") + " provisions. You can download up to " + m.toLocaleString("en-CA") + " at a time. Narrow your search or add a filter, then try again."; },
+          dlProg: function (a, b) { return "Preparing your file: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
           clause: "Clause text", link: "Provision link", file: "provision-library-results" },
     fr: { filters: "Filtres", cat: "Catégorie de disposition", sub: "Sous-catégorie de disposition", select: "Sélectionner",
           rid: "Numéro de relation", ridHint: "Entrez votre numéro de relation. Vous pouvez le trouver dans la ", ridLink: "recherche interactive des conventions collectives", ridErr: "Entrez des chiffres seulement.",
@@ -232,6 +234,8 @@
           prev: "Précédent", next: "Suivant", pageOf: function (a, b) { return "Page " + a + " de " + b; },
           dl: "Télécharger les résultats (CSV)", dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
           dlFail: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", dlBig: "Trop de dispositions à télécharger. Précisez votre recherche.",
+          dlTooBig: function (n, m) { return "Votre recherche compte " + n.toLocaleString("fr-CA") + " dispositions. Vous pouvez en télécharger jusqu’à " + m.toLocaleString("fr-CA") + " à la fois. Précisez votre recherche ou ajoutez un filtre, puis réessayez."; },
+          dlProg: function (a, b) { return "Préparation de votre fichier : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "bibliotheque-dispositions-resultats" }
   };
   var L = T.en, lang = "en", dash = null, E = null;
@@ -468,6 +472,7 @@
     R.preview = parseInt(setting("preview", "5"), 10) || 5;
     var an = setting("agreementsSheet", "Agreements data"), pn = setting("provisionsSheet", "Provisions data");
     R.agreeSheet = sheetNamed(an); R.provSheet = sheetNamed(pn);
+    R.dlSheet = sheetNamed(setting("downloadSheet", "Download data"));   // one row per provision, all download columns
     $("rh").textContent = setting("heading", L.results);
     $("res").hidden = false;
     var b = $("dlb"); b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(setting("downloadLabel", L.dl)));
@@ -588,10 +593,90 @@
     btn(L.next, R.page + 1, { dis: R.page === pages });
   }
 
-  // ---------- Download results (CSV): every matching provision of every agreement found, as a .csv file
+  // ---------- Download results (CSV): every matching provision, one row each, in the columns below.
+  // Rows come from the hidden sheet "Download data" (same global filters as the results), read page by page
+  // through the summary data reader, so no single call hits Tableau's limits. Each page becomes one text
+  // chunk of the file; the chunks are joined into the file only when it is saved.
+  var DL_COLS = [
+    ["Employer name"], ["Union"], ["Union local"], ["Effective date"], ["Expiry date"], ["Ratification date"],
+    ["Relationship ID"], ["Provision type"], ["Clause text"], ["Clause instance number", "#"], ["PDF page number"],
+    ["Agreement link", "Agreement page link"], ["Document type"], ["Location"], ["Number of employees"],
+    ["Sector group", "Sector"], ["Broader public sector"], ["Labour Legislation Act"], ["NAICS sector"], ["NAICS sector code"],
+    ["NAICS subsector"], ["NAICS subsector code"], ["NAICS industry"], ["NAICS industry code"], ["File ID"]
+  ];
+  var DL_DATES = { "effective date": 1, "expiry date": 1, "ratification date": 1 };
+  // "Agreement link" in the file is the per-page link (with #page=N): in the workbook that raw field is
+  // captioned "Agreement page link", while "Agreement link" is the whole-agreement link. Prefer the page link.
+  var DL_PREFER = { "agreement link": ["Agreement page link", "Agreement link"] };
   function csv(v) { v = String(v == null ? "" : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function dlValue(v, isDate) {
+    if (!v) return "";
+    var raw = v.value, f = v.formattedValue;
+    if (raw === null || raw === undefined || f === "Null" || f === "%null%") return "";
+    if (isDate) {   // always yyyy-mm-dd, whatever the viewer's locale
+      if (raw instanceof Date && !isNaN(raw)) return raw.getUTCFullYear() + "-" + pad(raw.getUTCMonth() + 1) + "-" + pad(raw.getUTCDate());
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(raw)) || /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f));
+      if (m) return m[1] + "-" + m[2] + "-" + m[3];
+      var d = new Date(f); if (!isNaN(d)) return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      return f;
+    }
+    return typeof raw === "number" ? String(raw) : f;
+  }
+  function dlIndex(columns) {
+    var names = columns.map(function (c) { return norm(c.fieldName); });
+    return DL_COLS.map(function (alts) {
+      var keys = DL_PREFER[norm(alts[0])] || alts;
+      for (var i = 0; i < keys.length; i++) { var k = names.indexOf(norm(keys[i])); if (k >= 0) return k; }
+      return -1;
+    });
+  }
+  function save(parts) {
+    var blob = new Blob(parts, { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob), x = document.createElement("a");
+    var d = new Date(), stamp = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    x.href = url; x.download = setting("fileName", L.file) + "-" + stamp + ".csv"; document.body.appendChild(x); x.click(); x.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+  }
   function download() {
     var b = $("dlb"); if (b.getAttribute("aria-disabled") === "true") return;
+    if (!R.dlSheet) return downloadOld();
+    var max = parseInt(setting("downloadMax", "200000"), 10) || 200000;
+    var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;
+    var prog = $("dlp");
+    b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
+    var reader = null;
+    R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }).then(function (rd) {
+      reader = rd;
+      var total = rd.totalRowCount;
+      if (total > max) { var msg = L.dlTooBig(total, max); $("cnt").textContent = L.showing(R.rows.length) + " " + msg; say(msg); return; }
+      var parts = ["\ufeff" + DL_COLS.map(function (c) { return csv(c[0]); }).join(",")], idx = null, done = 0;
+      prog.hidden = false; prog.textContent = L.dlProg(0, total);
+      function page(i) {
+        if (i >= rd.pageCount) return Promise.resolve();
+        return rd.getPageAsync(i).then(function (t) {
+          if (!idx) idx = dlIndex(t.columns);
+          var dates = DL_COLS.map(function (c) { return !!DL_DATES[norm(c[0])]; });
+          var out = new Array(t.data.length);
+          t.data.forEach(function (row, r) {
+            out[r] = idx.map(function (k, j) { return k < 0 ? "" : csv(dlValue(row[k], dates[j])); }).join(",");
+          });
+          if (out.length) parts.push("\r\n" + out.join("\r\n"));
+          done += t.data.length; prog.textContent = L.dlProg(done, total);
+          return page(i + 1);
+        });
+      }
+      return page(0).then(function () { save(parts); say(L.dlDone); });
+    }).catch(function (e) { if (window.console) console.error(e); say(L.dlFail); }).then(function () {
+      if (reader) reader.releaseAsync().catch(function () {});
+      prog.hidden = true; prog.textContent = "";
+      b.setAttribute("aria-disabled", "false");
+    });
+  }
+  // Fallback when the workbook has no "Download data" sheet: the earlier, smaller download built from the
+  // results and provisions sheets (12 columns, up to downloadMax provisions).
+  function downloadOld() {
+    var b = $("dlb");
     var max = parseInt(setting("downloadMax", "60000"), 10) || 60000;
     var total = R.rows.reduce(function (s, a) { return s + a.n; }, 0);
     if (total > max) { say(L.dlBig); $("cnt").textContent = L.showing(R.rows.length) + " " + L.dlBig; return; }
@@ -605,10 +690,7 @@
           lines.push([a.rid, a.emp, a.union, a.period, a.rat, a.sector, a.ind, a.act, p.label || "", p.text || "", p.link || "", a.link].map(csv).join(","));
         });
       });
-      var blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-      var url = URL.createObjectURL(blob), x = document.createElement("a");
-      x.href = url; x.download = setting("fileName", L.file) + ".csv"; document.body.appendChild(x); x.click(); x.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      save(["\ufeff" + lines.join("\r\n")]);
       say(L.dlDone);
     }).catch(function () { say(L.dlFail); }).then(function () {
       b.setAttribute("aria-disabled", "false");
