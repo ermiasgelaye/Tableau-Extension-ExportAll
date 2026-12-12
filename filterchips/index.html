@@ -6,23 +6,20 @@
 <title>Applied filters</title>
 <link rel="preload" href="../yearinput/open-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../yearinput/open-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="../fonts/raleway-modified-700.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  @font-face { font-family: "Raleway Modified"; font-style: normal; font-weight: 700; font-display: swap;
-    src: url("../fonts/raleway-modified-700.woff2") format("woff2"); }
+  /* [hidden] must win over display:flex below, or the empty chip list leaves a blank block above "No filters applied." */
   [hidden] { display: none !important; }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: swap;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
     src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: swap;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: block;
     src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
   html, body { margin: 0; padding: 0; height: 100%; background: #fff; overflow: hidden; }
-  body { font-family: "Open Sans", Arial, sans-serif; font-size: 16px; /* ODS body text */
-    color: #1a1a1a; line-height: 1.6; }
+  body { font-family: "Open Sans", Arial, sans-serif; font-size: 21.333px; /* 16 pt, same as Tableau text */
+    color: #1a1a1a; line-height: 1.4; }
   .wrap { box-sizing: border-box; height: 100%; padding: 4px 4px 0 4px; display: flex; flex-direction: column; visibility: hidden; }
   .wrap.shown { visibility: visible; }
   .head { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16px; margin: 0 0 2px; padding-left: 3px; }
-  /* ODS heading: Raleway Modified bold, same size as the Search and Results headings */
-  h2 { margin: 0; font-family: "Raleway Modified", "Open Sans", Arial, sans-serif; font-size: 33px; font-weight: 700; line-height: 1.33; }
+  h2 { margin: 0; font-size: 21.333px; font-weight: 600; line-height: 1.4; }
   /* Ontario Design System link colours */
   .reset { font: inherit; font-weight: 400; color: #0066cc; background: none; border: 0; padding: 0 2px; margin: 0;
     text-decoration: underline; text-underline-offset: 0.12em; cursor: pointer; border-radius: 2px; }
@@ -46,7 +43,7 @@
     font: inherit; font-weight: 600; line-height: 1; cursor: pointer; white-space: nowrap; }
   .chip .t { overflow: hidden; text-overflow: ellipsis; }
   .chip svg { flex: 0 0 auto; width: 16px; height: 16px; }
-  .chip:hover { background: #c2e0ff; border-color: #002142; }
+  .chip:hover { background: #d4e6f8; border-color: #002142; }
   .chip:focus { outline: 4px solid #009adb; outline-offset: 2px; }
   .chip:focus:not(:focus-visible) { outline: none; }
   .none { color: #4d4d4d; margin: 0; padding: 2px 4px; }
