@@ -7,6 +7,8 @@
 <link rel="preload" href="../yearinput/open-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../yearinput/open-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  /* [hidden] must win over display:flex below, or the empty chip list leaves a blank block above "No filters applied." */
+  [hidden] { display: none !important; }
   @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
     src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
   @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: block;

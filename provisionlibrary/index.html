@@ -5,98 +5,121 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Provision library</title>
 <style>
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: swap;
     src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: block;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: swap;
     src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: block;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap;
     src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
-  /* Ontario Design System colours and type */
-  :root { --fs: 16px; --fs-sm: 14px; --fs-h2: 24px; --fs-h3: 19px; --ink: #1a1a1a; --sub: #4d4d4d; --line: #cccccc; --blue: #0066cc;
-          --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; --err: #cd0000; }
+  @font-face { font-family: "Raleway Modified"; font-style: normal; font-weight: 700; font-display: swap;
+    src: url("../fonts/raleway-modified-700.woff2") format("woff2"); }
+  /* Ontario Design System colours, sized like the team's other Tableau reports (Collective Agreements Interactive
+     Search: yearinput, filterselect, filterchips, odstable): every text is 21.333px = 16 pt Open Sans, the size of
+     Tableau's own filter text, nothing smaller; labels bold; panel titles Raleway Modified 26.667px (20 pt);
+     fields and buttons 48px high, page buttons 44px. */
+  :root { --fs: 21.333px; --fs-sm: 21.333px; --fs-h2: 26.667px; --fs-h3: 21.333px; --ink: #1a1a1a; --sub: #4d4d4d; --line: #cccccc; --blue: #0066cc;
+          --blue-dark: #00478f; --blue-active: #002142; --visited: #551a8b; --sec-hover: #e0f0ff; --sec-active: #c2e0ff; --grey: #f2f2f2; --focus: #009adb; --err: #cd0000; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #fff; color: var(--ink); font-family: "Open Sans", Arial, sans-serif;
-    font-size: var(--fs); line-height: 1.5; }
+    font-size: var(--fs); line-height: 1.6; }
   body { overflow-y: auto; overflow-x: hidden; }
   body.mode-filters { background: var(--grey); }
   [hidden] { display: none !important; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  h2 { font-size: var(--fs-h2); line-height: 1.4; font-weight: 700; margin: 0 0 12px; }
-  h3 { font-size: var(--fs-h3); line-height: 1.4; font-weight: 700; margin: 0 0 6px; }
-  label, .lbl { display: block; font-weight: 700; line-height: 1.5; margin: 0 0 2px; }
+  h2 { font-family: "Raleway Modified", "Open Sans", Arial, sans-serif; font-weight: 700; font-size: var(--fs-h2); line-height: 1.35; margin: 16px 0 12px; }
+  h3, .hd { font-size: var(--fs-h3); font-weight: 700; line-height: 1.5; margin: 0 0 8px; }
+  label, .lbl { display: block; font-weight: 700; line-height: 1.5; margin: 0 0 4px; }
+  /* labels bold, "(optional)" regular, hints in the same size as the rest */
+  .flab, legend.lbl { font-size: var(--fs-h3); font-weight: 700; }
   .opt { font-weight: 400; }
-  .hint { display: block; color: var(--sub); font-size: var(--fs-sm); line-height: 1.5; margin: 0 0 6px; }
-  a { color: var(--blue); }
-  a:hover { color: var(--blue-dark); }
-  input[type=text], select { display: block; width: 100%; height: 40px; margin: 0; padding: 0 10px; border: 2px solid var(--ink);
+  .hint { display: block; color: var(--ink); font-size: var(--fs-sm); line-height: 1.5; margin: 0 0 12px; }
+  a { color: var(--blue); text-underline-offset: 0.12em; }
+  a:visited { color: var(--visited); }
+  a:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  a:active { color: var(--blue-active); }
+  input[type=text], select { display: block; width: 100%; height: 48px; margin: 0; padding: 0 12px; border: 2px solid var(--ink);
     border-radius: 4px; background: #fff; color: var(--ink); font: inherit; }
   select { padding-right: 32px; }
   input[type=text]:focus, select:focus { outline: none; box-shadow: 0 0 0 4px var(--focus); }
   input[aria-invalid=true] { border-color: var(--err); }
   .err { display: block; color: var(--err); font-weight: 600; font-size: var(--fs-sm); }
+  .err:empty { display: none; }
   button { font: inherit; cursor: pointer; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 20px;
-    border-radius: 4px; border: 2px solid var(--blue); font-weight: 600; line-height: 1.5; }
+  /* ODS button: 48px high, 16 pt semibold text */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 4px 24px;
+    border-radius: 4px; border: 2px solid var(--blue); font-size: var(--fs); font-weight: 600; line-height: 1.5; }
+  /* ODS tertiary: a link-looking button, used for Download results (CSV) as on the public page */
+  .btn.tert, .btn.tert:focus, .btn.tert[aria-disabled=true] { background: none; border-color: transparent; color: var(--blue); min-height: 40px;
+    padding: 4px 6px; font-size: var(--fs); font-weight: 700; text-decoration: underline; text-underline-offset: 0.12em; }
+  .btn.tert:hover { color: var(--blue-dark); background: #e8e8e8; text-decoration-thickness: 2px; }
+  .btn.tert:active { color: var(--blue-active); background: #d1d1d1; }
   /* ODS primary */
   .btn.primary { background: var(--blue); color: #fff; }
-  .btn.primary:hover, .btn.primary:active { background: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.primary:active { background: var(--blue-active); border-color: var(--blue-active); }
   /* ODS secondary (white, blue outline). It keeps these colours when the mouse is off it and while busy: never grey. */
   .btn.secondary, .btn.secondary:focus, .btn.secondary[aria-disabled=true] { background: #fff; color: var(--blue); border-color: var(--blue); }
-  .btn.secondary:hover, .btn.secondary:active { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.secondary:hover { background: var(--sec-hover); color: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.secondary:active { background: var(--sec-active); color: var(--blue-active); border-color: var(--blue-active); }
   .btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
   .btn:focus-visible, .lnk:focus-visible, a:focus-visible, input[type=checkbox]:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .btn[aria-disabled=true] { cursor: progress; }
   .lnk { color: var(--blue); text-decoration: underline; background: none; border: 0; padding: 0; text-align: left; }
-  .lnk:hover { color: var(--blue-dark); }
+  .lnk:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  .lnk:active { color: var(--blue-active); }
   .wide { width: 100%; }
 
   /* ---------- filters panel */
   .panel { padding: 20px 20px 24px; }
-  .sec { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
+  .sec { border-top: 1px solid var(--line); padding-top: 24px; margin-top: 24px; }
+  .panel h2 { margin-top: 0; }
   .sec.first { border-top: 0; padding-top: 0; margin-top: 0; }
   .yrs { display: flex; gap: 16px; }
-  .yrs > div { flex: 0 0 96px; }
-  .yrs label { font-weight: 400; font-size: var(--fs-sm); }
-  .grp { margin-top: 10px; }
+  .yrs > div { flex: 0 0 97px; }
+  .yrs label { font-weight: 700; font-size: var(--fs); }
+  .grp { margin-top: 16px; }
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   legend { padding: 0; }
-  .checks { list-style: none; margin: 6px 0 0; padding: 0; }
-  .checks li { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 8px; }
-  .checks input { width: 24px; height: 24px; margin: 0; flex: 0 0 auto; accent-color: var(--blue); }
-  .checks label { font-weight: 400; font-size: var(--fs-sm); line-height: 1.5; margin: 0; }
-  .more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
-  .more svg { width: 14px; height: 14px; }
-  .acts { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+  /* ODS checkboxes: 32px box, 16 pt label */
+  .checks { list-style: none; margin: 0; padding: 0; }
+  .checks li { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 12px; }
+  .checks input { width: 32px; height: 32px; margin: 0; flex: 0 0 auto; accent-color: var(--blue); }
+  .checks label { font-weight: 400; font-size: var(--fs); line-height: 1.5; margin: 0; }
+  .more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs); margin-top: 4px; }
+  .more svg { width: 20px; height: 20px; }
+  .acts { display: flex; flex-direction: column; gap: 16px; margin-top: 32px; }
 
   /* ---------- search form */
   .form { padding: 4px 4px 8px; border-top: 1px solid var(--line); }
-  .form h2 { margin-top: 20px; }
-  .fld { margin: 0 0 16px; }
-  .fact { display: flex; align-items: center; gap: 24px; margin-top: 4px; }
+  .fld { margin: 0 0 24px; }
+  .fact { display: flex; align-items: center; gap: 28px; margin-top: 0; }
 
   /* ---------- results */
   .res { padding: 4px 4px 24px; border-top: 1px solid var(--line); }
-  .rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 20px 0 16px; }
-  .rtop h2 { margin: 0; }
-  .count { margin: 0; font-size: var(--fs-sm); }
+  .rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 16px 0 24px; }
+  .rtop h2 { margin: 0 0 12px; }
+  .count { margin: 0; font-size: var(--fs); }
   .agree { list-style: none; margin: 0; padding: 0; }
-  .card { background: var(--grey); border-radius: 4px; padding: 16px 16px 12px; margin: 0 0 24px; }
-  .head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin: 0 0 12px; font-size: var(--fs-sm); }
+  /* agreement: grey block, 24px padding, 40px apart (as on the public page) */
+  .card { background: var(--grey); border-radius: 0; padding: 24px; margin: 0 0 40px; }
+  .head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; margin: 0 0 24px; font-size: var(--fs); }
   .head p { margin: 0; overflow-wrap: anywhere; }
   .provs { list-style: none; margin: 0; padding: 0; }
-  .prov { background: #fff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.25); padding: 12px 16px; margin: 0 0 12px; font-size: var(--fs-sm); }
-  .prov a, .prov b { display: inline-block; margin-bottom: 6px; }
+  /* provision: same card as the odstable cards (thin grey border, blue left edge), title 24px bold */
+  .prov { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px; padding: 12px 16px;
+    margin: 0 0 16px; font-size: var(--fs); }
+  .prov a, .prov b { display: inline-block; margin-bottom: 8px; font-size: 24px; font-weight: 700; line-height: 1.5; }
   .prov p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
   .prov p.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-  .cfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; flex-wrap: wrap; margin-top: 4px; font-size: var(--fs-sm); }
+  .cfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; flex-wrap: wrap; margin-top: 0; font-size: var(--fs); }
   .cfoot .lnk, .cfoot a { display: inline-flex; align-items: center; gap: 6px; }
-  .cfoot svg { width: 14px; height: 14px; }
+  .cfoot svg { width: 20px; height: 20px; }
   .lnk[aria-expanded=true] svg.chev { transform: rotate(180deg); }
-  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
-  .pager button { min-width: 40px; height: 40px; padding: 0 10px; border: 2px solid var(--blue); border-radius: 4px;
+  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+  .pager button { min-width: 44px; height: 44px; padding: 0 10px; border: 2px solid var(--blue); border-radius: 4px;
     background: #fff; color: var(--blue); font-weight: 600; }
-  .pager button:hover:not([disabled]):not([aria-current]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .pager button:hover:not([disabled]):not([aria-current]) { background: var(--sec-hover); color: var(--blue-dark); border-color: var(--blue-dark); }
   .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .pager button[aria-current=page] { background: var(--blue); color: #fff; cursor: default; }
   .pager button[disabled] { border-color: #ccc; color: #757575; cursor: default; }
@@ -112,10 +135,10 @@
   <!-- mode "filters": the whole left Filters panel; nothing changes until Apply filters -->
   <form id="filters" class="panel" hidden novalidate aria-labelledby="fh">
     <h2 id="fh"></h2>
-    <div class="sec first"><label for="cat" id="lcat"></label><select id="cat"></select></div>
-    <div class="sec"><label for="sub" id="lsub"></label><select id="sub"></select></div>
+    <div class="sec first"><label for="cat" id="lcat" class="flab"></label><select id="cat"></select></div>
+    <div class="sec"><label for="sub" id="lsub" class="flab"></label><select id="sub"></select></div>
     <div class="sec">
-      <label for="rid" id="lrid" style="font-size:var(--fs-h3)"></label>
+      <label for="rid" id="lrid" class="flab"></label>
       <span class="hint" id="hrid"></span>
       <input id="rid" type="text" inputmode="numeric" autocomplete="off" aria-describedby="hrid erid">
       <span class="err" id="erid" role="alert"></span>
@@ -148,11 +171,11 @@
   <!-- mode "search": provision, employer and union boxes with Search / Reset search -->
   <form id="search" class="form" hidden novalidate aria-labelledby="sh">
     <h2 id="sh"></h2>
-    <div class="fld"><label for="q1"><span id="l1"></span> <span class="opt" id="o1"></span></label><span class="hint" id="h1"></span>
+    <div class="fld"><label for="q1" class="flab"><span id="l1"></span> <span class="opt" id="o1"></span></label><span class="hint" id="h1"></span>
       <input id="q1" type="text" autocomplete="off" aria-describedby="h1"></div>
-    <div class="fld"><label for="q2"><span id="l2"></span> <span class="opt" id="o2"></span></label><span class="hint" id="h2"></span>
+    <div class="fld"><label for="q2" class="flab"><span id="l2"></span> <span class="opt" id="o2"></span></label><span class="hint" id="h2"></span>
       <input id="q2" type="text" autocomplete="off" aria-describedby="h2"></div>
-    <div class="fld"><label for="q3"><span id="l3"></span> <span class="opt" id="o3"></span></label><span class="hint" id="h3"></span>
+    <div class="fld"><label for="q3" class="flab"><span id="l3"></span> <span class="opt" id="o3"></span></label><span class="hint" id="h3"></span>
       <input id="q3" type="text" autocomplete="off" aria-describedby="h3"></div>
     <div class="fact">
       <button class="btn primary" id="go" type="submit"></button>
@@ -162,7 +185,7 @@
 
   <!-- mode "input": one text box for one parameter -->
   <div id="one" class="panel" hidden>
-    <label for="v" id="lv"></label><span class="hint" id="hv"></span>
+    <label for="v" id="lv" class="flab"></label><span class="hint" id="hv"></span>
     <input id="v" type="text" autocomplete="off" aria-describedby="hv ev">
     <span class="err" id="ev" role="alert"></span>
   </div>
@@ -171,7 +194,7 @@
   <section id="res" class="res" hidden aria-labelledby="rh">
     <div class="rtop">
       <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p><p class="count" id="dlp" hidden></p></div>
-      <button class="btn secondary" id="dlb" type="button" hidden></button>
+      <button class="btn primary" id="dlb" type="button" hidden></button>
     </div>
     <div id="list"></div>
     <nav class="pager" id="pg" hidden></nav>
@@ -548,12 +571,21 @@
       say(L.showing(n) + " " + L.pageOf(R.page, pages));
     });
   }
+  // Ontario style for dates: write the month out ("November 25, 2026"), never 25/11/2026, which reads two ways.
+  var MONTHS = { en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+                 fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"] };
+  function longDates(v) {
+    return String(v == null ? "" : v).replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, function (all, d, m, y) {
+      var mi = Number(m) - 1, di = Number(d); if (mi < 0 || mi > 11 || di < 1 || di > 31) return all;
+      return lang === "fr" ? (di === 1 ? "1er" : di) + " " + MONTHS.fr[mi] + " " + y : MONTHS.en[mi] + " " + di + ", " + y;
+    }).replace(/ to /, lang === "fr" ? " au " : " to ");
+  }
   function kv(label, value) { var p = el("p"); p.appendChild(el("b", "", label + ": ")); p.appendChild(document.createTextNode(value || "")); return p; }
   function card(a, provs) {
     var c = el("article", "card"); c.setAttribute("aria-label", L.rid + " " + a.rid + ", " + a.emp);
     var head = el("div", "head"), left = el("div"), right = el("div");
     left.appendChild(kv(L.rid, a.rid)); left.appendChild(kv(L.emp, a.emp)); left.appendChild(kv(L.tu, a.union));
-    right.appendChild(kv(L.rat, a.rat)); right.appendChild(kv(L.period, a.period)); right.appendChild(kv(L.sector, a.sector));
+    right.appendChild(kv(L.rat, longDates(a.rat))); right.appendChild(kv(L.period, longDates(a.period))); right.appendChild(kv(L.sector, a.sector));
     right.appendChild(kv(L.ind1, a.ind)); right.appendChild(kv(L.act, a.act));
     head.appendChild(left); head.appendChild(right); c.appendChild(head);
     var ul = el("ul", "provs"), showAll = !!R.open[a.id];
@@ -799,6 +831,9 @@
     lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang]; document.documentElement.lang = lang;
     dash = tableau.extensions.dashboardContent.dashboard; E = tableau.TableauEventType; fitWidth();
     var mode = setting("mode", "results");
+    var TITLES = { en: { filters: "Filters", search: "Search", input: "Search", results: "Results" },
+                   fr: { filters: "Filtres", search: "Recherche", input: "Recherche", results: "Résultats" } };
+    document.title = (TITLES[lang][mode] || TITLES[lang].results) + (lang === "fr" ? " – Bibliothèque de dispositions" : " – Provision library");
     if (mode === "filters") initFilters(); else if (mode === "search") initSearch(); else if (mode === "input") initInput(); else initResults();
   });
 })();
