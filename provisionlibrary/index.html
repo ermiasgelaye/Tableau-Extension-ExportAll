@@ -5,98 +5,121 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Provision library</title>
 <style>
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: swap;
     src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: block;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: swap;
     src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: block;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap;
     src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
-  /* Ontario Design System colours and type */
-  :root { --fs: 16px; --fs-sm: 14px; --fs-h2: 24px; --fs-h3: 19px; --ink: #1a1a1a; --sub: #4d4d4d; --line: #cccccc; --blue: #0066cc;
-          --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; --err: #cd0000; }
+  @font-face { font-family: "Raleway Modified"; font-style: normal; font-weight: 700; font-display: swap;
+    src: url("../fonts/raleway-modified-700.woff2") format("woff2"); }
+  /* Ontario Design System colours, sized like the team's other Tableau reports (Collective Agreements Interactive
+     Search: yearinput, filterselect, filterchips, odstable): every text is 21.333px = 16 pt Open Sans, the size of
+     Tableau's own filter text, nothing smaller; labels bold; panel titles Raleway Modified 26.667px (20 pt);
+     fields and buttons 48px high, page buttons 44px. */
+  :root { --fs: 21.333px; --fs-sm: 21.333px; --fs-h2: 26.667px; --fs-h3: 21.333px; --ink: #1a1a1a; --sub: #4d4d4d; --line: #cccccc; --blue: #0066cc;
+          --blue-dark: #00478f; --blue-active: #002142; --visited: #551a8b; --sec-hover: #e0f0ff; --sec-active: #c2e0ff; --grey: #f2f2f2; --focus: #009adb; --err: #cd0000; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #fff; color: var(--ink); font-family: "Open Sans", Arial, sans-serif;
-    font-size: var(--fs); line-height: 1.5; }
+    font-size: var(--fs); line-height: 1.6; }
   body { overflow-y: auto; overflow-x: hidden; }
   body.mode-filters { background: var(--grey); }
   [hidden] { display: none !important; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  h2 { font-size: var(--fs-h2); line-height: 1.4; font-weight: 700; margin: 0 0 12px; }
-  h3 { font-size: var(--fs-h3); line-height: 1.4; font-weight: 700; margin: 0 0 6px; }
-  label, .lbl { display: block; font-weight: 700; line-height: 1.5; margin: 0 0 2px; }
+  h2 { font-family: "Raleway Modified", "Open Sans", Arial, sans-serif; font-weight: 700; font-size: var(--fs-h2); line-height: 1.35; margin: 16px 0 12px; }
+  h3, .hd { font-size: var(--fs-h3); font-weight: 700; line-height: 1.5; margin: 0 0 8px; }
+  label, .lbl { display: block; font-weight: 700; line-height: 1.5; margin: 0 0 4px; }
+  /* labels bold, "(optional)" regular, hints in the same size as the rest */
+  .flab, legend.lbl { font-size: var(--fs-h3); font-weight: 700; }
   .opt { font-weight: 400; }
-  .hint { display: block; color: var(--sub); font-size: var(--fs-sm); line-height: 1.5; margin: 0 0 6px; }
-  a { color: var(--blue); }
-  a:hover { color: var(--blue-dark); }
-  input[type=text], select { display: block; width: 100%; height: 40px; margin: 0; padding: 0 10px; border: 2px solid var(--ink);
+  .hint { display: block; color: var(--ink); font-size: var(--fs-sm); line-height: 1.5; margin: 0 0 12px; }
+  a { color: var(--blue); text-underline-offset: 0.12em; }
+  a:visited { color: var(--visited); }
+  a:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  a:active { color: var(--blue-active); }
+  input[type=text], select { display: block; width: 100%; height: 48px; margin: 0; padding: 0 12px; border: 2px solid var(--ink);
     border-radius: 4px; background: #fff; color: var(--ink); font: inherit; }
   select { padding-right: 32px; }
   input[type=text]:focus, select:focus { outline: none; box-shadow: 0 0 0 4px var(--focus); }
   input[aria-invalid=true] { border-color: var(--err); }
   .err { display: block; color: var(--err); font-weight: 600; font-size: var(--fs-sm); }
+  .err:empty { display: none; }
   button { font: inherit; cursor: pointer; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 20px;
-    border-radius: 4px; border: 2px solid var(--blue); font-weight: 600; line-height: 1.5; }
+  /* ODS button: 48px high, 16 pt semibold text */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 4px 24px;
+    border-radius: 4px; border: 2px solid var(--blue); font-size: var(--fs); font-weight: 600; line-height: 1.5; }
+  /* ODS tertiary: a link-looking button, used for Download results (CSV) as on the public page */
+  .btn.tert, .btn.tert:focus, .btn.tert[aria-disabled=true] { background: none; border-color: transparent; color: var(--blue); min-height: 40px;
+    padding: 4px 6px; font-size: var(--fs); font-weight: 700; text-decoration: underline; text-underline-offset: 0.12em; }
+  .btn.tert:hover { color: var(--blue-dark); background: #e8e8e8; text-decoration-thickness: 2px; }
+  .btn.tert:active { color: var(--blue-active); background: #d1d1d1; }
   /* ODS primary */
   .btn.primary { background: var(--blue); color: #fff; }
-  .btn.primary:hover, .btn.primary:active { background: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.primary:active { background: var(--blue-active); border-color: var(--blue-active); }
   /* ODS secondary (white, blue outline). It keeps these colours when the mouse is off it and while busy: never grey. */
   .btn.secondary, .btn.secondary:focus, .btn.secondary[aria-disabled=true] { background: #fff; color: var(--blue); border-color: var(--blue); }
-  .btn.secondary:hover, .btn.secondary:active { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.secondary:hover { background: var(--sec-hover); color: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.secondary:active { background: var(--sec-active); color: var(--blue-active); border-color: var(--blue-active); }
   .btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
   .btn:focus-visible, .lnk:focus-visible, a:focus-visible, input[type=checkbox]:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .btn[aria-disabled=true] { cursor: progress; }
   .lnk { color: var(--blue); text-decoration: underline; background: none; border: 0; padding: 0; text-align: left; }
-  .lnk:hover { color: var(--blue-dark); }
+  .lnk:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  .lnk:active { color: var(--blue-active); }
   .wide { width: 100%; }
 
   /* ---------- filters panel */
   .panel { padding: 20px 20px 24px; }
-  .sec { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
+  .sec { border-top: 1px solid var(--line); padding-top: 24px; margin-top: 24px; }
+  .panel h2 { margin-top: 0; }
   .sec.first { border-top: 0; padding-top: 0; margin-top: 0; }
   .yrs { display: flex; gap: 16px; }
-  .yrs > div { flex: 0 0 96px; }
-  .yrs label { font-weight: 400; font-size: var(--fs-sm); }
-  .grp { margin-top: 10px; }
+  .yrs > div { flex: 0 0 97px; }
+  .yrs label { font-weight: 700; font-size: var(--fs); }
+  .grp { margin-top: 16px; }
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   legend { padding: 0; }
-  .checks { list-style: none; margin: 6px 0 0; padding: 0; }
-  .checks li { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 8px; }
-  .checks input { width: 24px; height: 24px; margin: 0; flex: 0 0 auto; accent-color: var(--blue); }
-  .checks label { font-weight: 400; font-size: var(--fs-sm); line-height: 1.5; margin: 0; }
-  .more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
-  .more svg { width: 14px; height: 14px; }
-  .acts { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+  /* ODS checkboxes: 32px box, 16 pt label */
+  .checks { list-style: none; margin: 0; padding: 0; }
+  .checks li { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 12px; }
+  .checks input { width: 32px; height: 32px; margin: 0; flex: 0 0 auto; accent-color: var(--blue); }
+  .checks label { font-weight: 400; font-size: var(--fs); line-height: 1.5; margin: 0; }
+  .more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs); margin-top: 4px; }
+  .more svg { width: 20px; height: 20px; }
+  .acts { display: flex; flex-direction: column; gap: 16px; margin-top: 32px; }
 
   /* ---------- search form */
   .form { padding: 4px 4px 8px; border-top: 1px solid var(--line); }
-  .form h2 { margin-top: 20px; }
-  .fld { margin: 0 0 16px; }
-  .fact { display: flex; align-items: center; gap: 24px; margin-top: 4px; }
+  .fld { margin: 0 0 24px; }
+  .fact { display: flex; align-items: center; gap: 28px; margin-top: 0; }
 
   /* ---------- results */
   .res { padding: 4px 4px 24px; border-top: 1px solid var(--line); }
-  .rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 20px 0 16px; }
-  .rtop h2 { margin: 0; }
-  .count { margin: 0; font-size: var(--fs-sm); }
+  .rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 16px 0 24px; }
+  .rtop h2 { margin: 0 0 12px; }
+  .count { margin: 0; font-size: var(--fs); }
   .agree { list-style: none; margin: 0; padding: 0; }
-  .card { background: var(--grey); border-radius: 4px; padding: 16px 16px 12px; margin: 0 0 24px; }
-  .head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin: 0 0 12px; font-size: var(--fs-sm); }
+  /* agreement: grey block, 24px padding, 40px apart (as on the public page) */
+  .card { background: var(--grey); border-radius: 0; padding: 24px; margin: 0 0 40px; }
+  .head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; margin: 0 0 24px; font-size: var(--fs); }
   .head p { margin: 0; overflow-wrap: anywhere; }
   .provs { list-style: none; margin: 0; padding: 0; }
-  .prov { background: #fff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.25); padding: 12px 16px; margin: 0 0 12px; font-size: var(--fs-sm); }
-  .prov a, .prov b { display: inline-block; margin-bottom: 6px; }
+  /* provision: same card as the odstable cards (thin grey border, blue left edge), title 24px bold */
+  .prov { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 4px; padding: 12px 16px;
+    margin: 0 0 16px; font-size: var(--fs); }
+  .prov a, .prov b { display: inline-block; margin-bottom: 8px; font-size: 24px; font-weight: 700; line-height: 1.5; }
   .prov p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
   .prov p.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-  .cfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; flex-wrap: wrap; margin-top: 4px; font-size: var(--fs-sm); }
+  .cfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; flex-wrap: wrap; margin-top: 0; font-size: var(--fs); }
   .cfoot .lnk, .cfoot a { display: inline-flex; align-items: center; gap: 6px; }
-  .cfoot svg { width: 14px; height: 14px; }
+  .cfoot svg { width: 20px; height: 20px; }
   .lnk[aria-expanded=true] svg.chev { transform: rotate(180deg); }
-  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
-  .pager button { min-width: 40px; height: 40px; padding: 0 10px; border: 2px solid var(--blue); border-radius: 4px;
+  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+  .pager button { min-width: 44px; height: 44px; padding: 0 10px; border: 2px solid var(--blue); border-radius: 4px;
     background: #fff; color: var(--blue); font-weight: 600; }
-  .pager button:hover:not([disabled]):not([aria-current]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .pager button:hover:not([disabled]):not([aria-current]) { background: var(--sec-hover); color: var(--blue-dark); border-color: var(--blue-dark); }
   .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .pager button[aria-current=page] { background: var(--blue); color: #fff; cursor: default; }
   .pager button[disabled] { border-color: #ccc; color: #757575; cursor: default; }
@@ -112,10 +135,10 @@
   <!-- mode "filters": the whole left Filters panel; nothing changes until Apply filters -->
   <form id="filters" class="panel" hidden novalidate aria-labelledby="fh">
     <h2 id="fh"></h2>
-    <div class="sec first"><label for="cat" id="lcat"></label><select id="cat"></select></div>
-    <div class="sec"><label for="sub" id="lsub"></label><select id="sub"></select></div>
+    <div class="sec first"><label for="cat" id="lcat" class="flab"></label><select id="cat"></select></div>
+    <div class="sec"><label for="sub" id="lsub" class="flab"></label><select id="sub"></select></div>
     <div class="sec">
-      <label for="rid" id="lrid" style="font-size:var(--fs-h3)"></label>
+      <label for="rid" id="lrid" class="flab"></label>
       <span class="hint" id="hrid"></span>
       <input id="rid" type="text" inputmode="numeric" autocomplete="off" aria-describedby="hrid erid">
       <span class="err" id="erid" role="alert"></span>
@@ -148,11 +171,11 @@
   <!-- mode "search": provision, employer and union boxes with Search / Reset search -->
   <form id="search" class="form" hidden novalidate aria-labelledby="sh">
     <h2 id="sh"></h2>
-    <div class="fld"><label for="q1"><span id="l1"></span> <span class="opt" id="o1"></span></label><span class="hint" id="h1"></span>
+    <div class="fld"><label for="q1" class="flab"><span id="l1"></span> <span class="opt" id="o1"></span></label><span class="hint" id="h1"></span>
       <input id="q1" type="text" autocomplete="off" aria-describedby="h1"></div>
-    <div class="fld"><label for="q2"><span id="l2"></span> <span class="opt" id="o2"></span></label><span class="hint" id="h2"></span>
+    <div class="fld"><label for="q2" class="flab"><span id="l2"></span> <span class="opt" id="o2"></span></label><span class="hint" id="h2"></span>
       <input id="q2" type="text" autocomplete="off" aria-describedby="h2"></div>
-    <div class="fld"><label for="q3"><span id="l3"></span> <span class="opt" id="o3"></span></label><span class="hint" id="h3"></span>
+    <div class="fld"><label for="q3" class="flab"><span id="l3"></span> <span class="opt" id="o3"></span></label><span class="hint" id="h3"></span>
       <input id="q3" type="text" autocomplete="off" aria-describedby="h3"></div>
     <div class="fact">
       <button class="btn primary" id="go" type="submit"></button>
@@ -162,7 +185,7 @@
 
   <!-- mode "input": one text box for one parameter -->
   <div id="one" class="panel" hidden>
-    <label for="v" id="lv"></label><span class="hint" id="hv"></span>
+    <label for="v" id="lv" class="flab"></label><span class="hint" id="hv"></span>
     <input id="v" type="text" autocomplete="off" aria-describedby="hv ev">
     <span class="err" id="ev" role="alert"></span>
   </div>
@@ -170,8 +193,8 @@
   <!-- mode "results": agreements as cards with their matching provisions -->
   <section id="res" class="res" hidden aria-labelledby="rh">
     <div class="rtop">
-      <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p></div>
-      <button class="btn secondary" id="dlb" type="button" hidden></button>
+      <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p><p class="count" id="dlp" hidden></p></div>
+      <button class="btn primary" id="dlb" type="button" hidden></button>
     </div>
     <div id="list"></div>
     <nav class="pager" id="pg" hidden></nav>
@@ -210,6 +233,11 @@
           prev: "Previous", next: "Next", pageOf: function (a, b) { return "Page " + a + " of " + b; },
           dl: "Download results (CSV)", dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
           dlFail: "The download could not be completed. Please try again.", dlBig: "Too many provisions to download at once. Narrow your search, then try again.",
+          dlTooBig: function (n, m) { return "Your search has " + n.toLocaleString("en-CA") + " provisions. You can download up to " + m.toLocaleString("en-CA") + " at a time. Narrow your search or add a filter, then try again."; },
+          dlTier: { 2: "To keep this file within download limits, clauses of the same provision type on the same page of an agreement are combined in one cell.",
+                    3: "To keep this file within download limits, clauses of the same provision type in an agreement are combined in one cell, with all their page numbers and a link to the first page." },
+          dlToday: function (t, u) { return "Today is " + t + "." + (u ? " This data was last updated on " + u + "." : ""); },
+          dlProg: function (a, b) { return "Preparing your file: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
           clause: "Clause text", link: "Provision link", file: "provision-library-results" },
     fr: { filters: "Filtres", cat: "Catégorie de disposition", sub: "Sous-catégorie de disposition", select: "Sélectionner",
           rid: "Numéro de relation", ridHint: "Entrez votre numéro de relation. Vous pouvez le trouver dans la ", ridLink: "recherche interactive des conventions collectives", ridErr: "Entrez des chiffres seulement.",
@@ -232,6 +260,11 @@
           prev: "Précédent", next: "Suivant", pageOf: function (a, b) { return "Page " + a + " de " + b; },
           dl: "Télécharger les résultats (CSV)", dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
           dlFail: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", dlBig: "Trop de dispositions à télécharger. Précisez votre recherche.",
+          dlTooBig: function (n, m) { return "Votre recherche compte " + n.toLocaleString("fr-CA") + " dispositions. Vous pouvez en télécharger jusqu’à " + m.toLocaleString("fr-CA") + " à la fois. Précisez votre recherche ou ajoutez un filtre, puis réessayez."; },
+          dlTier: { 2: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition sur une même page d’une convention sont regroupées dans une seule cellule.",
+                    3: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition dans une convention sont regroupées dans une seule cellule, avec tous leurs numéros de page et un lien vers la première page." },
+          dlToday: function (t, u) { return "Nous sommes le " + t + "." + (u ? " Ces données ont été mises à jour le " + u + "." : ""); },
+          dlProg: function (a, b) { return "Préparation de votre fichier : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "bibliotheque-dispositions-resultats" }
   };
   var L = T.en, lang = "en", dash = null, E = null;
@@ -468,6 +501,7 @@
     R.preview = parseInt(setting("preview", "5"), 10) || 5;
     var an = setting("agreementsSheet", "Agreements data"), pn = setting("provisionsSheet", "Provisions data");
     R.agreeSheet = sheetNamed(an); R.provSheet = sheetNamed(pn);
+    R.dlSheet = sheetNamed(setting("downloadSheet", "Download data"));   // one row per provision, all download columns
     $("rh").textContent = setting("heading", L.results);
     $("res").hidden = false;
     var b = $("dlb"); b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(setting("downloadLabel", L.dl)));
@@ -477,7 +511,8 @@
     if (E.SummaryDataChanged) R.agreeSheet.addEventListener(E.SummaryDataChanged, soon);
     else R.agreeSheet.addEventListener(E.FilterChanged, soon);
     (dash.getParametersAsync ? dash.getParametersAsync() : Promise.resolve([])).then(function (ps) {
-      ps.forEach(function (p) { p.addEventListener(E.ParameterChanged, soon); });
+      var gate = setting("downloadParam", "Download active");   // the download's own switch: not a search change
+      ps.forEach(function (p) { if (p.name !== gate) p.addEventListener(E.ParameterChanged, soon); });
     });
     b.addEventListener("click", download);
     load();
@@ -536,12 +571,21 @@
       say(L.showing(n) + " " + L.pageOf(R.page, pages));
     });
   }
+  // Ontario style for dates: write the month out ("November 25, 2026"), never 25/11/2026, which reads two ways.
+  var MONTHS = { en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+                 fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"] };
+  function longDates(v) {
+    return String(v == null ? "" : v).replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, function (all, d, m, y) {
+      var mi = Number(m) - 1, di = Number(d); if (mi < 0 || mi > 11 || di < 1 || di > 31) return all;
+      return lang === "fr" ? (di === 1 ? "1er" : di) + " " + MONTHS.fr[mi] + " " + y : MONTHS.en[mi] + " " + di + ", " + y;
+    }).replace(/ to /, lang === "fr" ? " au " : " to ");
+  }
   function kv(label, value) { var p = el("p"); p.appendChild(el("b", "", label + ": ")); p.appendChild(document.createTextNode(value || "")); return p; }
   function card(a, provs) {
     var c = el("article", "card"); c.setAttribute("aria-label", L.rid + " " + a.rid + ", " + a.emp);
     var head = el("div", "head"), left = el("div"), right = el("div");
     left.appendChild(kv(L.rid, a.rid)); left.appendChild(kv(L.emp, a.emp)); left.appendChild(kv(L.tu, a.union));
-    right.appendChild(kv(L.rat, a.rat)); right.appendChild(kv(L.period, a.period)); right.appendChild(kv(L.sector, a.sector));
+    right.appendChild(kv(L.rat, longDates(a.rat))); right.appendChild(kv(L.period, longDates(a.period))); right.appendChild(kv(L.sector, a.sector));
     right.appendChild(kv(L.ind1, a.ind)); right.appendChild(kv(L.act, a.act));
     head.appendChild(left); head.appendChild(right); c.appendChild(head);
     var ul = el("ul", "provs"), showAll = !!R.open[a.id];
@@ -588,10 +632,180 @@
     btn(L.next, R.page + 1, { dis: R.page === pages });
   }
 
-  // ---------- Download results (CSV): every matching provision of every agreement found, as a .csv file
+  // ---------- Download results (CSV): every matching provision, one row each, in the columns below.
+  // Rows come from the hidden sheet "Download data" (same global filters as the results), read page by page
+  // through the summary data reader, so no single call hits Tableau's limits. Each page becomes one text
+  // chunk of the file; the chunks are joined into the file only when it is saved.
+  var DL_COLS = [
+    ["Employer name"], ["Union"], ["Union local"], ["Effective date"], ["Expiry date"], ["Ratification date"],
+    ["Relationship ID"], ["Provision type"], ["Clause text"], ["Clause instance number", "#"], ["PDF page number"],
+    ["Agreement link", "Agreement page link"], ["Document type"], ["Location"], ["Number of employees"],
+    ["Sector group", "Sector"], ["Broader public sector"], ["Labour Legislation Act"], ["NAICS sector"], ["NAICS sector code"],
+    ["NAICS subsector"], ["NAICS subsector code"], ["NAICS industry"], ["NAICS industry code"], ["File ID"]
+  ];
+  var DL_DATES = { "effective date": 1, "expiry date": 1, "ratification date": 1 };
+  // "Agreement link" in the file is the per-page link (with #page=N): in the workbook that raw field is
+  // captioned "Agreement page link", while "Agreement link" is the whole-agreement link. Prefer the page link.
+  var DL_PREFER = { "agreement link": ["Agreement page link", "Agreement link"] };
   function csv(v) { v = String(v == null ? "" : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function dlValue(v, isDate) {
+    if (!v) return "";
+    var raw = v.value, f = v.formattedValue;
+    if (raw === null || raw === undefined || f === "Null" || f === "%null%") return "";
+    if (isDate) {   // always yyyy-mm-dd, whatever the viewer's locale
+      if (raw instanceof Date && !isNaN(raw)) return raw.getUTCFullYear() + "-" + pad(raw.getUTCMonth() + 1) + "-" + pad(raw.getUTCDate());
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(raw)) || /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f));
+      if (m) return m[1] + "-" + m[2] + "-" + m[3];
+      var d = new Date(f); if (!isNaN(d)) return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      return f;
+    }
+    return typeof raw === "number" ? String(raw) : f;
+  }
+  // "Friday, December 11, 2026" / "vendredi 11 décembre 2026"
+  function longDate(d) {
+    try { return d.toLocaleDateString(lang === "fr" ? "fr-CA" : "en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" }); }
+    catch (e) { return d.toDateString(); }
+  }
+  function toDate(v) {
+    if (!v) return null;
+    var raw = v.value, f = v.formattedValue;
+    if (raw instanceof Date) return raw;
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(raw)) || /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f));
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    var d = new Date(f); return isNaN(d) ? null : d;
+  }
+  function dlIndex(columns) {
+    var names = columns.map(function (c) { return norm(c.fieldName); });
+    return DL_COLS.map(function (alts) {
+      var keys = DL_PREFER[norm(alts[0])] || alts;
+      for (var i = 0; i < keys.length; i++) { var k = names.indexOf(norm(keys[i])); if (k >= 0) return k; }
+      return -1;
+    });
+  }
+  function save(parts) {
+    var blob = new Blob(parts, { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob), x = document.createElement("a");
+    var d = new Date(), stamp = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    x.href = url; x.download = setting("fileName", L.file) + "-" + stamp + ".csv"; document.body.appendChild(x); x.click(); x.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+  }
+  // Three steps, applied only as far as needed to keep the file within the row limit (downloadMax):
+  //   1. every matching provision as its own row, unchanged;
+  //   2. else, provisions of the same agreement, provision type and PDF page merged into one row
+  //      (clause texts joined with a blank line in instance order, instance numbers listed "1, 2");
+  //   3. else, provisions of the same agreement and provision type merged across pages into one row,
+  //      with every page number listed ("4, 39, 55") and the link to the first page.
+  // The dashboard itself is never changed. downloadReadMax caps how many rows the browser reads at all.
+  var CT = 8, CI = 9, CP = 10, CL = 11;   // Clause text, Clause instance number, PDF page number, Agreement link
+  function num(x) { var n = parseFloat(x); return isNaN(n) ? Infinity : n; }
+  function joinNonEmpty(xs, sep) { return xs.filter(function (x) { return x !== ""; }).join(sep); }
+  function byPageInst(x, y) { return num(x[2]) - num(y[2]) || num(x[0]) - num(y[0]); }
   function download() {
     var b = $("dlb"); if (b.getAttribute("aria-disabled") === "true") return;
+    if (!R.dlSheet) return downloadOld();
+    var max = parseInt(setting("downloadMax", "200000"), 10) || 200000;
+    var readMax = parseInt(setting("downloadReadMax", "500000"), 10) || 500000;
+    var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;
+    var pause = parseInt(setting("downloadPause", "250"), 10) || 0;
+    var prog = $("dlp");
+    b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
+    var reader = null, gate = null;
+    function tooBig(msg) { $("cnt").textContent = L.showing(R.rows.length) + " " + msg; say(msg); }
+    // The Download data sheet returns no rows unless the hidden parameter "Download active" is 1, so the
+    // dashboard never computes it on load. Turn it on only while reading, then off again.
+    param(setting("downloadParam", "Download active")).then(function (p) {
+      gate = p;
+      return p ? p.changeValueAsync(1) : null;
+    }).then(function () {
+      return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true });
+    }).then(function (rd) {
+      reader = rd;
+      var total = rd.totalRowCount;
+      if (total > readMax) { tooBig(L.dlTooBig(total, readMax)); return; }
+      var tier = total <= max ? 1 : 2;
+      var parts = ["﻿", "", "\r\n" + DL_COLS.map(function (c) { return csv(c[0]); }).join(",")], idx = null, done = 0, upd = null, ui = -1;
+      var dates = DL_COLS.map(function (c) { return !!DL_DATES[norm(c[0])]; });
+      var groups = new Map(), pageRows = 0;   // agreement + provision type -> { v, items: [instance, text, page, link] }
+      function line(v) { return v.map(csv).join(","); }
+      prog.hidden = false; prog.textContent = L.dlProg(0, total);
+      function page(i) {
+        if (i >= rd.pageCount) return Promise.resolve();
+        return rd.getPageAsync(i).then(function (t) {
+          if (!idx) {
+            idx = dlIndex(t.columns);
+            t.columns.forEach(function (c, k) { if (norm(c.fieldName) === "last updated") ui = k; });
+          }
+          if (ui >= 0) t.data.forEach(function (row) { var d = toDate(row[ui]); if (d && (!upd || d > upd)) upd = d; });
+          var out = [];
+          t.data.forEach(function (row) {
+            var v = idx.map(function (k, j) { return k < 0 ? "" : dlValue(row[k], dates[j]); });
+            if (tier === 1) { out.push(line(v)); return; }
+            // grouped by key, so merging does not depend on the order Tableau returns rows in
+            var key = v.filter(function (x, j) { return j !== CT && j !== CI && j !== CP && j !== CL; }).join("\u0001");
+            var g = groups.get(key);
+            if (!g) { g = { v: v, items: [], pages: {} }; groups.set(key, g); }
+            var pk = v[CP] + "\u0001" + v[CL];
+            if (!g.pages[pk]) { g.pages[pk] = 1; pageRows++; }
+            g.items.push([v[CI], v[CT], v[CP], v[CL]]);
+          });
+          if (out.length) parts.push("\r\n" + out.join("\r\n"));
+          done += t.data.length; prog.textContent = L.dlProg(done, total);
+          // a short pause between pages so a large download doesn't flood Tableau Cloud with requests
+          return new Promise(function (ok) { setTimeout(ok, pause); }).then(function () { return page(i + 1); });
+        });
+      }
+      return page(0).then(function () {
+        if (tier > 1) {
+          if (pageRows > max) tier = 3;
+          if (tier === 3 && groups.size > max) { tooBig(L.dlBig); return "stop"; }
+          var out = [];
+          function flush(force) { if (out.length && (force || out.length >= 5000)) { parts.push("\r\n" + out.join("\r\n")); out = []; } }
+          function merged(v, items, pages, link) {
+            var r = v.slice();
+            r[CI] = joinNonEmpty(items.map(function (x) { return x[0]; }), ", ");
+            r[CT] = joinNonEmpty(items.map(function (x) { return x[1]; }), "\n\n");
+            r[CP] = pages; r[CL] = link;
+            out.push(line(r)); flush(false);
+          }
+          groups.forEach(function (g) {
+            g.items.sort(byPageInst);
+            if (tier === 3) {
+              var seen = {}, pages = [];
+              g.items.forEach(function (x) { if (x[2] !== "" && !seen[x[2]]) { seen[x[2]] = 1; pages.push(x[2]); } });
+              merged(g.v, g.items, pages.join(", "), g.items[0][3]);
+            } else {
+              var run = [];
+              g.items.forEach(function (x, k) {
+                run.push(x);
+                var nx = g.items[k + 1];
+                if (!nx || nx[2] !== x[2] || nx[3] !== x[3]) { merged(g.v, run, x[2], x[3]); run = []; }
+              });
+            }
+          });
+          flush(true);
+          groups = null;
+        }
+        // last update: a "Last updated" column if the sheet has one, else the data source's extract refresh time
+        return upd ? null : R.dlSheet.getDataSourcesAsync().then(function (ds) {
+          ds.forEach(function (d) { var x = d.extractUpdateTime ? new Date(d.extractUpdateTime) : null; if (x && !isNaN(x) && (!upd || x > upd)) upd = x; });
+        }).catch(function () {});
+      }).then(function (stop) {
+        if (stop === "stop") return;
+        parts[1] = csv(L.dlToday(longDate(new Date()), upd ? longDate(upd) : "") + (tier > 1 ? " " + L.dlTier[tier] : ""));
+        save(parts); say(L.dlDone);
+      });
+    }).catch(function (e) { if (window.console) console.error(e); say(L.dlFail); }).then(function () {
+      if (reader) reader.releaseAsync().catch(function () {});
+      if (gate) gate.changeValueAsync(0).catch(function () {});
+      prog.hidden = true; prog.textContent = "";
+      b.setAttribute("aria-disabled", "false");
+    });
+  }
+  // Fallback when the workbook has no "Download data" sheet: the earlier, smaller download built from the
+  // results and provisions sheets (12 columns, up to downloadMax provisions).
+  function downloadOld() {
+    var b = $("dlb");
     var max = parseInt(setting("downloadMax", "60000"), 10) || 60000;
     var total = R.rows.reduce(function (s, a) { return s + a.n; }, 0);
     if (total > max) { say(L.dlBig); $("cnt").textContent = L.showing(R.rows.length) + " " + L.dlBig; return; }
@@ -605,10 +819,7 @@
           lines.push([a.rid, a.emp, a.union, a.period, a.rat, a.sector, a.ind, a.act, p.label || "", p.text || "", p.link || "", a.link].map(csv).join(","));
         });
       });
-      var blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-      var url = URL.createObjectURL(blob), x = document.createElement("a");
-      x.href = url; x.download = setting("fileName", L.file) + ".csv"; document.body.appendChild(x); x.click(); x.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      save(["\ufeff" + lines.join("\r\n")]);
       say(L.dlDone);
     }).catch(function () { say(L.dlFail); }).then(function () {
       b.setAttribute("aria-disabled", "false");
@@ -620,6 +831,9 @@
     lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang]; document.documentElement.lang = lang;
     dash = tableau.extensions.dashboardContent.dashboard; E = tableau.TableauEventType; fitWidth();
     var mode = setting("mode", "results");
+    var TITLES = { en: { filters: "Filters", search: "Search", input: "Search", results: "Results" },
+                   fr: { filters: "Filtres", search: "Recherche", input: "Recherche", results: "Résultats" } };
+    document.title = (TITLES[lang][mode] || TITLES[lang].results) + (lang === "fr" ? " – Bibliothèque de dispositions" : " – Provision library");
     if (mode === "filters") initFilters(); else if (mode === "search") initSearch(); else if (mode === "input") initInput(); else initResults();
   });
 })();
