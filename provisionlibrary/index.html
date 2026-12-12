@@ -319,6 +319,10 @@
           dlProg: function (a, b) { return "Preparing your file: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
           dlMulti: "Your browser may ask you to allow multiple downloads. Allow them to download all files, or use the links below.",
           dlPartsDone: function (n) { return n.toLocaleString("en-CA") + " file(s) saved so far."; },
+          dlFull: function (n, m) { return "Your search has " + n.toLocaleString("en-CA") + " provisions, too many to build in your browser (up to " + m.toLocaleString("en-CA") + "). Narrow your search, or download the complete dataset as ready-made files below. These files have every provision, not only your search results."; },
+          dlFullList: function (d) { return "Complete dataset, one provision per row" + (d ? ", prepared " + d : "") + ". Download each file:"; },
+          dlFullFail: "The file list could not be loaded. Open the full dataset page to download the files.",
+          dlFullPage: "Full dataset page", dlMB: function (x) { return x.toLocaleString("en-CA", { maximumFractionDigits: 0 }) + " MB"; },
           dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
           dlStopped: function (n) { return "The download stopped because Tableau is limiting requests. " + (n ? n.toLocaleString("en-CA") + " file(s) were saved. " : "") + "Please wait a few minutes, then try again."; },
           clause: "Clause text", link: "Provision link", file: "Provision_Search_Results" },
@@ -358,6 +362,10 @@
           dlProg: function (a, b) { return "Préparation de votre fichier : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
           dlMulti: "Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Autorisez-les pour télécharger tous les fichiers, ou utilisez les liens ci-dessous.",
           dlPartsDone: function (n) { return n.toLocaleString("fr-CA") + " fichier(s) enregistré(s) jusqu’ici."; },
+          dlFull: function (n, m) { return "Votre recherche compte " + n.toLocaleString("fr-CA") + " dispositions, trop pour créer le fichier dans votre navigateur (maximum " + m.toLocaleString("fr-CA") + "). Précisez votre recherche ou téléchargez l’ensemble complet des données en fichiers prêts ci-dessous. Ces fichiers contiennent toutes les dispositions, pas seulement vos résultats."; },
+          dlFullList: function (d) { return "Ensemble complet des données, une disposition par ligne" + (d ? ", préparé le " + d : "") + ". Téléchargez chaque fichier :"; },
+          dlFullFail: "La liste des fichiers n’a pas pu être chargée. Ouvrez la page de l’ensemble complet pour télécharger les fichiers.",
+          dlFullPage: "Page de l’ensemble complet", dlMB: function (x) { return x.toLocaleString("fr-CA", { maximumFractionDigits: 0 }) + " Mo"; },
           dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
           dlStopped: function (n) { return "Le téléchargement s’est arrêté, car Tableau limite les requêtes. " + (n ? n.toLocaleString("fr-CA") + " fichier(s) ont été enregistrés. " : "") + "Attendez quelques minutes, puis réessayez."; },
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "Resultats_recherche_dispositions" }
@@ -960,9 +968,42 @@
     li.appendChild(a); li.appendChild(document.createTextNode(" (" + rows.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA") + ")"));
     box.querySelector("ul").appendChild(li);
   }
+  // The full dataset is published as the assets of the GitHub release "full-dataset" (see
+  // .github/workflows/full-dataset.yml). List its CSV files as links; the list is fetched once per session.
+  var fullList = null;
+  function showFull(n, m) {
+    clearParts();
+    var msg = L.dlFull(n, m); say(msg); $("cnt").textContent = L.showing(R.rows.length) + " " + msg;
+    var repo = setting("fullDatasetRepo", "ermiasgelaye/Tableau-Extension-ExportAll"), tag = setting("fullDatasetTag", "full-dataset");
+    var page = "https://github.com/" + repo + "/releases/tag/" + tag;
+    var box = $("dlparts"); box.hidden = false;
+    function pageLink(p) { var a = el("a", "", L.dlFullPage); a.href = page; a.target = "_blank"; a.rel = "noopener"; p.appendChild(a); a.appendChild(el("span", "sr-only", L.newTab)); }
+    (fullList || (fullList = fetch("https://api.github.com/repos/" + repo + "/releases/tags/" + tag, { headers: { Accept: "application/vnd.github+json" } })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }))).then(function (rel) {
+      var files = (rel.assets || []).filter(function (x) { return /\.csv$/i.test(x.name); })
+        .sort(function (x, y) { return x.name < y.name ? -1 : 1; });
+      if (!files.length) throw new Error("no files");
+      var d = files[0].updated_at || rel.published_at; d = d ? longDate(new Date(d)) : "";
+      box.textContent = ""; box.appendChild(el("p", "count", L.dlFullList(d)));
+      var ul = el("ul"); box.appendChild(ul);
+      files.forEach(function (f) {
+        var li = el("li"), a = el("a", "", f.name); a.href = f.browser_download_url;
+        li.appendChild(a); li.appendChild(document.createTextNode(" (" + L.dlMB(f.size / 1048576) + ")")); ul.appendChild(li);
+      });
+    }).catch(function (e) {
+      if (window.console) console.warn("Full dataset list", e);
+      fullList = null;
+      box.textContent = ""; var p = el("p", "count", L.dlFullFail + " "); pageLink(p); box.appendChild(p);
+    });
+  }
   function download() {
     var b = $("dlb"); if (b.getAttribute("aria-disabled") === "true") return;
     if (!R.dlSheet) return downloadOld();
+    // Too many provisions to read through the dashboard without setting off Tableau's request limit:
+    // point to the ready-made full-dataset files instead (built weekly outside the browser).
+    var fullAt = parseInt(setting("downloadFullAt", "500000"), 10) || 500000;
+    var matching = R.rows.reduce(function (s, a) { return s + (a.n || 0); }, 0);
+    if (matching > fullAt) return showFull(matching, fullAt);
     var max = parseInt(setting("downloadMax", "200000"), 10) || 200000;
     var t3 = parseInt(setting("downloadTier3At", "400000"), 10) || 400000;
     var partRows = parseInt(setting("downloadPartRows", "100000"), 10) || 100000;

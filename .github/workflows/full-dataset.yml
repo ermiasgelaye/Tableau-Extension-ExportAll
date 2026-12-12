@@ -1,0 +1,60 @@
+# Builds the Provision library's full-dataset download: every provision as CSV part files of 200,000 rows,
+# published as the assets of the GitHub release "full-dataset". The dashboard's download links to them when a
+# search is too big to build in the browser.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   TABLEAU_PAT_NAME, TABLEAU_PAT_SECRET  a Tableau Cloud personal access token that can read "Provision Dataset"
+name: Full dataset download files
+
+on:
+  schedule:
+    - cron: "0 11 * * 1"     # Mondays 11:00 UTC (6 a.m. Eastern), after the weekly data refresh
+  workflow_dispatch: {}      # Actions tab > "Full dataset download files" > Run workflow
+
+permissions:
+  contents: write
+
+concurrency:
+  group: full-dataset
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      TABLEAU_SERVER: https://prod-ca-a.online.tableau.com
+      TABLEAU_SITE: mlitsdlrib
+      TABLEAU_DATASOURCE: 76bd528c-cf25-4475-b119-e5c76ee53468   # Provision Dataset
+      TAG: full-dataset
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+
+      - name: Export the dataset from Tableau
+        env:
+          TABLEAU_PAT_NAME: ${{ secrets.TABLEAU_PAT_NAME }}
+          TABLEAU_PAT_SECRET: ${{ secrets.TABLEAU_PAT_SECRET }}
+        run: python3 tools/full_dataset_export.py --out out --part-rows 200000
+
+      - name: Publish the files as the "full-dataset" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rows=$(python3 -c "import json;m=json.load(open('out/manifest.json'));print(f\"{m['rows']:,}\")")
+          parts=$(python3 -c "import json;print(len(json.load(open('out/manifest.json'))['files']))")
+          first=$(python3 -c "import json;print(json.load(open('out/manifest.json'))['firstLine'])")
+          notes="Every provision in the Provision library, ${rows} rows in ${parts} CSV files of up to 200,000 rows each. ${first}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Provision library full dataset" --notes "$notes" --latest=false
+          else
+            gh release edit "$TAG" --notes "$notes"
+          fi
+          # upload the new files first, then remove files from earlier runs
+          gh release upload "$TAG" out/*.csv out/manifest.json --clobber
+          keep=$(cd out && ls *.csv manifest.json)
+          for a in $(gh release view "$TAG" --json assets -q '.assets[].name'); do
+            if ! grep -qxF "$a" <<<"$keep"; then gh release delete-asset "$TAG" "$a" -y; fi
+          done
