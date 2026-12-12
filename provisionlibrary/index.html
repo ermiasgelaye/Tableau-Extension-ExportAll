@@ -310,6 +310,8 @@
           dlProg: function (a, b) { return "Preparing your file: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
           dlMulti: "Your browser may ask you to allow multiple downloads. Allow them to download all files, or use the links below.",
           dlPartsDone: function (n) { return n.toLocaleString("en-CA") + " file(s) saved so far."; },
+          dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
+          dlStopped: function (n) { return "The download stopped because Tableau is limiting requests. " + (n ? n.toLocaleString("en-CA") + " file(s) were saved. " : "") + "Please wait a few minutes, then try again."; },
           clause: "Clause text", link: "Provision link", file: "Provision_Search_Results" },
     fr: { title: "Bibliothèque de dispositions",
           lede: "Recherchez et comparez des dispositions de conventions collectives par mot-clé, nom de disposition, employeur, syndicat, durée de la convention et autres critères. Les résultats sont regroupés par convention et comprennent des liens vers les dispositions et les conventions collectives complètes. Pour la définition des termes moins connus, consultez le ",
@@ -347,6 +349,8 @@
           dlProg: function (a, b) { return "Préparation de votre fichier : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
           dlMulti: "Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Autorisez-les pour télécharger tous les fichiers, ou utilisez les liens ci-dessous.",
           dlPartsDone: function (n) { return n.toLocaleString("fr-CA") + " fichier(s) enregistré(s) jusqu’ici."; },
+          dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
+          dlStopped: function (n) { return "Le téléchargement s’est arrêté, car Tableau limite les requêtes. " + (n ? n.toLocaleString("fr-CA") + " fichier(s) ont été enregistrés. " : "") + "Attendez quelques minutes, puis réessayez."; },
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "Resultats_recherche_dispositions" }
   };
   var L = T.en, lang = "en", dash = null, E = null;
@@ -950,7 +954,29 @@
     var partRows = parseInt(setting("downloadPartRows", "100000"), 10) || 100000;
     var per = parseInt(setting("downloadPage", "20000"), 10) || 20000;
     var pause = parseInt(setting("downloadPause", "500"), 10) || 0;
-    var prog = $("dlp");
+    // big downloads read more slowly so they stay under Tableau Cloud's request limit
+    var bigPause = parseInt(setting("downloadPauseBig", "2000"), 10) || 0;
+    var waits = String(setting("downloadRetryWaits", "15,30,60,120,240")).split(",").map(function (x) { return parseInt(x, 10) * 1000 || 0; });
+    var prog = $("dlp"), lastText = "", savedCount = 0;
+    function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+    // When Tableau refuses a request (for example "Request Count Exceeded"), wait longer each time and try
+    // the same step again, keeping everything read so far. After the last wait, give up.
+    function retry(fn, onRetry) {
+      function go(n) {
+        return Promise.resolve().then(fn).catch(function (e) {
+          if (window.console) console.warn("Download step failed, attempt " + (n + 1), e);
+          if (n >= waits.length) { e.rateLimited = true; throw e; }
+          var left = Math.round(waits[n] / 1000);
+          prog.hidden = false; prog.textContent = L.dlWait(left); say(L.dlWait(left));
+          var tick = setInterval(function () { left = Math.max(0, left - 5); prog.textContent = L.dlWait(left); }, 5000);
+          return sleep(waits[n]).then(function () {
+            clearInterval(tick); prog.textContent = lastText;
+            return onRetry ? onRetry(n) : null;
+          }).then(function () { return go(n + 1); });
+        });
+      }
+      return go(0);
+    }
     clearParts();
     b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
     var reader = null, gate = null;
@@ -966,10 +992,12 @@
         return upd;
       }).catch(function () { return null; });
     }).then(function (upd) {
-      return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }).then(function (rd) { return [rd, upd]; });
+      return retry(function () { return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }); })
+        .then(function (rd) { return [rd, upd]; });
     }).then(function (r) {
       var rd = r[0], upd = r[1]; reader = rd;
       var total = rd.totalRowCount;
+      if (total > max) pause = Math.max(pause, bigPause);
       var tier = total <= max ? 1 : total <= t3 ? 2 : 3;
       var first = csv(L.dlToday(longDate(new Date()), upd ? longDate(upd) : "") + (tier > 1 ? " " + L.dlTier[tier] : ""));
       var head = DL_COLS.map(function (c) { return csv(c[0]); }).join(",");
@@ -987,7 +1015,7 @@
         // name parts like the public search tool: _Part_0001, _Part_0002 ... (a single file gets no suffix)
         if (!last || partNo > 1) {
           var item = saved.shift(), name = base + "_Part_" + ("000" + partNo).slice(-4) + ".csv";
-          var url = save(item.parts, name); dlUrls.push(url); showPart(url, name, item.rows);
+          var url = save(item.parts, name); dlUrls.push(url); showPart(url, name, item.rows); savedCount = partNo;
         }
         parts = null;
       }
@@ -1017,10 +1045,23 @@
         o[CP] = pages; o[CL] = link;
         emit(line(o));
       }
-      prog.hidden = false; prog.textContent = L.dlProg(0, total);
+      prog.hidden = false; prog.textContent = lastText = L.dlProg(0, total);
+      // Read one page, retrying with growing waits. From the second retry on, the reader is made again
+      // (Tableau may have dropped it) and reading resumes at the same page, not from the start.
+      function getPage(i) {
+        return retry(function () { return rd.getPageAsync(i); }, function (n) {
+          if (n < 1) return null;
+          var old = rd;
+          return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }).then(function (nr) {
+            old.releaseAsync().catch(function () {});
+            if (nr.totalRowCount !== total) { nr.releaseAsync().catch(function () {}); throw new Error("Data changed during download"); }
+            rd = reader = nr;
+          }).catch(function (e) { if (window.console) console.warn("Could not reopen the reader", e); });
+        });
+      }
       function page(i) {
         if (i >= rd.pageCount) return Promise.resolve();
-        return rd.getPageAsync(i).then(function (t) {
+        return getPage(i).then(function (t) {
           if (!idx) idx = dlIndex(t.columns);
           t.data.forEach(function (row) {
             var v = idx.map(function (k, j) { return k < 0 ? "" : dlValue(row[k], dates[j]); });
@@ -1029,9 +1070,9 @@
             if (!cur || key !== curKey) { flushGroup(); cur = { v: v, items: [] }; curKey = key; }
             cur.items.push([v[CI], v[CT], v[CP], v[CL]]);
           });
-          done += t.data.length; prog.textContent = L.dlProg(done, total) + (partNo ? " " + L.dlPartsDone(partNo) : "");
-          // a short pause between pages so a large download doesn't flood Tableau Cloud with requests
-          return new Promise(function (ok) { setTimeout(ok, pause); }).then(function () { return page(i + 1); });
+          done += t.data.length; prog.textContent = lastText = L.dlProg(done, total) + (partNo ? " " + L.dlPartsDone(partNo) : "");
+          // a pause between pages so a large download doesn't flood Tableau Cloud with requests
+          return sleep(pause).then(function () { return page(i + 1); });
         });
       }
       return page(0).then(function () {
@@ -1041,7 +1082,11 @@
         if (saved.length) { var url = save(saved[0].parts); dlUrls.push(url); }   // everything fit in one file
         say(partNo > 1 ? L.dlPartsDone(partNo) : L.dlDone);
       });
-    }).catch(function (e) { if (window.console) console.error(e); say(L.dlFail); $("cnt").textContent = L.showing(R.rows.length) + " " + L.dlFail; }).then(function () {
+    }).catch(function (e) {
+      if (window.console) console.error(e);
+      var m = e && e.rateLimited ? L.dlStopped(savedCount) : L.dlFail;
+      say(m); $("cnt").textContent = L.showing(R.rows.length) + " " + m;
+    }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
       if (gate) gate.changeValueAsync(0).catch(function () {});
       prog.hidden = true; prog.textContent = "";
