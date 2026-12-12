@@ -360,6 +360,8 @@
     var a = el("a"); a.href = href; a.target = "_blank"; a.rel = "noopener"; a.textContent = text;
     a.appendChild(el("span", "sr-only", L.newTab)); return a;
   }
+  // alphabetical, ignoring case and accents, numbers in number order ("Page 2" before "Page 10")
+  function abc(a, b) { return String(a).localeCompare(String(b), lang === "fr" ? "fr-CA" : "en-CA", { sensitivity: "base", numeric: true }); }
   function sheetNamed(n) { return dash.worksheets.filter(function (w) { return w.name === n; })[0]; }
 
   // ======================================================== mode "intro"
@@ -413,7 +415,7 @@
     function subsFor(cat) {
       var out = [];
       pairs.forEach(function (p) { if ((!cat || p[0] === cat) && out.indexOf(p[1]) < 0) out.push(p[1]); });
-      return out.sort();
+      return out.sort(abc);
     }
     function checks(ul, name, values, chosen) {
       ul.textContent = "";
@@ -435,7 +437,7 @@
       var f = fs.filter(function (x) { return x.fieldName === field; })[0];
       if (!f) return Promise.resolve([]);
       return f.getDomainAsync(tableau.FilterDomainType.Database).then(function (d) {
-        return d.values.map(function (v) { return v.formattedValue; }).filter(function (v) { return v && v !== "Null"; }).sort();
+        return d.values.map(function (v) { return v.formattedValue; }).filter(function (v) { return v && v !== "Null"; }).sort(abc);
       }).catch(function () { return []; });
     }
     function applied(fs, field) {
@@ -448,7 +450,7 @@
         var dp = doms ? Promise.resolve(doms) : Promise.all([domain(fs, F.type), domain(fs, F.cat), domain(fs, F.ind), domain(fs, F.sec)]).then(function (d) {
           pairs = d[0].map(function (t) { var i = t.indexOf(" - "); return i < 0 ? [t, "General"] : [t.slice(0, i).trim(), t.slice(i + 3).trim()]; });
           var cats = d[1]; if (!cats.length) pairs.forEach(function (p) { if (cats.indexOf(p[0]) < 0) cats.push(p[0]); });
-          doms = { cats: cats.sort(), ind: d[2], sec: d[3] };
+          doms = { cats: cats.sort(abc), ind: d[2], sec: d[3] };
           return doms;
         });
         return dp.then(function (dm) {
@@ -603,7 +605,7 @@
           var rank = at === 0 ? 0 : /[^0-9a-zà-ÿ]/.test(it.k.charAt(at - 1)) ? 1 : 2;
           out.push({ v: it.v, at: at, rank: rank });
         });
-        out.sort(function (a, b) { return a.rank - b.rank || a.v.length - b.v.length || a.v.localeCompare(b.v); });
+        out.sort(function (a, b) { return abc(a.v, b.v); });
         return out.slice(0, MAX);
       }
       function place() {
