@@ -777,7 +777,9 @@
                  sector: pick(o, ["Sector"]), ind: pick(o, ["Industry"]), act: pick(o, ["Labour Legislation Act", "Legislation act"]),
                  link: pick(o, ["Agreement link"]), n: Number(pick(o, ["Matching provisions"])) || 0, eff: pick(o, ["Effective sort"]) };
       }).filter(function (a) { if (!a.id || seen[a.id]) return false; seen[a.id] = 1; return true; });
-      R.rows.sort(function (a, b) { return String(b.eff).localeCompare(String(a.eff)) || abc(a.emp, b.emp) || abc(a.rid, b.rid); });
+      // Employer A-Z, then Relationship ID (numbers in number order), then newest first. The download is in the
+      // same order: the Download data sheet lists Employer name first, and big downloads go in this order too.
+      R.rows.sort(function (a, b) { return abc(a.emp, b.emp) || abc(a.rid, b.rid) || String(b.eff).localeCompare(String(a.eff)); });
       return drawPage(me);
     }).catch(function () { if (me === R.seq) { $("cnt").textContent = L.dlFail; $("list").textContent = ""; } });
   }
