@@ -13,36 +13,47 @@
     src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
   @font-face { font-family: "Raleway Modified"; font-style: normal; font-weight: 700; font-display: swap;
     src: url("../fonts/raleway-modified-700.woff2") format("woff2"); }
-  /* Ontario Design System colours and type (ODS 9 tokens). Headings use Raleway Modified, body text Open Sans. */
-  :root { --fs: 16px; --fs-sm: 14px; --fs-h2: 28px; --fs-h3: 20px; --ink: #1a1a1a; --sub: #4d4d4d; --line: #cccccc; --blue: #0066cc;
+  /* Ontario Design System colours, type and sizes (ODS 9 tokens), matched to the public Provision library page
+     (lrg.labour.gov.on.ca/provision-library): body 16/25.6 Open Sans; h2 33px and labels/legends 19px Raleway Modified;
+     hints 16px #4d4d4d; fields 48px high; buttons 48px with 18px text. */
+  :root { --fs: 16px; --fs-sm: 16px; --fs-h2: 33px; --fs-h3: 19px; --ink: #1a1a1a; --sub: #4d4d4d; --line: #cccccc; --blue: #0066cc;
           --blue-dark: #00478f; --blue-active: #002142; --visited: #551a8b; --sec-hover: #e0f0ff; --sec-active: #c2e0ff; --grey: #f2f2f2; --focus: #009adb; --err: #cd0000; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #fff; color: var(--ink); font-family: "Open Sans", Arial, sans-serif;
-    font-size: var(--fs); line-height: 1.5; }
+    font-size: var(--fs); line-height: 1.6; }
   body { overflow-y: auto; overflow-x: hidden; }
   body.mode-filters { background: var(--grey); }
   [hidden] { display: none !important; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  h2, h3, .hd { font-family: "Raleway Modified", "Open Sans", Arial, sans-serif; font-weight: 700; }
-  h2 { font-size: var(--fs-h2); line-height: 1.43; margin: 0 0 12px; }
-  h3, .hd { font-size: var(--fs-h3); line-height: 1.5; margin: 0 0 6px; }
-  label, .lbl { display: block; font-weight: 700; line-height: 1.5; margin: 0 0 2px; }
-  .opt { font-weight: 400; }
-  .hint { display: block; color: var(--sub); font-size: var(--fs-sm); line-height: 1.5; margin: 0 0 6px; }
+  h2, h3, .hd, .flab, legend.lbl { font-family: "Raleway Modified", "Open Sans", Arial, sans-serif; font-weight: 700; }
+  h2 { font-size: var(--fs-h2); line-height: 1.33; margin: 16px 0 12px; }
+  h3, .hd { font-size: var(--fs-h3); line-height: 1.5; margin: 0 0 8px; }
+  label, .lbl { display: block; font-weight: 700; line-height: 1.5; margin: 0 0 4px; }
+  /* ODS label: Raleway Modified 19px bold; "(optional)" flag in Open Sans 16px regular */
+  .flab, legend.lbl { font-size: var(--fs-h3); font-weight: 700; }
+  .opt { font-family: "Open Sans", Arial, sans-serif; font-size: var(--fs); font-weight: 400; }
+  .hint { display: block; color: var(--sub); font-size: var(--fs-sm); line-height: 1.6; margin: 0 0 16px; }
   a { color: var(--blue); text-underline-offset: 0.12em; }
   a:visited { color: var(--visited); }
   a:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
   a:active { color: var(--blue-active); }
-  input[type=text], select { display: block; width: 100%; height: 40px; margin: 0; padding: 0 10px; border: 2px solid var(--ink);
+  input[type=text], select { display: block; width: 100%; height: 48px; margin: 0; padding: 10px 16px; border: 2px solid var(--ink);
     border-radius: 4px; background: #fff; color: var(--ink); font: inherit; }
   select { padding-right: 32px; }
   input[type=text]:focus, select:focus { outline: none; box-shadow: 0 0 0 4px var(--focus); }
   input[aria-invalid=true] { border-color: var(--err); }
   .err { display: block; color: var(--err); font-weight: 600; font-size: var(--fs-sm); }
+  .err:empty { display: none; }
   button { font: inherit; cursor: pointer; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 20px;
-    border-radius: 4px; border: 2px solid var(--blue); font-weight: 600; line-height: 1.5; }
+  /* ODS button: 48px high, 18px semibold text */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 24px;
+    border-radius: 4px; border: 2px solid var(--blue); font-size: 18px; font-weight: 600; line-height: 28px; }
+  /* ODS tertiary: a link-looking button, used for Download results (CSV) as on the public page */
+  .btn.tert, .btn.tert:focus, .btn.tert[aria-disabled=true] { background: none; border-color: transparent; color: var(--blue); min-height: 40px;
+    padding: 4px 6px; font-size: var(--fs); font-weight: 700; text-decoration: underline; text-underline-offset: 0.12em; }
+  .btn.tert:hover { color: var(--blue-dark); background: #e8e8e8; text-decoration-thickness: 2px; }
+  .btn.tert:active { color: var(--blue-active); background: #d1d1d1; }
   /* ODS primary */
   .btn.primary { background: var(--blue); color: #fff; }
   .btn.primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
@@ -61,48 +72,52 @@
 
   /* ---------- filters panel */
   .panel { padding: 20px 20px 24px; }
-  .sec { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
+  .sec { border-top: 1px solid var(--line); padding-top: 24px; margin-top: 24px; }
+  .panel h2 { margin-top: 0; }
   .sec.first { border-top: 0; padding-top: 0; margin-top: 0; }
   .yrs { display: flex; gap: 16px; }
-  .yrs > div { flex: 0 0 96px; }
-  .yrs label { font-weight: 400; font-size: var(--fs-sm); }
-  .grp { margin-top: 10px; }
+  .yrs > div { flex: 0 0 103px; }
+  .yrs label { font-weight: 600; font-size: var(--fs); }
+  .grp { margin-top: 16px; }
   fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   legend { padding: 0; }
-  .checks { list-style: none; margin: 6px 0 0; padding: 0; }
-  .checks li { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 8px; }
-  .checks input { width: 24px; height: 24px; margin: 0; flex: 0 0 auto; accent-color: var(--blue); }
-  .checks label { font-weight: 400; font-size: var(--fs-sm); line-height: 1.5; margin: 0; }
-  .more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
-  .more svg { width: 14px; height: 14px; }
-  .acts { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+  /* ODS checkboxes: 32px box, 16px label */
+  .checks { list-style: none; margin: 0; padding: 0; }
+  .checks li { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 12px; }
+  .checks input { width: 32px; height: 32px; margin: 0; flex: 0 0 auto; accent-color: var(--blue); }
+  .checks label { font-weight: 400; font-size: var(--fs); line-height: 1.5; margin: 4px 0 0; }
+  .more { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs); margin-top: 4px; }
+  .more svg { width: 20px; height: 20px; }
+  .acts { display: flex; flex-direction: column; gap: 16px; margin-top: 32px; }
 
   /* ---------- search form */
   .form { padding: 4px 4px 8px; border-top: 1px solid var(--line); }
-  .form h2 { margin-top: 20px; }
-  .fld { margin: 0 0 16px; }
-  .fact { display: flex; align-items: center; gap: 24px; margin-top: 4px; }
+  .fld { margin: 0 0 40px; }
+  .fact { display: flex; align-items: center; gap: 28px; margin-top: 0; }
 
   /* ---------- results */
   .res { padding: 4px 4px 24px; border-top: 1px solid var(--line); }
-  .rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 20px 0 16px; }
-  .rtop h2 { margin: 0; }
-  .count { margin: 0; font-size: var(--fs-sm); }
+  .rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 16px 0 24px; }
+  .rtop h2 { margin: 0 0 12px; }
+  .count { margin: 0; font-size: var(--fs); }
   .agree { list-style: none; margin: 0; padding: 0; }
-  .card { background: var(--grey); border-radius: 4px; padding: 16px 16px 12px; margin: 0 0 24px; }
-  .head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin: 0 0 12px; font-size: var(--fs-sm); }
+  /* agreement: grey block, 24px padding, 40px apart (as on the public page) */
+  .card { background: var(--grey); border-radius: 0; padding: 24px; margin: 0 0 40px; }
+  .head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; margin: 0 0 24px; font-size: var(--fs); }
   .head p { margin: 0; overflow-wrap: anywhere; }
   .provs { list-style: none; margin: 0; padding: 0; }
-  .prov { background: #fff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.25); padding: 12px 16px; margin: 0 0 12px; font-size: var(--fs-sm); }
-  .prov a, .prov b { display: inline-block; margin-bottom: 6px; }
+  /* provision: ODS card, title in Raleway Modified 19px */
+  .prov { background: #fff; border-radius: 4px; box-shadow: 0 3px 8px 1px rgba(0,0,0,.4); padding: 16px 16px 24px; margin: 0 0 24px; font-size: var(--fs); }
+  .prov a, .prov b { display: inline-block; margin-bottom: 8px; font-family: "Raleway Modified", "Open Sans", Arial, sans-serif;
+    font-size: var(--fs-h3); font-weight: 700; line-height: 1.5; }
   .prov p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
   .prov p.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-  .cfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; flex-wrap: wrap; margin-top: 4px; font-size: var(--fs-sm); }
+  .cfoot { display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; flex-wrap: wrap; margin-top: 0; font-size: var(--fs); }
   .cfoot .lnk, .cfoot a { display: inline-flex; align-items: center; gap: 6px; }
-  .cfoot svg { width: 14px; height: 14px; }
+  .cfoot svg { width: 20px; height: 20px; }
   .lnk[aria-expanded=true] svg.chev { transform: rotate(180deg); }
-  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
-  .pager button { min-width: 40px; height: 40px; padding: 0 10px; border: 2px solid var(--blue); border-radius: 4px;
+  .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+  .pager button { min-width: 48px; height: 48px; padding: 0 10px; border: 2px solid var(--blue); border-radius: 4px;
     background: #fff; color: var(--blue); font-weight: 600; }
   .pager button:hover:not([disabled]):not([aria-current]) { background: var(--sec-hover); color: var(--blue-dark); border-color: var(--blue-dark); }
   .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
@@ -120,10 +135,10 @@
   <!-- mode "filters": the whole left Filters panel; nothing changes until Apply filters -->
   <form id="filters" class="panel" hidden novalidate aria-labelledby="fh">
     <h2 id="fh"></h2>
-    <div class="sec first"><label for="cat" id="lcat"></label><select id="cat"></select></div>
-    <div class="sec"><label for="sub" id="lsub"></label><select id="sub"></select></div>
+    <div class="sec first"><label for="cat" id="lcat" class="flab"></label><select id="cat"></select></div>
+    <div class="sec"><label for="sub" id="lsub" class="flab"></label><select id="sub"></select></div>
     <div class="sec">
-      <label for="rid" id="lrid" class="hd"></label>
+      <label for="rid" id="lrid" class="flab"></label>
       <span class="hint" id="hrid"></span>
       <input id="rid" type="text" inputmode="numeric" autocomplete="off" aria-describedby="hrid erid">
       <span class="err" id="erid" role="alert"></span>
@@ -156,11 +171,11 @@
   <!-- mode "search": provision, employer and union boxes with Search / Reset search -->
   <form id="search" class="form" hidden novalidate aria-labelledby="sh">
     <h2 id="sh"></h2>
-    <div class="fld"><label for="q1"><span id="l1"></span> <span class="opt" id="o1"></span></label><span class="hint" id="h1"></span>
+    <div class="fld"><label for="q1" class="flab"><span id="l1"></span> <span class="opt" id="o1"></span></label><span class="hint" id="h1"></span>
       <input id="q1" type="text" autocomplete="off" aria-describedby="h1"></div>
-    <div class="fld"><label for="q2"><span id="l2"></span> <span class="opt" id="o2"></span></label><span class="hint" id="h2"></span>
+    <div class="fld"><label for="q2" class="flab"><span id="l2"></span> <span class="opt" id="o2"></span></label><span class="hint" id="h2"></span>
       <input id="q2" type="text" autocomplete="off" aria-describedby="h2"></div>
-    <div class="fld"><label for="q3"><span id="l3"></span> <span class="opt" id="o3"></span></label><span class="hint" id="h3"></span>
+    <div class="fld"><label for="q3" class="flab"><span id="l3"></span> <span class="opt" id="o3"></span></label><span class="hint" id="h3"></span>
       <input id="q3" type="text" autocomplete="off" aria-describedby="h3"></div>
     <div class="fact">
       <button class="btn primary" id="go" type="submit"></button>
@@ -170,7 +185,7 @@
 
   <!-- mode "input": one text box for one parameter -->
   <div id="one" class="panel" hidden>
-    <label for="v" id="lv"></label><span class="hint" id="hv"></span>
+    <label for="v" id="lv" class="flab"></label><span class="hint" id="hv"></span>
     <input id="v" type="text" autocomplete="off" aria-describedby="hv ev">
     <span class="err" id="ev" role="alert"></span>
   </div>
@@ -179,7 +194,7 @@
   <section id="res" class="res" hidden aria-labelledby="rh">
     <div class="rtop">
       <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p><p class="count" id="dlp" hidden></p></div>
-      <button class="btn secondary" id="dlb" type="button" hidden></button>
+      <button class="btn tert" id="dlb" type="button" hidden></button>
     </div>
     <div id="list"></div>
     <nav class="pager" id="pg" hidden></nav>
