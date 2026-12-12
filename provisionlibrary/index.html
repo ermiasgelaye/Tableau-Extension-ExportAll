@@ -254,7 +254,7 @@
   <section id="res" class="res" hidden aria-labelledby="rh">
     <hr class="hr">
     <div class="rtop">
-      <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p><p class="count" id="dlp" hidden></p></div>
+      <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p><p class="count" id="dlp" hidden></p><div id="dlparts" class="dlparts" hidden></div></div>
       <button class="btn secondary" id="dlb" type="button" hidden></button>
     </div>
     <div id="list"></div>
@@ -308,7 +308,9 @@
                     3: "To keep this file within download limits, clauses of the same provision type in an agreement are combined in one cell, with all their page numbers and a link to the first page." },
           dlToday: function (t, u) { return "Today is " + t + "." + (u ? " This data was last updated on " + u + "." : ""); },
           dlProg: function (a, b) { return "Preparing your file: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
-          clause: "Clause text", link: "Provision link", file: "provision-library-results" },
+          dlMulti: "Your browser may ask you to allow multiple downloads. Allow them to download all files, or use the links below.",
+          dlPartsDone: function (n) { return n.toLocaleString("en-CA") + " file(s) saved so far."; },
+          clause: "Clause text", link: "Provision link", file: "Provision_Search_Results" },
     fr: { title: "Bibliothèque de dispositions",
           lede: "Recherchez et comparez des dispositions de conventions collectives par mot-clé, nom de disposition, employeur, syndicat, durée de la convention et autres critères. Les résultats sont regroupés par convention et comprennent des liens vers les dispositions et les conventions collectives complètes. Pour la définition des termes moins connus, consultez le ",
           dict: "dictionnaire de données", aiHead: "Utilisation de l’IA et couverture des données",
@@ -343,7 +345,9 @@
                     3: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition dans une convention sont regroupées dans une seule cellule, avec tous leurs numéros de page et un lien vers la première page." },
           dlToday: function (t, u) { return "Nous sommes le " + t + "." + (u ? " Ces données ont été mises à jour le " + u + "." : ""); },
           dlProg: function (a, b) { return "Préparation de votre fichier : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
-          clause: "Texte de la clause", link: "Lien vers la disposition", file: "bibliotheque-dispositions-resultats" }
+          dlMulti: "Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Autorisez-les pour télécharger tous les fichiers, ou utilisez les liens ci-dessous.",
+          dlPartsDone: function (n) { return n.toLocaleString("fr-CA") + " fichier(s) enregistré(s) jusqu’ici."; },
+          clause: "Texte de la clause", link: "Lien vers la disposition", file: "Resultats_recherche_dispositions" }
   };
   var L = T.en, lang = "en", dash = null, E = null;
   function setting(k, d) { var v = tableau.extensions.settings.get(k); return (v == null || v === "") ? d : v; }
@@ -903,119 +907,141 @@
       return -1;
     });
   }
-  function save(parts) {
-    var blob = new Blob(parts, { type: "text/csv;charset=utf-8" });
-    var url = URL.createObjectURL(blob), x = document.createElement("a");
-    var d = new Date(), stamp = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
-    x.href = url; x.download = setting("fileName", L.file) + "-" + stamp + ".csv"; document.body.appendChild(x); x.click(); x.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
-  }
-  // Three steps, applied only as far as needed to keep the file within the row limit (downloadMax):
-  //   1. every matching provision as its own row, unchanged;
-  //   2. else, provisions of the same agreement, provision type and PDF page merged into one row
+  // Download, streamed in parts so any size works without holding the whole result in memory.
+  // Rows are read page by page from the hidden "Download data" sheet and written straight into part files
+  // of downloadPartRows rows each (default 100,000); each part is saved as soon as it is full.
+  // How much is merged depends on how many provisions match (download only; the dashboard is unchanged):
+  //   1. up to downloadMax (200,000): every provision as its own row, unchanged;
+  //   2. up to downloadTier3At (400,000): same agreement + provision type + PDF page merged into one row
   //      (clause texts joined with a blank line in instance order, instance numbers listed "1, 2");
-  //   3. else, provisions of the same agreement and provision type merged across pages into one row,
-  //      with every page number listed ("4, 39, 55") and the link to the first page.
-  // The dashboard itself is never changed. downloadReadMax caps how many rows the browser reads at all.
+  //   3. more, including the whole dataset: same agreement + provision type merged across pages, with every
+  //      page number listed ("4, 39, 55") and the link to the first page.
+  // Merging relies on the sheet's row order (agreement, provision type, page, ..., instance, text), which
+  // keeps the rows of one group next to each other, so only the current group is held in memory.
   var CT = 8, CI = 9, CP = 10, CL = 11;   // Clause text, Clause instance number, PDF page number, Agreement link
   function num(x) { var n = parseFloat(x); return isNaN(n) ? Infinity : n; }
   function joinNonEmpty(xs, sep) { return xs.filter(function (x) { return x !== ""; }).join(sep); }
   function byPageInst(x, y) { return num(x[2]) - num(y[2]) || num(x[0]) - num(y[0]); }
+  function ymd(d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()); }
+  function save(parts, name) {
+    var blob = new Blob(parts, { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob), x = document.createElement("a");
+    x.href = url; x.download = name || (setting("fileName", L.file) + "_" + ymd(new Date()) + ".csv");
+    document.body.appendChild(x); x.click(); x.remove();
+    return url;
+  }
+  var dlUrls = [];
+  function clearParts() {
+    dlUrls.forEach(function (u) { URL.revokeObjectURL(u); }); dlUrls = [];
+    var box = $("dlparts"); box.hidden = true; box.textContent = "";
+  }
+  function showPart(url, name, rows) {
+    var box = $("dlparts");
+    if (box.hidden) { box.hidden = false; box.appendChild(el("p", "count", L.dlMulti)); box.appendChild(el("ul")); }
+    var li = el("li"), a = el("a", "", name); a.href = url; a.download = name;
+    li.appendChild(a); li.appendChild(document.createTextNode(" (" + rows.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA") + ")"));
+    box.querySelector("ul").appendChild(li);
+  }
   function download() {
     var b = $("dlb"); if (b.getAttribute("aria-disabled") === "true") return;
     if (!R.dlSheet) return downloadOld();
     var max = parseInt(setting("downloadMax", "200000"), 10) || 200000;
-    var readMax = parseInt(setting("downloadReadMax", "500000"), 10) || 500000;
-    var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;
-    var pause = parseInt(setting("downloadPause", "250"), 10) || 0;
+    var t3 = parseInt(setting("downloadTier3At", "400000"), 10) || 400000;
+    var partRows = parseInt(setting("downloadPartRows", "100000"), 10) || 100000;
+    var per = parseInt(setting("downloadPage", "20000"), 10) || 20000;
+    var pause = parseInt(setting("downloadPause", "500"), 10) || 0;
     var prog = $("dlp");
+    clearParts();
     b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
     var reader = null, gate = null;
-    function tooBig(msg) { $("cnt").textContent = L.showing(R.rows.length) + " " + msg; say(msg); }
     // The Download data sheet returns no rows unless the hidden parameter "Download active" is 1, so the
     // dashboard never computes it on load. Turn it on only while reading, then off again.
     param(setting("downloadParam", "Download active")).then(function (p) {
       gate = p;
       return p ? p.changeValueAsync(1) : null;
     }).then(function () {
-      return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true });
-    }).then(function (rd) {
-      reader = rd;
+      return R.dlSheet.getDataSourcesAsync().then(function (ds) {
+        var upd = null;
+        ds.forEach(function (d) { var x = d.extractUpdateTime ? new Date(d.extractUpdateTime) : null; if (x && !isNaN(x) && (!upd || x > upd)) upd = x; });
+        return upd;
+      }).catch(function () { return null; });
+    }).then(function (upd) {
+      return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }).then(function (rd) { return [rd, upd]; });
+    }).then(function (r) {
+      var rd = r[0], upd = r[1]; reader = rd;
       var total = rd.totalRowCount;
-      if (total > readMax) { tooBig(L.dlTooBig(total, readMax)); return; }
-      var tier = total <= max ? 1 : 2;
-      var parts = ["﻿", "", "\r\n" + DL_COLS.map(function (c) { return csv(c[0]); }).join(",")], idx = null, done = 0, upd = null, ui = -1;
+      var tier = total <= max ? 1 : total <= t3 ? 2 : 3;
+      var first = csv(L.dlToday(longDate(new Date()), upd ? longDate(upd) : "") + (tier > 1 ? " " + L.dlTier[tier] : ""));
+      var head = DL_COLS.map(function (c) { return csv(c[0]); }).join(",");
+      var base = setting("fileName", L.file) + "_" + ymd(new Date());
       var dates = DL_COLS.map(function (c) { return !!DL_DATES[norm(c[0])]; });
-      var groups = new Map(), pageRows = 0;   // agreement + provision type -> { v, items: [instance, text, page, link] }
+      var idx = null, done = 0, partNo = 0, inPart = 0, chunk = [], parts = null, saved = [];
+      var cur = null, curKey = null;
       function line(v) { return v.map(csv).join(","); }
+      function startPart() { parts = ["﻿" + first + "\r\n" + head]; inPart = 0; }
+      function finishPart(last) {
+        if (chunk.length) { parts.push("\r\n" + chunk.join("\r\n")); chunk = []; }
+        if (!inPart && partNo > 0) return;
+        partNo++;
+        saved.push({ parts: parts, rows: inPart });
+        // name parts like the public search tool: _Part_0001, _Part_0002 ... (a single file gets no suffix)
+        if (!last || partNo > 1) {
+          var item = saved.shift(), name = base + "_Part_" + ("000" + partNo).slice(-4) + ".csv";
+          var url = save(item.parts, name); dlUrls.push(url); showPart(url, name, item.rows);
+        }
+        parts = null;
+      }
+      function emit(rowText) {
+        if (!parts) startPart();
+        chunk.push(rowText); inPart++;
+        if (chunk.length >= 5000) { parts.push("\r\n" + chunk.join("\r\n")); chunk = []; }
+        if (inPart >= partRows) finishPart(false);
+      }
+      function flushGroup() {
+        if (!cur) return;
+        var items = cur.items;
+        items.sort(byPageInst);
+        if (tier === 3) {
+          var seen = {}, pages = [];
+          items.forEach(function (x) { if (x[2] !== "" && !seen[x[2]]) { seen[x[2]] = 1; pages.push(x[2]); } });
+          merged(cur.v, items, pages.join(", "), items[0][3]);
+        } else {
+          merged(cur.v, items, items[0][2], items[0][3]);
+        }
+        cur = null;
+      }
+      function merged(v, items, pages, link) {
+        var o = v.slice();
+        o[CI] = joinNonEmpty(items.map(function (x) { return x[0]; }), ", ");
+        o[CT] = joinNonEmpty(items.map(function (x) { return x[1]; }), "\n\n");
+        o[CP] = pages; o[CL] = link;
+        emit(line(o));
+      }
       prog.hidden = false; prog.textContent = L.dlProg(0, total);
       function page(i) {
         if (i >= rd.pageCount) return Promise.resolve();
         return rd.getPageAsync(i).then(function (t) {
-          if (!idx) {
-            idx = dlIndex(t.columns);
-            t.columns.forEach(function (c, k) { if (norm(c.fieldName) === "last updated") ui = k; });
-          }
-          if (ui >= 0) t.data.forEach(function (row) { var d = toDate(row[ui]); if (d && (!upd || d > upd)) upd = d; });
-          var out = [];
+          if (!idx) idx = dlIndex(t.columns);
           t.data.forEach(function (row) {
             var v = idx.map(function (k, j) { return k < 0 ? "" : dlValue(row[k], dates[j]); });
-            if (tier === 1) { out.push(line(v)); return; }
-            // grouped by key, so merging does not depend on the order Tableau returns rows in
-            var key = v.filter(function (x, j) { return j !== CT && j !== CI && j !== CP && j !== CL; }).join("\u0001");
-            var g = groups.get(key);
-            if (!g) { g = { v: v, items: [], pages: {} }; groups.set(key, g); }
-            var pk = v[CP] + "\u0001" + v[CL];
-            if (!g.pages[pk]) { g.pages[pk] = 1; pageRows++; }
-            g.items.push([v[CI], v[CT], v[CP], v[CL]]);
+            if (tier === 1) { emit(line(v)); return; }
+            var key = v.filter(function (x, j) { return j !== CT && j !== CI && (tier === 2 || (j !== CP && j !== CL)); }).join("\u0001");
+            if (!cur || key !== curKey) { flushGroup(); cur = { v: v, items: [] }; curKey = key; }
+            cur.items.push([v[CI], v[CT], v[CP], v[CL]]);
           });
-          if (out.length) parts.push("\r\n" + out.join("\r\n"));
-          done += t.data.length; prog.textContent = L.dlProg(done, total);
+          done += t.data.length; prog.textContent = L.dlProg(done, total) + (partNo ? " " + L.dlPartsDone(partNo) : "");
           // a short pause between pages so a large download doesn't flood Tableau Cloud with requests
           return new Promise(function (ok) { setTimeout(ok, pause); }).then(function () { return page(i + 1); });
         });
       }
       return page(0).then(function () {
-        if (tier > 1) {
-          if (pageRows > max) tier = 3;
-          if (tier === 3 && groups.size > max) { tooBig(L.dlBig); return "stop"; }
-          var out = [];
-          function flush(force) { if (out.length && (force || out.length >= 5000)) { parts.push("\r\n" + out.join("\r\n")); out = []; } }
-          function merged(v, items, pages, link) {
-            var r = v.slice();
-            r[CI] = joinNonEmpty(items.map(function (x) { return x[0]; }), ", ");
-            r[CT] = joinNonEmpty(items.map(function (x) { return x[1]; }), "\n\n");
-            r[CP] = pages; r[CL] = link;
-            out.push(line(r)); flush(false);
-          }
-          groups.forEach(function (g) {
-            g.items.sort(byPageInst);
-            if (tier === 3) {
-              var seen = {}, pages = [];
-              g.items.forEach(function (x) { if (x[2] !== "" && !seen[x[2]]) { seen[x[2]] = 1; pages.push(x[2]); } });
-              merged(g.v, g.items, pages.join(", "), g.items[0][3]);
-            } else {
-              var run = [];
-              g.items.forEach(function (x, k) {
-                run.push(x);
-                var nx = g.items[k + 1];
-                if (!nx || nx[2] !== x[2] || nx[3] !== x[3]) { merged(g.v, run, x[2], x[3]); run = []; }
-              });
-            }
-          });
-          flush(true);
-          groups = null;
-        }
-        // last update: a "Last updated" column if the sheet has one, else the data source's extract refresh time
-        return upd ? null : R.dlSheet.getDataSourcesAsync().then(function (ds) {
-          ds.forEach(function (d) { var x = d.extractUpdateTime ? new Date(d.extractUpdateTime) : null; if (x && !isNaN(x) && (!upd || x > upd)) upd = x; });
-        }).catch(function () {});
-      }).then(function (stop) {
-        if (stop === "stop") return;
-        parts[1] = csv(L.dlToday(longDate(new Date()), upd ? longDate(upd) : "") + (tier > 1 ? " " + L.dlTier[tier] : ""));
-        save(parts); say(L.dlDone);
+        flushGroup();
+        if (!parts && partNo === 0) startPart();   // no rows: still give a file with the header
+        if (parts) finishPart(true);
+        if (saved.length) { var url = save(saved[0].parts); dlUrls.push(url); }   // everything fit in one file
+        say(partNo > 1 ? L.dlPartsDone(partNo) : L.dlDone);
       });
-    }).catch(function (e) { if (window.console) console.error(e); say(L.dlFail); }).then(function () {
+    }).catch(function (e) { if (window.console) console.error(e); say(L.dlFail); $("cnt").textContent = L.showing(R.rows.length) + " " + L.dlFail; }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
       if (gate) gate.changeValueAsync(0).catch(function () {});
       prog.hidden = true; prog.textContent = "";
