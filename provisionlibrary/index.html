@@ -319,10 +319,6 @@
           dlProg: function (a, b) { return "Preparing your file: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
           dlMulti: "Your browser may ask you to allow multiple downloads. Allow them to download all files, or use the links below.",
           dlPartsDone: function (n) { return n.toLocaleString("en-CA") + " file(s) saved so far."; },
-          dlFull: function (n, m) { return "Your search has " + n.toLocaleString("en-CA") + " provisions, too many to build in your browser (up to " + m.toLocaleString("en-CA") + "). Narrow your search, or download the complete dataset as ready-made files below. These files have every provision, not only your search results."; },
-          dlFullList: function (d) { return "Complete dataset, one provision per row" + (d ? ", prepared " + d : "") + ". Download each file:"; },
-          dlFullFail: "The file list could not be loaded. Open the full dataset page to download the files.",
-          dlFullPage: "Full dataset page", dlMB: function (x) { return x.toLocaleString("en-CA", { maximumFractionDigits: 0 }) + " MB"; },
           dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
           dlStopped: function (n) { return "The download stopped because Tableau is limiting requests. " + (n ? n.toLocaleString("en-CA") + " file(s) were saved. " : "") + "Please wait a few minutes, then try again."; },
           clause: "Clause text", link: "Provision link", file: "Provision_Search_Results" },
@@ -362,10 +358,6 @@
           dlProg: function (a, b) { return "Préparation de votre fichier : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
           dlMulti: "Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Autorisez-les pour télécharger tous les fichiers, ou utilisez les liens ci-dessous.",
           dlPartsDone: function (n) { return n.toLocaleString("fr-CA") + " fichier(s) enregistré(s) jusqu’ici."; },
-          dlFull: function (n, m) { return "Votre recherche compte " + n.toLocaleString("fr-CA") + " dispositions, trop pour créer le fichier dans votre navigateur (maximum " + m.toLocaleString("fr-CA") + "). Précisez votre recherche ou téléchargez l’ensemble complet des données en fichiers prêts ci-dessous. Ces fichiers contiennent toutes les dispositions, pas seulement vos résultats."; },
-          dlFullList: function (d) { return "Ensemble complet des données, une disposition par ligne" + (d ? ", préparé le " + d : "") + ". Téléchargez chaque fichier :"; },
-          dlFullFail: "La liste des fichiers n’a pas pu être chargée. Ouvrez la page de l’ensemble complet pour télécharger les fichiers.",
-          dlFullPage: "Page de l’ensemble complet", dlMB: function (x) { return x.toLocaleString("fr-CA", { maximumFractionDigits: 0 }) + " Mo"; },
           dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
           dlStopped: function (n) { return "Le téléchargement s’est arrêté, car Tableau limite les requêtes. " + (n ? n.toLocaleString("fr-CA") + " fichier(s) ont été enregistrés. " : "") + "Attendez quelques minutes, puis réessayez."; },
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "Resultats_recherche_dispositions" }
@@ -970,47 +962,24 @@
   }
   // The full dataset is published as the assets of the GitHub release "full-dataset" (see
   // .github/workflows/full-dataset.yml). List its CSV files as links; the list is fetched once per session.
-  var fullList = null;
-  function showFull(n, m) {
-    clearParts();
-    var msg = L.dlFull(n, m); say(msg); $("cnt").textContent = L.showing(R.rows.length) + " " + msg;
-    var repo = setting("fullDatasetRepo", "ermiasgelaye/Tableau-Extension-ExportAll"), tag = setting("fullDatasetTag", "full-dataset");
-    var page = "https://github.com/" + repo + "/releases/tag/" + tag;
-    var box = $("dlparts"); box.hidden = false;
-    function pageLink(p) { var a = el("a", "", L.dlFullPage); a.href = page; a.target = "_blank"; a.rel = "noopener"; p.appendChild(a); a.appendChild(el("span", "sr-only", L.newTab)); }
-    (fullList || (fullList = fetch("https://api.github.com/repos/" + repo + "/releases/tags/" + tag, { headers: { Accept: "application/vnd.github+json" } })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }))).then(function (rel) {
-      var files = (rel.assets || []).filter(function (x) { return /\.csv$/i.test(x.name); })
-        .sort(function (x, y) { return x.name < y.name ? -1 : 1; });
-      if (!files.length) throw new Error("no files");
-      var d = files[0].updated_at || rel.published_at; d = d ? longDate(new Date(d)) : "";
-      box.textContent = ""; box.appendChild(el("p", "count", L.dlFullList(d)));
-      var ul = el("ul"); box.appendChild(ul);
-      files.forEach(function (f) {
-        var li = el("li"), a = el("a", "", f.name); a.href = f.browser_download_url;
-        li.appendChild(a); li.appendChild(document.createTextNode(" (" + L.dlMB(f.size / 1048576) + ")")); ul.appendChild(li);
-      });
-    }).catch(function (e) {
-      if (window.console) console.warn("Full dataset list", e);
-      fullList = null;
-      box.textContent = ""; var p = el("p", "count", L.dlFullFail + " "); pageLink(p); box.appendChild(p);
-    });
-  }
   function download() {
     var b = $("dlb"); if (b.getAttribute("aria-disabled") === "true") return;
     if (!R.dlSheet) return downloadOld();
-    // Too many provisions to read through the dashboard without setting off Tableau's request limit:
-    // point to the ready-made full-dataset files instead (built weekly outside the browser).
-    var fullAt = parseInt(setting("downloadFullAt", "500000"), 10) || 500000;
-    var matching = R.rows.reduce(function (s, a) { return s + (a.n || 0); }, 0);
-    if (matching > fullAt) return showFull(matching, fullAt);
-    var max = parseInt(setting("downloadMax", "200000"), 10) || 200000;
-    var t3 = parseInt(setting("downloadTier3At", "400000"), 10) || 400000;
-    var partRows = parseInt(setting("downloadPartRows", "100000"), 10) || 100000;
-    var per = parseInt(setting("downloadPage", "20000"), 10) || 20000;
+    // Merging is off by default: every provision is its own row. Set downloadMax / downloadTier3At to turn the
+    // tiered merging back on (tier 2 above downloadMax, tier 3 above downloadTier3At).
+    var max = parseInt(setting("downloadMax", "100000000"), 10) || 100000000;
+    var t3 = parseInt(setting("downloadTier3At", "100000000"), 10) || 100000000;
+    var partRows = parseInt(setting("downloadPartRows", "200000"), 10) || 200000;
+    var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;
     var pause = parseInt(setting("downloadPause", "500"), 10) || 0;
-    // big downloads read more slowly so they stay under Tableau Cloud's request limit
-    var bigPause = parseInt(setting("downloadPauseBig", "2000"), 10) || 0;
+    // A big download is read in slices of whole agreements (about downloadBatchRows provisions each): the
+    // Download data sheet is filtered to one slice's File IDs at a time, so Tableau never has to prepare
+    // millions of rows at once (that is what set off "Request Count Exceeded").
+    var sliceAt = parseInt(setting("downloadSliceAt", "100000"), 10) || 100000;
+    var batchRows = parseInt(setting("downloadBatchRows", "50000"), 10) || 50000;
+    var batchIds = parseInt(setting("downloadBatchIds", "1500"), 10) || 1500;
+    var batchPause = parseInt(setting("downloadBatchPause", "3000"), 10) || 0;
+    var idField = setting("downloadIdField", "File ID");
     var waits = String(setting("downloadRetryWaits", "15,30,60,120,240")).split(",").map(function (x) { return parseInt(x, 10) * 1000 || 0; });
     var prog = $("dlp"), lastText = "", savedCount = 0;
     function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
@@ -1032,34 +1001,45 @@
       }
       return go(0);
     }
+    var matching = R.rows.reduce(function (t, a) { return t + (a.n || 0); }, 0);
+    var batches = [null];   // null: the whole (already small) result in one read
+    if (matching > sliceAt && R.rows.length > 1) {
+      batches = []; var cur0 = [], size = 0;
+      R.rows.forEach(function (a) {
+        if (cur0.length && (size + (a.n || 0) > batchRows || cur0.length >= batchIds)) { batches.push(cur0); cur0 = []; size = 0; }
+        cur0.push(a.id); size += a.n || 0;
+      });
+      if (cur0.length) batches.push(cur0);
+    }
+    var sliced = batches[0] !== null;
+    function narrow(bi) {
+      if (!sliced) return Promise.resolve();
+      return retry(function () { return R.dlSheet.applyFilterAsync(idField, batches[bi], tableau.FilterUpdateType.Replace); });
+    }
     clearParts();
     b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
-    var reader = null, gate = null;
-    // The Download data sheet returns no rows unless the hidden parameter "Download active" is 1, so the
-    // dashboard never computes it on load. Turn it on only while reading, then off again.
-    param(setting("downloadParam", "Download active")).then(function (p) {
+    var reader = null, gate = null, upd = null;
+    // Narrow the sheet to the first slice BEFORE switching it on: the Download data sheet returns no rows
+    // unless the hidden parameter "Download active" is 1, so it is never computed for the whole dataset.
+    narrow(0).then(function () {
+      return param(setting("downloadParam", "Download active"));
+    }).then(function (p) {
       gate = p;
-      return p ? p.changeValueAsync(1) : null;
+      return p ? retry(function () { return p.changeValueAsync(1); }) : null;
     }).then(function () {
       return R.dlSheet.getDataSourcesAsync().then(function (ds) {
-        var upd = null;
         ds.forEach(function (d) { var x = d.extractUpdateTime ? new Date(d.extractUpdateTime) : null; if (x && !isNaN(x) && (!upd || x > upd)) upd = x; });
-        return upd;
-      }).catch(function () { return null; });
-    }).then(function (upd) {
-      return retry(function () { return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }); })
-        .then(function (rd) { return [rd, upd]; });
-    }).then(function (r) {
-      var rd = r[0], upd = r[1]; reader = rd;
-      var total = rd.totalRowCount;
-      if (total > max) pause = Math.max(pause, bigPause);
-      var tier = total <= max ? 1 : total <= t3 ? 2 : 3;
-      var first = csv(L.dlToday(longDate(new Date()), upd ? longDate(upd) : "") + (tier > 1 ? " " + L.dlTier[tier] : ""));
+      }).catch(function () {});
+    }).then(function () {
+      var total = matching, tier = 0, first = "", idx = null, done = 0, partNo = 0, inPart = 0, chunk = [], parts = null, saved = [];
       var head = DL_COLS.map(function (c) { return csv(c[0]); }).join(",");
       var base = setting("fileName", L.file) + "_" + ymd(new Date());
       var dates = DL_COLS.map(function (c) { return !!DL_DATES[norm(c[0])]; });
-      var idx = null, done = 0, partNo = 0, inPart = 0, chunk = [], parts = null, saved = [];
       var cur = null, curKey = null;
+      function setTier(n) {
+        tier = n <= max ? 1 : n <= t3 ? 2 : 3;
+        first = csv(L.dlToday(longDate(new Date()), upd ? longDate(upd) : "") + (tier > 1 ? " " + L.dlTier[tier] : ""));
+      }
       function line(v) { return v.map(csv).join(","); }
       function startPart() { parts = ["﻿" + first + "\r\n" + head]; inPart = 0; }
       function finishPart(last) {
@@ -1100,38 +1080,57 @@
         o[CP] = pages; o[CL] = link;
         emit(line(o));
       }
-      prog.hidden = false; prog.textContent = lastText = L.dlProg(0, total);
-      // Read one page, retrying with growing waits. From the second retry on, the reader is made again
-      // (Tableau may have dropped it) and reading resumes at the same page, not from the start.
-      function getPage(i) {
-        return retry(function () { return rd.getPageAsync(i); }, function (n) {
-          if (n < 1) return null;
-          var old = rd;
-          return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }).then(function (nr) {
-            old.releaseAsync().catch(function () {});
-            if (nr.totalRowCount !== total) { nr.releaseAsync().catch(function () {}); throw new Error("Data changed during download"); }
-            rd = reader = nr;
-          }).catch(function (e) { if (window.console) console.warn("Could not reopen the reader", e); });
-        });
+      function showProg() {
+        prog.hidden = false;
+        prog.textContent = lastText = L.dlProg(Math.min(done, total), total) + (partNo ? " " + L.dlPartsDone(partNo) : "");
       }
-      function page(i) {
-        if (i >= rd.pageCount) return Promise.resolve();
-        return getPage(i).then(function (t) {
-          if (!idx) idx = dlIndex(t.columns);
-          t.data.forEach(function (row) {
-            var v = idx.map(function (k, j) { return k < 0 ? "" : dlValue(row[k], dates[j]); });
-            if (tier === 1) { emit(line(v)); return; }
-            var key = v.filter(function (x, j) { return j !== CT && j !== CI && (tier === 2 || (j !== CP && j !== CL)); }).join("\u0001");
-            if (!cur || key !== curKey) { flushGroup(); cur = { v: v, items: [] }; curKey = key; }
-            cur.items.push([v[CI], v[CT], v[CP], v[CL]]);
+      function openReader() { return retry(function () { return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }); }); }
+      // Read one slice page by page. A failed page is retried with growing waits; from the second retry on,
+      // the reader is made again (Tableau may have dropped it) and reading resumes at the same page.
+      function readSlice(rd) {
+        var count = rd.totalRowCount;
+        function getPage(i) {
+          return retry(function () { return rd.getPageAsync(i); }, function (n) {
+            if (n < 1) return null;
+            var old = rd;
+            return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }).then(function (nr) {
+              old.releaseAsync().catch(function () {});
+              if (nr.totalRowCount !== count) { nr.releaseAsync().catch(function () {}); throw new Error("Data changed during download"); }
+              rd = reader = nr;
+            }).catch(function (e) { if (window.console) console.warn("Could not reopen the reader", e); });
           });
-          done += t.data.length; prog.textContent = lastText = L.dlProg(done, total) + (partNo ? " " + L.dlPartsDone(partNo) : "");
-          // a pause between pages so a large download doesn't flood Tableau Cloud with requests
-          return sleep(pause).then(function () { return page(i + 1); });
-        });
+        }
+        function page(i) {
+          if (i >= rd.pageCount) return Promise.resolve();
+          return getPage(i).then(function (t) {
+            if (!idx) idx = dlIndex(t.columns);
+            t.data.forEach(function (row) {
+              var v = idx.map(function (k, j) { return k < 0 ? "" : dlValue(row[k], dates[j]); });
+              if (tier === 1) { emit(line(v)); return; }
+              var key = v.filter(function (x, j) { return j !== CT && j !== CI && (tier === 2 || (j !== CP && j !== CL)); }).join("\u0001");
+              if (!cur || key !== curKey) { flushGroup(); cur = { v: v, items: [] }; curKey = key; }
+              cur.items.push([v[CI], v[CT], v[CP], v[CL]]);
+            });
+            done += t.data.length; showProg();
+            // a pause between pages so a large download doesn't flood Tableau Cloud with requests
+            return sleep(pause).then(function () { return page(i + 1); });
+          });
+        }
+        return page(0).then(function () { flushGroup(); return rd.releaseAsync().catch(function () {}); })
+          .then(function () { reader = null; });
       }
-      return page(0).then(function () {
-        flushGroup();
+      function slice(bi) {
+        if (bi >= batches.length) return Promise.resolve();
+        return (bi > 0 ? sleep(batchPause).then(function () { return narrow(bi); }) : Promise.resolve())
+          .then(openReader).then(function (rd) {
+            reader = rd;
+            if (!tier) { if (!sliced) total = rd.totalRowCount; setTier(total); }
+            showProg();
+            return readSlice(rd);
+          }).then(function () { return slice(bi + 1); });
+      }
+      return slice(0).then(function () {
+        if (!tier) setTier(0);
         if (!parts && partNo === 0) startPart();   // no rows: still give a file with the header
         if (parts) finishPart(true);
         if (saved.length) { var url = save(saved[0].parts); dlUrls.push(url); }   // everything fit in one file
@@ -1143,7 +1142,9 @@
       say(m); $("cnt").textContent = L.showing(R.rows.length) + " " + m;
     }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
-      if (gate) gate.changeValueAsync(0).catch(function () {});
+      // switch the sheet off first, then drop the slice filter, so the whole dataset is never computed
+      var off = gate ? gate.changeValueAsync(0).catch(function () {}) : Promise.resolve();
+      if (sliced) off.then(function () { return R.dlSheet.clearFilterAsync(idField).catch(function () {}); });
       prog.hidden = true; prog.textContent = "";
       b.setAttribute("aria-disabled", "false");
     });
