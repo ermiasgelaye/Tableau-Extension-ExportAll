@@ -211,6 +211,8 @@
           dl: "Download results (CSV)", dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
           dlFail: "The download could not be completed. Please try again.", dlBig: "Too many provisions to download at once. Narrow your search, then try again.",
           dlTooBig: function (n, m) { return "Your search has " + n.toLocaleString("en-CA") + " provisions. You can download up to " + m.toLocaleString("en-CA") + " at a time. Narrow your search or add a filter, then try again."; },
+          dlTier: { 2: "To keep this file within download limits, clauses of the same provision type on the same page of an agreement are combined in one cell.",
+                    3: "To keep this file within download limits, clauses of the same provision type in an agreement are combined in one cell, with all their page numbers and a link to the first page." },
           dlToday: function (t, u) { return "Today is " + t + "." + (u ? " This data was last updated on " + u + "." : ""); },
           dlProg: function (a, b) { return "Preparing your file: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
           clause: "Clause text", link: "Provision link", file: "provision-library-results" },
@@ -236,6 +238,8 @@
           dl: "Télécharger les résultats (CSV)", dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
           dlFail: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", dlBig: "Trop de dispositions à télécharger. Précisez votre recherche.",
           dlTooBig: function (n, m) { return "Votre recherche compte " + n.toLocaleString("fr-CA") + " dispositions. Vous pouvez en télécharger jusqu’à " + m.toLocaleString("fr-CA") + " à la fois. Précisez votre recherche ou ajoutez un filtre, puis réessayez."; },
+          dlTier: { 2: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition sur une même page d’une convention sont regroupées dans une seule cellule.",
+                    3: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition dans une convention sont regroupées dans une seule cellule, avec tous leurs numéros de page et un lien vers la première page." },
           dlToday: function (t, u) { return "Nous sommes le " + t + "." + (u ? " Ces données ont été mises à jour le " + u + "." : ""); },
           dlProg: function (a, b) { return "Préparation de votre fichier : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "bibliotheque-dispositions-resultats" }
@@ -654,15 +658,28 @@
     x.href = url; x.download = setting("fileName", L.file) + "-" + stamp + ".csv"; document.body.appendChild(x); x.click(); x.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
   }
+  // Three steps, applied only as far as needed to keep the file within the row limit (downloadMax):
+  //   1. every matching provision as its own row, unchanged;
+  //   2. else, provisions of the same agreement, provision type and PDF page merged into one row
+  //      (clause texts joined with a blank line in instance order, instance numbers listed "1, 2");
+  //   3. else, provisions of the same agreement and provision type merged across pages into one row,
+  //      with every page number listed ("4, 39, 55") and the link to the first page.
+  // The dashboard itself is never changed. downloadReadMax caps how many rows the browser reads at all.
+  var CT = 8, CI = 9, CP = 10, CL = 11;   // Clause text, Clause instance number, PDF page number, Agreement link
+  function num(x) { var n = parseFloat(x); return isNaN(n) ? Infinity : n; }
+  function joinNonEmpty(xs, sep) { return xs.filter(function (x) { return x !== ""; }).join(sep); }
+  function byPageInst(x, y) { return num(x[2]) - num(y[2]) || num(x[0]) - num(y[0]); }
   function download() {
     var b = $("dlb"); if (b.getAttribute("aria-disabled") === "true") return;
     if (!R.dlSheet) return downloadOld();
     var max = parseInt(setting("downloadMax", "200000"), 10) || 200000;
+    var readMax = parseInt(setting("downloadReadMax", "500000"), 10) || 500000;
     var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;
     var pause = parseInt(setting("downloadPause", "250"), 10) || 0;
     var prog = $("dlp");
     b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
     var reader = null, gate = null;
+    function tooBig(msg) { $("cnt").textContent = L.showing(R.rows.length) + " " + msg; say(msg); }
     // The Download data sheet returns no rows unless the hidden parameter "Download active" is 1, so the
     // dashboard never computes it on load. Turn it on only while reading, then off again.
     param(setting("downloadParam", "Download active")).then(function (p) {
@@ -673,11 +690,11 @@
     }).then(function (rd) {
       reader = rd;
       var total = rd.totalRowCount;
-      if (total > max) { var msg = L.dlTooBig(total, max); $("cnt").textContent = L.showing(R.rows.length) + " " + msg; say(msg); return; }
-      // line 1: today's date and when the data was last refreshed (column "Last updated", if the sheet has one)
-      var parts = ["\ufeff", "", "\r\n" + DL_COLS.map(function (c) { return csv(c[0]); }).join(",")], idx = null, done = 0, upd = null, ui = -1;
+      if (total > readMax) { tooBig(L.dlTooBig(total, readMax)); return; }
+      var tier = total <= max ? 1 : 2;
+      var parts = ["﻿", "", "\r\n" + DL_COLS.map(function (c) { return csv(c[0]); }).join(",")], idx = null, done = 0, upd = null, ui = -1;
       var dates = DL_COLS.map(function (c) { return !!DL_DATES[norm(c[0])]; });
-      var CT = 8, CI = 9, groups = new Map();   // Clause text, Clause instance number
+      var groups = new Map(), pageRows = 0;   // agreement + provision type -> { v, items: [instance, text, page, link] }
       function line(v) { return v.map(csv).join(","); }
       prog.hidden = false; prog.textContent = L.dlProg(0, total);
       function page(i) {
@@ -685,42 +702,65 @@
         return rd.getPageAsync(i).then(function (t) {
           if (!idx) {
             idx = dlIndex(t.columns);
-            t.columns.forEach(function (c, i) { if (norm(c.fieldName) === "last updated") ui = i; });
+            t.columns.forEach(function (c, k) { if (norm(c.fieldName) === "last updated") ui = k; });
           }
           if (ui >= 0) t.data.forEach(function (row) { var d = toDate(row[ui]); if (d && (!upd || d > upd)) upd = d; });
-          // Rows of the same agreement, provision type and PDF page are merged into one: clause texts joined
-          // with a blank line in instance order, instance numbers listed ("1, 2"). Grouped by key, so the
-          // merge does not depend on the order Tableau returns rows in; groups keep first-seen order.
+          var out = [];
           t.data.forEach(function (row) {
             var v = idx.map(function (k, j) { return k < 0 ? "" : dlValue(row[k], dates[j]); });
-            var key = v.filter(function (x, j) { return j !== CT && j !== CI; }).join("\u0001");
+            if (tier === 1) { out.push(line(v)); return; }
+            // grouped by key, so merging does not depend on the order Tableau returns rows in
+            var key = v.filter(function (x, j) { return j !== CT && j !== CI && j !== CP && j !== CL; }).join("\u0001");
             var g = groups.get(key);
-            if (!g) { g = { v: v, items: [] }; groups.set(key, g); }
-            g.items.push([v[CI], v[CT]]);
+            if (!g) { g = { v: v, items: [], pages: {} }; groups.set(key, g); }
+            var pk = v[CP] + "\u0001" + v[CL];
+            if (!g.pages[pk]) { g.pages[pk] = 1; pageRows++; }
+            g.items.push([v[CI], v[CT], v[CP], v[CL]]);
           });
+          if (out.length) parts.push("\r\n" + out.join("\r\n"));
           done += t.data.length; prog.textContent = L.dlProg(done, total);
           // a short pause between pages so a large download doesn't flood Tableau Cloud with requests
           return new Promise(function (ok) { setTimeout(ok, pause); }).then(function () { return page(i + 1); });
         });
       }
       return page(0).then(function () {
-        var out = [];
-        groups.forEach(function (g) {
-          g.items.sort(function (x, y) { return (Number(x[0]) || 0) - (Number(y[0]) || 0); });
-          var v = g.v.slice();
-          v[CI] = g.items.map(function (x) { return x[0]; }).filter(function (x) { return x !== ""; }).join(", ");
-          v[CT] = g.items.map(function (x) { return x[1]; }).filter(function (x) { return x !== ""; }).join("\n\n");
-          out.push(line(v));
-          if (out.length >= 5000) { parts.push("\r\n" + out.join("\r\n")); out = []; }
-        });
-        if (out.length) parts.push("\r\n" + out.join("\r\n"));
-        groups = null;
+        if (tier > 1) {
+          if (pageRows > max) tier = 3;
+          if (tier === 3 && groups.size > max) { tooBig(L.dlBig); return "stop"; }
+          var out = [];
+          function flush(force) { if (out.length && (force || out.length >= 5000)) { parts.push("\r\n" + out.join("\r\n")); out = []; } }
+          function merged(v, items, pages, link) {
+            var r = v.slice();
+            r[CI] = joinNonEmpty(items.map(function (x) { return x[0]; }), ", ");
+            r[CT] = joinNonEmpty(items.map(function (x) { return x[1]; }), "\n\n");
+            r[CP] = pages; r[CL] = link;
+            out.push(line(r)); flush(false);
+          }
+          groups.forEach(function (g) {
+            g.items.sort(byPageInst);
+            if (tier === 3) {
+              var seen = {}, pages = [];
+              g.items.forEach(function (x) { if (x[2] !== "" && !seen[x[2]]) { seen[x[2]] = 1; pages.push(x[2]); } });
+              merged(g.v, g.items, pages.join(", "), g.items[0][3]);
+            } else {
+              var run = [];
+              g.items.forEach(function (x, k) {
+                run.push(x);
+                var nx = g.items[k + 1];
+                if (!nx || nx[2] !== x[2] || nx[3] !== x[3]) { merged(g.v, run, x[2], x[3]); run = []; }
+              });
+            }
+          });
+          flush(true);
+          groups = null;
+        }
         // last update: a "Last updated" column if the sheet has one, else the data source's extract refresh time
         return upd ? null : R.dlSheet.getDataSourcesAsync().then(function (ds) {
           ds.forEach(function (d) { var x = d.extractUpdateTime ? new Date(d.extractUpdateTime) : null; if (x && !isNaN(x) && (!upd || x > upd)) upd = x; });
         }).catch(function () {});
-      }).then(function () {
-        parts[1] = csv(L.dlToday(longDate(new Date()), upd ? longDate(upd) : ""));
+      }).then(function (stop) {
+        if (stop === "stop") return;
+        parts[1] = csv(L.dlToday(longDate(new Date()), upd ? longDate(upd) : "") + (tier > 1 ? " " + L.dlTier[tier] : ""));
         save(parts); say(L.dlDone);
       });
     }).catch(function (e) { if (window.console) console.error(e); say(L.dlFail); }).then(function () {
