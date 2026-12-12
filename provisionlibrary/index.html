@@ -154,8 +154,14 @@
   /* agreement: grey block, details in two columns, provisions as white cards with the ODS card shadow */
   .card { background: var(--grey); border-radius: 4px; padding: 16px 16px 16px; margin: 0 0 32px; }
   .head { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin: 0 0 22px; font-size: 16px; line-height: 29px; }
-  .head p { margin: 0; overflow-wrap: anywhere; }
+  .head dl { margin: 0; }
+  .head .kv { margin: 0; overflow-wrap: anywhere; }
+  .head dt { display: inline; font-weight: 700; }
+  .head dd { display: inline; margin: 0; }
   .provs { list-style: none; margin: 0; padding: 0; }
+  .prov h4 { margin: 0; font: inherit; font-weight: 400; }
+  #rh:focus { outline: none; }
+  #rh:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .prov { display: flow-root; background: #fff; border-radius: 4px; box-shadow: 0 3px 8px 1px rgba(0,0,0,.4); margin: 0 0 16px; font-size: 16px; line-height: 25.6px; }
   .prov a, .prov b { display: block; padding: 20px 24px 8px; font-weight: 400; }
   .prov a { width: fit-content; }
@@ -263,10 +269,10 @@
   <section id="res" class="res" hidden aria-labelledby="rh">
     <hr class="hr">
     <div class="rtop">
-      <div><h2 id="rh"></h2><p class="count" id="cnt" aria-live="polite"></p><p class="count" id="dlp" hidden></p><div id="dlparts" class="dlparts" hidden></div></div>
+      <div><h2 id="rh"></h2><p class="count" id="cnt"></p><p class="count" id="dlp" hidden></p><div id="dlparts" class="dlparts" hidden></div></div>
       <button class="btn secondary" id="dlb" type="button" hidden></button>
     </div>
-    <div id="list"></div>
+    <div id="list" aria-live="off"></div>
     <nav class="pager" id="pg" hidden></nav>
   </section>
   <span id="status" class="sr-only" role="status" aria-live="polite"></span>
@@ -308,7 +314,7 @@
           none: "No agreements match your search and filters. Try fewer words or remove a filter.",
           tu: "Union", period: "Agreement period", rat: "Ratification date", ind1: "Industry", act: "Legislation act",
           showAll: function (n) { return "Show all (" + n.toLocaleString("en-CA") + ")"; }, fewer: "Show fewer",
-          open: "Open collective agreement", newTab: " (opens in a new tab)",
+          open: "Open collective agreement", newTab: " (opens in a new tab)", pages: "Results pages",
           prev: "Previous", next: "Next", pageOf: function (a, b) { return "Page " + a + " of " + b; },
           dl: "Download results (CSV)", dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
           dlFail: "The download could not be completed. Please try again.", dlBig: "Too many provisions to download at once. Narrow your search, then try again.",
@@ -347,7 +353,7 @@
           none: "Aucune convention ne correspond à votre recherche et à vos filtres.",
           tu: "Syndicat", period: "Durée de la convention", rat: "Date de ratification", ind1: "Industrie", act: "Loi",
           showAll: function (n) { return "Tout afficher (" + n.toLocaleString("fr-CA") + ")"; }, fewer: "Afficher moins",
-          open: "Ouvrir la convention collective", newTab: " (s’ouvre dans un nouvel onglet)",
+          open: "Ouvrir la convention collective", newTab: " (s’ouvre dans un nouvel onglet)", pages: "Pages de résultats",
           prev: "Précédent", next: "Suivant", pageOf: function (a, b) { return "Page " + a + " de " + b; },
           dl: "Télécharger les résultats (CSV)", dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
           dlFail: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", dlBig: "Trop de dispositions à télécharger. Précisez votre recherche.",
@@ -756,8 +762,8 @@
     load();
   }
   function skeleton() {
-    var list = $("list"); list.textContent = ""; $("pg").hidden = true;
-    for (var i = 0; i < 2; i++) list.appendChild(el("div", "skel"));
+    var list = $("list"); list.textContent = ""; $("pg").hidden = true; list.setAttribute("aria-busy", "true");
+    for (var i = 0; i < 2; i++) { var sk = el("div", "skel"); sk.setAttribute("aria-hidden", "true"); list.appendChild(sk); }
   }
   function load() {
     var me = ++R.seq;
@@ -771,7 +777,7 @@
                  sector: pick(o, ["Sector"]), ind: pick(o, ["Industry"]), act: pick(o, ["Labour Legislation Act", "Legislation act"]),
                  link: pick(o, ["Agreement link"]), n: Number(pick(o, ["Matching provisions"])) || 0, eff: pick(o, ["Effective sort"]) };
       }).filter(function (a) { if (!a.id || seen[a.id]) return false; seen[a.id] = 1; return true; });
-      R.rows.sort(function (a, b) { return String(b.eff).localeCompare(String(a.eff)) || String(a.emp).localeCompare(String(b.emp)); });
+      R.rows.sort(function (a, b) { return String(b.eff).localeCompare(String(a.eff)) || abc(a.emp, b.emp) || abc(a.rid, b.rid); });
       return drawPage(me);
     }).catch(function () { if (me === R.seq) { $("cnt").textContent = L.dlFail; $("list").textContent = ""; } });
   }
@@ -790,7 +796,7 @@
                                          text: pick(o, ["Clause text"]), link: pick(o, ["PDF link"]) });
         });
         Object.keys(by).forEach(function (k) {
-          by[k].sort(function (a, b) { return String(a.label).localeCompare(String(b.label), undefined, { numeric: true }) || a.n - b.n; });
+          by[k].sort(function (a, b) { return abc(a.label, b.label) || a.n - b.n; });
         });
         return by;
       });
@@ -800,16 +806,16 @@
     if (R.page > pages) R.page = pages;
     var slice = R.rows.slice((R.page - 1) * R.per, R.page * R.per);
     showCount(n); $("dlb").hidden = n === 0;
-    if (!n) { var l = $("list"); l.textContent = ""; l.appendChild(el("p", "empty", L.none)); $("pg").hidden = true; return Promise.resolve(); }
+    if (!n) { var l = $("list"); l.textContent = ""; l.removeAttribute("aria-busy"); l.appendChild(el("p", "empty", L.none)); $("pg").hidden = true; say(L.none); return Promise.resolve(); }
     skeleton();
     return provsFor(slice.map(function (a) { return a.id; })).then(function (by) {
       if (me !== R.seq) return;
-      var list = $("list"); list.textContent = "";
+      var list = $("list"); list.textContent = ""; list.removeAttribute("aria-busy");
       var ul = el("ul", "agree"); ul.setAttribute("aria-label", L.results);
       slice.forEach(function (a) { var li = el("li"); li.appendChild(card(a, by[a.id] || [])); ul.appendChild(li); });
       list.appendChild(ul);
       pager(pages);
-      if (focusTop) { var h = list.querySelector(".card"); if (h) { h.tabIndex = -1; h.focus(); } window.scrollTo(0, 0); }
+      if (focusTop) { var h = $("rh"); h.tabIndex = -1; h.focus(); window.scrollTo(0, 0); }
       say(L.showing(n) + " " + L.pageOf(R.page, pages));
     });
   }
@@ -822,20 +828,28 @@
       return lang === "fr" ? (di === 1 ? "1er" : di) + " " + MONTHS.fr[mi] + " " + y : MONTHS.en[mi] + " " + di + ", " + y;
     }).replace(/ to /, lang === "fr" ? " au " : " to ");
   }
-  function kv(label, value) { var p = el("p"); p.appendChild(el("b", "", label + ": ")); p.appendChild(document.createTextNode(value || "")); return p; }
+  function kv(dl, label, value) {
+    var d = el("div", "kv"); d.appendChild(el("dt", "", label + ": ")); d.appendChild(el("dd", "", value || "")); dl.appendChild(d);
+  }
   function card(a, provs) {
-    var c = el("article", "card"); c.setAttribute("aria-label", L.rid + " " + a.rid + ", " + a.emp);
-    var head = el("div", "head"), left = el("div"), right = el("div");
-    left.appendChild(kv(L.rid, a.rid)); left.appendChild(kv(L.emp, a.emp)); left.appendChild(kv(L.tu, a.union));
-    right.appendChild(kv(L.rat, longDates(a.rat))); right.appendChild(kv(L.period, longDates(a.period))); right.appendChild(kv(L.sector, a.sector));
-    right.appendChild(kv(L.ind1, a.ind)); right.appendChild(kv(L.act, a.act));
+    // Screen readers: each agreement starts with a heading (hidden on screen, the design has none) and its
+    // details are a description list, read in the order shown: left column, then right column.
+    var c = el("article", "card"), hid = "ag-" + String(a.id).replace(/\W/g, "_");
+    var h3 = el("h3", "sr-only", (a.emp || L.emp) + ", " + L.rid + " " + a.rid); h3.id = hid; c.appendChild(h3);
+    c.setAttribute("aria-labelledby", hid);
+    var head = el("div", "head"), left = el("dl"), right = el("dl");
+    kv(left, L.rid, a.rid); kv(left, L.emp, a.emp); kv(left, L.tu, a.union);
+    kv(right, L.rat, longDates(a.rat)); kv(right, L.period, longDates(a.period)); kv(right, L.sector, a.sector);
+    kv(right, L.ind1, a.ind); kv(right, L.act, a.act);
     head.appendChild(left); head.appendChild(right); c.appendChild(head);
     var ul = el("ul", "provs"), showAll = !!R.open[a.id];
+    ul.id = "pv-" + String(a.id).replace(/\W/g, "_");
     function fill() {
       ul.textContent = "";
       (showAll ? provs : provs.slice(0, R.preview)).forEach(function (p) {
         var li = el("li", "prov");
-        if (isUrl(p.link)) li.appendChild(linkTo(p.link, p.label)); else li.appendChild(el("b", "", p.label));
+        var h4 = el("h4"); li.appendChild(h4);
+        if (isUrl(p.link)) h4.appendChild(linkTo(p.link, p.label)); else h4.appendChild(el("b", "", p.label));
         li.appendChild(el("p", showAll ? "" : "clamp", p.text));
         ul.appendChild(li);
       });
@@ -843,7 +857,7 @@
     fill(); c.appendChild(ul);
     var foot = el("div", "cfoot"), fl = el("div"), fr = el("div");
     if (provs.length > R.preview) {
-      var b = el("button", "lnk"); b.type = "button";
+      var b = el("button", "lnk"); b.type = "button"; b.setAttribute("aria-controls", ul.id);
       var lab = function () { b.textContent = showAll ? L.fewer : L.showAll(provs.length); b.insertAdjacentHTML("beforeend", ICON.chev); b.setAttribute("aria-expanded", String(showAll)); };
       lab();
       b.addEventListener("click", function () { showAll = !showAll; R.open[a.id] = showAll; fill(); lab(); });
@@ -854,7 +868,7 @@
     return c;
   }
   function pager(pages) {
-    var nav = $("pg"); nav.textContent = ""; nav.hidden = pages <= 1; nav.setAttribute("aria-label", L.pageOf(R.page, pages));
+    var nav = $("pg"); nav.textContent = ""; nav.hidden = pages <= 1; nav.setAttribute("aria-label", L.pages);
     if (pages <= 1) return;
     function btn(text, page, opts) {
       var b = el("button", opts && opts.cls, text); b.type = "button";
