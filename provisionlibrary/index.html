@@ -5,15 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Provision library</title>
 <style>
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: block;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 400; font-display: swap;
     src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: block;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 600; font-display: swap;
     src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
-  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: block;
+  @font-face { font-family: "Open Sans"; font-style: normal; font-weight: 700; font-display: swap;
     src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
-  /* Ontario Design System colours and type */
-  :root { --fs: 16px; --fs-sm: 14px; --fs-h2: 24px; --fs-h3: 19px; --ink: #1a1a1a; --sub: #4d4d4d; --line: #cccccc; --blue: #0066cc;
-          --blue-dark: #00478f; --grey: #f2f2f2; --focus: #009adb; --err: #cd0000; }
+  @font-face { font-family: "Raleway Modified"; font-style: normal; font-weight: 700; font-display: swap;
+    src: url("../fonts/raleway-modified-700.woff2") format("woff2"); }
+  /* Ontario Design System colours and type (ODS 9 tokens). Headings use Raleway Modified, body text Open Sans. */
+  :root { --fs: 16px; --fs-sm: 14px; --fs-h2: 28px; --fs-h3: 20px; --ink: #1a1a1a; --sub: #4d4d4d; --line: #cccccc; --blue: #0066cc;
+          --blue-dark: #00478f; --blue-active: #002142; --visited: #551a8b; --sec-hover: #e0f0ff; --sec-active: #c2e0ff; --grey: #f2f2f2; --focus: #009adb; --err: #cd0000; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #fff; color: var(--ink); font-family: "Open Sans", Arial, sans-serif;
     font-size: var(--fs); line-height: 1.5; }
@@ -22,13 +24,16 @@
   [hidden] { display: none !important; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  h2 { font-size: var(--fs-h2); line-height: 1.4; font-weight: 700; margin: 0 0 12px; }
-  h3 { font-size: var(--fs-h3); line-height: 1.4; font-weight: 700; margin: 0 0 6px; }
+  h2, h3, .hd { font-family: "Raleway Modified", "Open Sans", Arial, sans-serif; font-weight: 700; }
+  h2 { font-size: var(--fs-h2); line-height: 1.43; margin: 0 0 12px; }
+  h3, .hd { font-size: var(--fs-h3); line-height: 1.5; margin: 0 0 6px; }
   label, .lbl { display: block; font-weight: 700; line-height: 1.5; margin: 0 0 2px; }
   .opt { font-weight: 400; }
   .hint { display: block; color: var(--sub); font-size: var(--fs-sm); line-height: 1.5; margin: 0 0 6px; }
-  a { color: var(--blue); }
-  a:hover { color: var(--blue-dark); }
+  a { color: var(--blue); text-underline-offset: 0.12em; }
+  a:visited { color: var(--visited); }
+  a:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  a:active { color: var(--blue-active); }
   input[type=text], select { display: block; width: 100%; height: 40px; margin: 0; padding: 0 10px; border: 2px solid var(--ink);
     border-radius: 4px; background: #fff; color: var(--ink); font: inherit; }
   select { padding-right: 32px; }
@@ -40,15 +45,18 @@
     border-radius: 4px; border: 2px solid var(--blue); font-weight: 600; line-height: 1.5; }
   /* ODS primary */
   .btn.primary { background: var(--blue); color: #fff; }
-  .btn.primary:hover, .btn.primary:active { background: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.primary:active { background: var(--blue-active); border-color: var(--blue-active); }
   /* ODS secondary (white, blue outline). It keeps these colours when the mouse is off it and while busy: never grey. */
   .btn.secondary, .btn.secondary:focus, .btn.secondary[aria-disabled=true] { background: #fff; color: var(--blue); border-color: var(--blue); }
-  .btn.secondary:hover, .btn.secondary:active { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.secondary:hover { background: var(--sec-hover); color: var(--blue-dark); border-color: var(--blue-dark); }
+  .btn.secondary:active { background: var(--sec-active); color: var(--blue-active); border-color: var(--blue-active); }
   .btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
   .btn:focus-visible, .lnk:focus-visible, a:focus-visible, input[type=checkbox]:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .btn[aria-disabled=true] { cursor: progress; }
   .lnk { color: var(--blue); text-decoration: underline; background: none; border: 0; padding: 0; text-align: left; }
-  .lnk:hover { color: var(--blue-dark); }
+  .lnk:hover { color: var(--blue-dark); text-decoration-thickness: 2px; }
+  .lnk:active { color: var(--blue-active); }
   .wide { width: 100%; }
 
   /* ---------- filters panel */
@@ -96,7 +104,7 @@
   .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
   .pager button { min-width: 40px; height: 40px; padding: 0 10px; border: 2px solid var(--blue); border-radius: 4px;
     background: #fff; color: var(--blue); font-weight: 600; }
-  .pager button:hover:not([disabled]):not([aria-current]) { background: #e8f0fa; color: var(--blue-dark); border-color: var(--blue-dark); }
+  .pager button:hover:not([disabled]):not([aria-current]) { background: var(--sec-hover); color: var(--blue-dark); border-color: var(--blue-dark); }
   .pager button:focus-visible { outline: 4px solid var(--focus); outline-offset: 2px; }
   .pager button[aria-current=page] { background: var(--blue); color: #fff; cursor: default; }
   .pager button[disabled] { border-color: #ccc; color: #757575; cursor: default; }
@@ -115,7 +123,7 @@
     <div class="sec first"><label for="cat" id="lcat"></label><select id="cat"></select></div>
     <div class="sec"><label for="sub" id="lsub"></label><select id="sub"></select></div>
     <div class="sec">
-      <label for="rid" id="lrid" style="font-size:var(--fs-h3)"></label>
+      <label for="rid" id="lrid" class="hd"></label>
       <span class="hint" id="hrid"></span>
       <input id="rid" type="text" inputmode="numeric" autocomplete="off" aria-describedby="hrid erid">
       <span class="err" id="erid" role="alert"></span>
@@ -548,12 +556,21 @@
       say(L.showing(n) + " " + L.pageOf(R.page, pages));
     });
   }
+  // Ontario style for dates: write the month out ("November 25, 2026"), never 25/11/2026, which reads two ways.
+  var MONTHS = { en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+                 fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"] };
+  function longDates(v) {
+    return String(v == null ? "" : v).replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, function (all, d, m, y) {
+      var mi = Number(m) - 1, di = Number(d); if (mi < 0 || mi > 11 || di < 1 || di > 31) return all;
+      return lang === "fr" ? (di === 1 ? "1er" : di) + " " + MONTHS.fr[mi] + " " + y : MONTHS.en[mi] + " " + di + ", " + y;
+    }).replace(/ to /, lang === "fr" ? " au " : " to ");
+  }
   function kv(label, value) { var p = el("p"); p.appendChild(el("b", "", label + ": ")); p.appendChild(document.createTextNode(value || "")); return p; }
   function card(a, provs) {
     var c = el("article", "card"); c.setAttribute("aria-label", L.rid + " " + a.rid + ", " + a.emp);
     var head = el("div", "head"), left = el("div"), right = el("div");
     left.appendChild(kv(L.rid, a.rid)); left.appendChild(kv(L.emp, a.emp)); left.appendChild(kv(L.tu, a.union));
-    right.appendChild(kv(L.rat, a.rat)); right.appendChild(kv(L.period, a.period)); right.appendChild(kv(L.sector, a.sector));
+    right.appendChild(kv(L.rat, longDates(a.rat))); right.appendChild(kv(L.period, longDates(a.period))); right.appendChild(kv(L.sector, a.sector));
     right.appendChild(kv(L.ind1, a.ind)); right.appendChild(kv(L.act, a.act));
     head.appendChild(left); head.appendChild(right); c.appendChild(head);
     var ul = el("ul", "provs"), showAll = !!R.open[a.id];
@@ -799,6 +816,9 @@
     lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang]; document.documentElement.lang = lang;
     dash = tableau.extensions.dashboardContent.dashboard; E = tableau.TableauEventType; fitWidth();
     var mode = setting("mode", "results");
+    var TITLES = { en: { filters: "Filters", search: "Search", input: "Search", results: "Results" },
+                   fr: { filters: "Filtres", search: "Recherche", input: "Recherche", results: "Résultats" } };
+    document.title = (TITLES[lang][mode] || TITLES[lang].results) + (lang === "fr" ? " – Bibliothèque de dispositions" : " – Provision library");
     if (mode === "filters") initFilters(); else if (mode === "search") initSearch(); else if (mode === "input") initInput(); else initResults();
   });
 })();
