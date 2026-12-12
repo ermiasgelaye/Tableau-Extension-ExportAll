@@ -484,7 +484,8 @@
     if (E.SummaryDataChanged) R.agreeSheet.addEventListener(E.SummaryDataChanged, soon);
     else R.agreeSheet.addEventListener(E.FilterChanged, soon);
     (dash.getParametersAsync ? dash.getParametersAsync() : Promise.resolve([])).then(function (ps) {
-      ps.forEach(function (p) { p.addEventListener(E.ParameterChanged, soon); });
+      var gate = setting("downloadParam", "Download active");   // the download's own switch: not a search change
+      ps.forEach(function (p) { if (p.name !== gate) p.addEventListener(E.ParameterChanged, soon); });
     });
     b.addEventListener("click", download);
     load();
@@ -660,8 +661,15 @@
     var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;
     var prog = $("dlp");
     b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
-    var reader = null;
-    R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true }).then(function (rd) {
+    var reader = null, gate = null;
+    // The Download data sheet returns no rows unless the hidden parameter "Download active" is 1, so the
+    // dashboard never computes it on load. Turn it on only while reading, then off again.
+    param(setting("downloadParam", "Download active")).then(function (p) {
+      gate = p;
+      return p ? p.changeValueAsync(1) : null;
+    }).then(function () {
+      return R.dlSheet.getSummaryDataReaderAsync(per, { ignoreSelection: true });
+    }).then(function (rd) {
       reader = rd;
       var total = rd.totalRowCount;
       if (total > max) { var msg = L.dlTooBig(total, max); $("cnt").textContent = L.showing(R.rows.length) + " " + msg; say(msg); return; }
@@ -715,6 +723,7 @@
       });
     }).catch(function (e) { if (window.console) console.error(e); say(L.dlFail); }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
+      if (gate) gate.changeValueAsync(0).catch(function () {});
       prog.hidden = true; prog.textContent = "";
       b.setAttribute("aria-disabled", "false");
     });
