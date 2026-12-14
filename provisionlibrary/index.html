@@ -820,10 +820,42 @@
       slice.forEach(function (a) { var li = el("li"); li.appendChild(card(a, by[a.id] || [])); ul.appendChild(li); });
       list.appendChild(ul);
       pager(pages);
+      fitPage();
       if (focusTop) { var h = $("rh"); h.tabIndex = -1; h.focus(); window.scrollTo(0, 0); }
       say(L.showing(n) + " " + L.pageOf(R.page, pages));
     });
   }
+  // Fill the zone: the dashboard has a fixed height, so each page shows as many provisions per agreement as fit
+  // in it, no more (no scrolling) and no fewer (no empty space under the pager). Provisions that don't fit stay
+  // behind each card's "Show all". Set fit to 0 to always show "preview" provisions per agreement.
+  function fitPage() {
+    var all = Array.prototype.filter.call(document.querySelectorAll("#list .card"), function (c) { return c.fit; });
+    // nothing to fit, or someone opened "Show all": leave the page as they have it
+    if (!all.length || all.some(function (c) { return c.fit.open(); }) || setting("fit", "1") === "0") return;
+    var cards = all;
+    var avail = window.innerHeight;
+    function fits() { return Math.ceil($("res").getBoundingClientRect().bottom + window.scrollY) <= avail; }
+    cards.forEach(function (c) { c.fit.set(Math.min(R.preview, c.fit.total)); });
+    // too tall: take one provision at a time from the card showing the most, down to one each
+    while (!fits()) {
+      var big = cards.filter(function (c) { return c.fit.get() > 1; }).sort(function (x, y) { return y.fit.get() - x.fit.get(); })[0];
+      if (!big) return;
+      big.fit.set(big.fit.get() - 1);
+    }
+    // room left: add one provision at a time to each card in turn while the page still fits
+    var grow = cards.filter(function (c) { return c.fit.get() < c.fit.total; });
+    while (grow.length) {
+      grow = grow.filter(function (c) {
+        c.fit.set(c.fit.get() + 1);
+        if (fits()) return c.fit.get() < c.fit.total;
+        c.fit.set(c.fit.get() - 1); return false;
+      });
+    }
+  }
+  var refit = null;
+  window.addEventListener("resize", function () { clearTimeout(refit); refit = setTimeout(fitPage, 200); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitPage(); });
+
   // Ontario style for dates: write the month out ("November 25, 2026"), never 25/11/2026, which reads two ways.
   var MONTHS = { en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
                  fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"] };
@@ -847,11 +879,11 @@
     kv(right, L.rat, longDates(a.rat)); kv(right, L.period, longDates(a.period)); kv(right, L.sector, a.sector);
     kv(right, L.ind1, a.ind); kv(right, L.act, a.act);
     head.appendChild(left); head.appendChild(right); c.appendChild(head);
-    var ul = el("ul", "provs"), showAll = !!R.open[a.id];
+    var ul = el("ul", "provs"), showAll = !!R.open[a.id], shown = R.preview;
     ul.id = "pv-" + String(a.id).replace(/\W/g, "_");
     function fill() {
       ul.textContent = "";
-      (showAll ? provs : provs.slice(0, R.preview)).forEach(function (p) {
+      (showAll ? provs : provs.slice(0, shown)).forEach(function (p) {
         var li = el("li", "prov");
         var h4 = el("h4"); li.appendChild(h4);
         if (isUrl(p.link)) h4.appendChild(linkTo(p.link, p.label)); else h4.appendChild(el("b", "", p.label));
@@ -861,13 +893,17 @@
     }
     fill(); c.appendChild(ul);
     var foot = el("div", "cfoot"), fl = el("div"), fr = el("div");
-    if (provs.length > R.preview) {
-      var b = el("button", "lnk"); b.type = "button"; b.setAttribute("aria-controls", ul.id);
-      var lab = function () { b.textContent = showAll ? L.fewer : L.showAll(provs.length); b.insertAdjacentHTML("beforeend", ICON.chev); b.setAttribute("aria-expanded", String(showAll)); };
-      lab();
-      b.addEventListener("click", function () { showAll = !showAll; R.open[a.id] = showAll; fill(); lab(); });
-      fl.appendChild(b);
-    }
+    // "Show all" is there whenever some provisions are left out; how many are shown is set by fitPage().
+    var b = el("button", "lnk"); b.type = "button"; b.setAttribute("aria-controls", ul.id);
+    var lab = function () {
+      b.hidden = !showAll && provs.length <= shown;
+      b.textContent = showAll ? L.fewer : L.showAll(provs.length); b.insertAdjacentHTML("beforeend", ICON.chev); b.setAttribute("aria-expanded", String(showAll));
+    };
+    lab();
+    b.addEventListener("click", function () { showAll = !showAll; R.open[a.id] = showAll; fill(); lab(); });
+    fl.appendChild(b);
+    c.fit = { total: provs.length, open: function () { return showAll; }, get: function () { return shown; },
+              set: function (k) { shown = k; if (!showAll) fill(); lab(); } };
     if (isUrl(a.link)) { var o = linkTo(a.link, L.open); o.insertAdjacentHTML("beforeend", ICON.ext); fr.appendChild(o); }
     foot.appendChild(fl); foot.appendChild(fr); c.appendChild(foot);
     return c;
