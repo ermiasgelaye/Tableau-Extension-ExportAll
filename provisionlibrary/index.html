@@ -617,7 +617,9 @@
       return reading;
     }
     if (S) {
-      loadTypes(); loadNames();
+      // Employer and union suggestions read the whole agreement list, so wait until someone uses those boxes
+      // (focus or typing calls loadNames) instead of adding a full read to every page load.
+      loadTypes();
       S.addEventListener(E.SummaryDataChanged || E.FilterChanged, function () { stale = true; });
     }
     var spoken = null;
