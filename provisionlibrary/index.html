@@ -1052,7 +1052,7 @@
     var max = parseInt(setting("downloadMax", "100000000"), 10) || 100000000;
     var t3 = parseInt(setting("downloadTier3At", "100000000"), 10) || 100000000;
     var partRows = parseInt(setting("downloadPartRows", "200000"), 10) || 200000;
-    var per = parseInt(setting("downloadPage", "25000"), 10) || 25000;
+    var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;   // shorter requests: Tableau greys the dashboard while a long one runs
     var pause = parseInt(setting("downloadPause", "150"), 10) || 0;
     // A big download is read in slices of whole agreements (about downloadBatchRows provisions each, default 100,000): the
     // Download data sheet is filtered to one slice's File IDs at a time, so Tableau never has to prepare
