@@ -372,6 +372,22 @@
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "Resultats_recherche_dispositions" }
   };
   var L = T.en, lang = "en", dash = null, E = null;
+  // Filter lists (Provision type, category, industry, sector) only change when the data source refreshes
+  // (weekly, Sunday 3 AM). They are kept in the browser until the next Sunday 5 AM, or for one day at most,
+  // so repeat visits skip the queries over every provision row. Empty lists are never kept.
+  function keepUntil() {
+    var now = new Date(), d = new Date(now.getTime());
+    d.setHours(5, 0, 0, 0); d.setDate(d.getDate() + (7 - now.getDay()) % 7);
+    if (d <= now) d.setDate(d.getDate() + 7);
+    return Math.min(d.getTime(), now.getTime() + 864e5);
+  }
+  function kept(k) {
+    try { var o = JSON.parse(window.localStorage.getItem("provisionlibrary:" + k)); if (o && o.until > Date.now()) return o.v; } catch (e) {}
+    return null;
+  }
+  function keep(k, v) {
+    try { window.localStorage.setItem("provisionlibrary:" + k, JSON.stringify({ until: keepUntil(), v: v })); } catch (e) {}
+  }
   function setting(k, d) { var v = tableau.extensions.settings.get(k); return (v == null || v === "") ? d : v; }
   function say(m) { var s = $("status"); s.textContent = ""; setTimeout(function () { s.textContent = m; }, 60); }
   function fitWidth() { document.body.classList.toggle("narrow", window.innerWidth < 560); }
@@ -473,7 +489,11 @@
     function read() {
       return Promise.all([S.getFiltersAsync(), Promise.all(Object.keys(P).map(function (k) { return param(P[k]); }))]).then(function (r) {
         var fs = r[0]; Object.keys(P).forEach(function (k, i) { params[k] = r[1][i]; });
-        var dp = doms ? Promise.resolve(doms) : Promise.all([domain(fs, F.type), domain(fs, F.cat), domain(fs, F.ind), domain(fs, F.sec)]).then(function (d) {
+        var key = "lists:" + [F.type, F.cat, F.ind, F.sec].join("|"), hit = doms ? null : kept(key);
+        var dp = doms ? Promise.resolve(doms) : (hit ? Promise.resolve(hit) : Promise.all([domain(fs, F.type), domain(fs, F.cat), domain(fs, F.ind), domain(fs, F.sec)]).then(function (d) {
+          if (d[0].length && d[2].length && d[3].length) { keep(key, d); keep("types:" + F.type, d[0]); }
+          return d;
+        })).then(function (d) {
           pairs = d[0].map(function (t) { var i = t.indexOf(" - "); return i < 0 ? [t, "General"] : [t.slice(0, i).trim(), t.slice(i + 3).trim()]; });
           var cats = d[1]; if (!cats.length) pairs.forEach(function (p) { if (cats.indexOf(p[0]) < 0) cats.push(p[0]); });
           doms = { cats: cats.sort(abc), ind: d[2], sec: d[3] };
@@ -597,11 +617,16 @@
     }
     function loadTypes() {
       if (!S) return;
+      var tf = setting("typeField", "Provision type"), hit = kept("types:" + tf);
+      if (hit) { hit.forEach(function (v) { add(0, v); }); return; }   // the filter panel already read this list
       S.getFiltersAsync().then(function (fs) {
-        var f = fs.filter(function (x) { return x.fieldName === setting("typeField", "Provision type"); })[0];
+        var f = fs.filter(function (x) { return x.fieldName === tf; })[0];
         return f ? f.getDomainAsync(tableau.FilterDomainType.Database) : null;
       }).then(function (d) {
-        if (d) d.values.forEach(function (x) { add(0, x.formattedValue); });
+        if (!d) return;
+        var vs = d.values.map(function (x) { return x.formattedValue; });
+        vs.forEach(function (v) { add(0, v); });
+        if (vs.length) keep("types:" + tf, vs.filter(function (v) { return v && v !== "Null"; }).sort(abc));
       }).catch(function () {});
     }
     function loadNames() {
