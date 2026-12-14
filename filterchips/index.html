@@ -412,12 +412,22 @@
     defs.forEach(function (d) { if (d.type === "years") names.push(d.from, d.to); else if (d.type === "param") names.push(d.param); });
     // listen to every parameter the dropdowns and year boxes use; find the sheet of each dropdown filter once
     var fdefs = defs.filter(function (d) { return d.type === "filter"; });
-    return Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); })
-      .concat(fdefs.map(function (d) { return findSheet(d).catch(function () { return null; }); })))
-      .then(function (ps) {
-        ps.slice(0, names.length).forEach(function (p) { if (p) p.addEventListener(tableau.TableauEventType.ParameterChanged, soon); });
-        return readAll().then(draw);
-      });
+    // Parameter chips (years, searches, Relationship ID) are drawn as soon as the parameters are read. Dropdown
+    // filter chips need the sheet's filters, which Tableau only answers once that sheet's query has finished, so
+    // they are added when it is ready. They come last in the settings, so the chips already shown don't move.
+    var pdefs = defs.filter(function (d) { return d.type !== "filter"; });
+    var found = Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); }))
+      .then(function (ps) { ps.forEach(function (p) { if (p) p.addEventListener(tableau.TableauEventType.ParameterChanged, soon); }); });
+    var first = found.then(function () { return params(); }).then(function (res) {
+      var P = {}; (res || []).forEach(function (p) { if (p) P[p.name] = p; });
+      var out = [];
+      pdefs.forEach(function (d) { try { out = out.concat(d.type === "years" ? readYears(d, P) : readParam(d, P)); } catch (e) {} });
+      if (!full) draw(out);
+    }).catch(function () {});
+    var full = false;
+    return Promise.all([found].concat(fdefs.map(function (d) { return findSheet(d).catch(function () { return null; }); })))
+      .then(function () { return readAll(); })
+      .then(function (c) { full = true; return first.then(function () { draw(c); }); });
   }).catch(function () { wrap.classList.add("shown"); });
 })();
 </script>
