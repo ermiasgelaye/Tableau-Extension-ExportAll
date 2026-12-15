@@ -61,6 +61,7 @@
     document.documentElement.lang = lang;
     p.textContent = "";
     var before = get("before", ""), text = get("text", ""), after = get("after", ""), url = safeUrl(get("url", ""));
+    document.title = (lang === "fr" ? "Lien : " : "Link: ") + (text || (lang === "fr" ? "lien" : "link"));
     if (before) p.appendChild(document.createTextNode(before));
     if (text) {
       var el;
