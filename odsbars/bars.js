@@ -126,10 +126,17 @@
       var used = G.reduce(function (a, g) { return a + (narrow ? labelH(g) + nS * pitch : Math.max(nS * pitch, g.lines * lineH)); }, 0);
       return { used: used, gap: Math.floor((avail - used) / Math.max(1, G.length - 1)) };
     };
-    var rowH = 20, f = fits(rowH);
-    if (f.gap < 14) { rowH = 19; f = fits(rowH); }
-    var barH = rowH - 6;
-    var gGap = Math.min(48, Math.max(14, f.gap));
+    // bars 18 px on a 22 px pitch when there is room; in a short frame (phone) the pitch and the
+    // gaps between groups shrink step by step so the whole chart fits its box without scrolling
+    // (gaps go down to 6 px first, then the pitch down to 18 px so two value labels never overlap)
+    var rowH = 22, f = fits(rowH), gMin = 14;
+    if (f.gap < gMin) gMin = 6;
+    while (rowH > 18 && f.gap < gMin) { rowH--; f = fits(rowH); }
+    // a tall box: bars grow a little (up to 20 px) before the groups move further apart
+    while (rowH < 24 && fits(rowH + 1).gap >= 48) { rowH++; f = fits(rowH); }
+    var barH = rowH - 4;
+    // the leftover height is shared between the groups, so the chart fills its box top to bottom
+    var gGap = Math.max(f.gap >= gMin ? gMin : 2, f.gap);
     var y = 0, html = [];
     G.forEach(function (g, gi) {
       var rowsH = nS * rowH + (nS - 1) * rowGap;
