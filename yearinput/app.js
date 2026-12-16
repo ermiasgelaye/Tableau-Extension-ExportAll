@@ -1,0 +1,129 @@
+(function () {
+  "use strict";
+  var input = document.getElementById("year");
+  var lbl = document.getElementById("lbl");
+  var hint = document.getElementById("hint");
+  var status = document.getElementById("status");
+  var errEl = document.getElementById("err");
+  var param = null, current = "", min = null, max = null, lang = "en";
+  // setting "blank" = "min" (a From box) or "max" (a To box): the box is empty when the year is at that end of
+  // the range, which means "no limit"; emptying the box puts the year back at that end.
+  var blank = "";
+
+  var T = {
+    en: {
+      hint: function (a, b) { return "Type a year from " + a + " to " + b + ", then press Enter."; },
+      bad: function (a, b) { return "Enter a year from " + a + " to " + b + "."; },
+      set: function (v) { return "Year set to " + v + "."; },
+      missing: "Year filter is not available.",
+      any: "Leave blank for any year.",
+      cleared: "Year cleared."
+    },
+    fr: {
+      hint: function (a, b) { return "Entrez une année de " + a + " à " + b + ", puis appuyez sur Entrée."; },
+      bad: function (a, b) { return "Entrez une année de " + a + " à " + b + "."; },
+      set: function (v) { return "Année réglée à " + v + "."; },
+      missing: "Le filtre d’année n’est pas disponible.",
+      any: "Laissez vide pour toutes les années.",
+      cleared: "Année effacée."
+    }
+  };
+
+  function setting(key, fallback) {
+    var v = tableau.extensions.settings.get(key);
+    if (v === undefined || v === null || v === "") return fallback;
+    try { var p = JSON.parse(v); if (typeof p === "string" || typeof p === "number") return String(p); } catch (e) {}
+    return v;
+  }
+  function say(msg) { status.textContent = ""; setTimeout(function () { status.textContent = msg; }, 50); }
+  function setErr(on) {
+    var m = on ? (lang === "fr" ? "Erreur : " : "Error: ") + T[lang].bad(min, max) : "";
+    errEl.textContent = m;
+    if (on) { input.setAttribute("aria-invalid", "true"); input.title = m; say(m); }
+    else { input.removeAttribute("aria-invalid"); input.title = rangeTitle(); }
+  }
+  function rangeTitle() { return min !== null && max !== null ? T[lang].bad(min, max) : ""; }
+  function asYear(v) { return String(v == null ? "" : v).replace(/[^0-9]/g, ""); }
+  function blankAt() { return blank === "min" ? min : blank === "max" ? max : null; }
+  function show(v) {
+    current = asYear(v);
+    var b = blankAt();
+    if (b !== null && current !== "" && Number(current) === b) current = "";
+    if (document.activeElement !== input) input.value = current;
+  }
+
+  function commit() {
+    if (!param) return;   // Tableau has not handed over the parameter (still opening, or it is missing)
+    var raw = input.value.trim();
+    if (raw === current) { setErr(false); return; }
+    if (raw === "" && blankAt() !== null) {
+      setErr(false);
+      current = "";   // one call even when Enter, change and blur all ask for it
+      param.changeValueAsync(blankAt()).then(function (p) {
+        show(p && p.currentValue ? p.currentValue.value : blankAt()); say(T[lang].cleared);
+      }).catch(function () { input.value = current; });
+      return;
+    }
+    var n = Number(raw);
+    var ok = /^[0-9]{4}$/.test(raw) && (min === null || n >= min) && (max === null || n <= max);
+    if (!ok) {
+      // keep the wrong year in the box, in red, until it is fixed (Esc or leaving the box puts the year in use back)
+      if (document.activeElement === input) setErr(true);
+      else { input.value = current; setErr(false); say((lang === "fr" ? "Erreur : " : "Error: ") + T[lang].bad(min, max)); }
+      return;
+    }
+    setErr(false);
+    param.changeValueAsync(n).then(function (p) {
+      show(p && p.currentValue ? p.currentValue.value : n);
+      say(T[lang].set(current));
+    }).catch(function () {
+      input.value = current;
+      say(T[lang].bad(min, max));
+    });
+  }
+
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); commit(); }
+    else if (e.key === "Escape") { input.value = current; setErr(false); }
+  });
+  input.addEventListener("input", function () {
+    // as soon as the typing makes a good year (or the box is being retyped), the red state goes
+    if (input.getAttribute("aria-invalid") === "true") {
+      var v = input.value.trim(), n = Number(v);
+      if (v.length < 4 || (/^[0-9]{4}$/.test(v) && (min === null || n >= min) && (max === null || n <= max))) setErr(false);
+    }
+  });
+  input.addEventListener("change", commit);
+  input.addEventListener("blur", function () {
+    if (!input.value.trim() && blankAt() !== null) { commit(); return; }
+    if (!input.value.trim() || input.getAttribute("aria-invalid") === "true") { input.value = current; setErr(false); }
+  });
+
+  var field = document.querySelector(".field");
+  // show the year only once Open Sans is ready (preloaded above; at most 0.7 s), so text never redraws from Arial to Open Sans on screen
+  var fontReady = (document.fonts && document.fonts.load) ? Promise.race([document.fonts.load("21.333px 'Open Sans'"), new Promise(function (r) { setTimeout(r, 700); })]).catch(function () {}) : Promise.resolve();
+  tableau.extensions.initializeAsync().then(function () {
+    lang = setting("lang", "en") === "fr" ? "fr" : "en";
+    document.documentElement.lang = lang;
+    if (setting("border", "0") === "1") document.body.classList.add("bordered");
+    var label = setting("label", lang === "fr" ? "Année" : "Year");
+    lbl.textContent = label;
+    document.title = (lang === "fr" ? "Case année : " : "Year box: ") + label;
+    var name = setting("param", "");
+    blank = setting("blank", "");
+    return tableau.extensions.dashboardContent.dashboard.findParameterAsync(name).then(function (p) {
+      if (!p) { say(T[lang].missing); return; }
+      param = p;
+      var av = p.allowableValues;
+      if (av && av.minValue) min = Number(av.minValue.value);
+      if (av && av.maxValue) max = Number(av.maxValue.value);
+      if (min !== null && max !== null) { hint.textContent = T[lang].hint(min, max) + (blankAt() !== null ? " " + T[lang].any : ""); input.title = rangeTitle(); }
+      show(p.currentValue.value);
+      input.disabled = false;
+      fontReady.then(function () { field.classList.add("shown"); });
+      p.addEventListener(tableau.TableauEventType.ParameterChanged, function (ev) {
+        ev.getParameterAsync().then(function (np) { show(np.currentValue.value); });
+      });
+    });
+  }).catch(function () { say(T[lang].missing); }).then(function () { fontReady.then(function () { field.classList.add("shown"); }); });
+})();
