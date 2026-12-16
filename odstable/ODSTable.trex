@@ -10,6 +10,9 @@
       <url>https://ermiasgelaye.github.io/Tableau-Extension-ExportAll/odstable/</url>
     </source-location>
     <icon/>
+    <permissions>
+      <permission>full data</permission>
+    </permissions>
   </worksheet-extension>
   <resources>
     <resource id="name">
