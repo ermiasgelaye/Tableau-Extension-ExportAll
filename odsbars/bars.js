@@ -15,6 +15,7 @@
   var ctx = document.createElement("canvas").getContext("2d");
   function textW(t, f) { ctx.font = f || FONT; return ctx.measureText(t).width; }
   function key(s) { return String(s || "").replace(/^(SUM|AGG|ATTR|MIN|MAX|AVG|CNT|CNTD|COUNT)\((.*)\)$/i, "$2").trim().toLowerCase(); }
+  function safeColor(c) { return typeof c === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c.trim()) ? c.trim() : null; }
   function parse(s) { try { return JSON.parse(s || "{}") || {}; } catch (e) { return {}; } }
   function pctFmt(v) {
     return new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
@@ -49,7 +50,7 @@
       // series: the fields named in the settings, else every number column in order
       var series = cfg.series.length ? cfg.series.map(function (s, si) {
         var idx = byKey[key(s.field)]; if (idx == null) idx = nums[si];
-        return { idx: idx, label: s.label || (idx != null ? cols[idx].fieldName : ""), color: s.color || ["#8cc5e3", "#0053b8"][si % 2] };
+        return { idx: idx, label: s.label || (idx != null ? cols[idx].fieldName : ""), color: safeColor(s.color) || ["#8cc5e3", "#0053b8"][si % 2] };
       }) : nums.map(function (idx, si) { return { idx: idx, label: cols[idx].fieldName.replace(/^\w+\((.*)\)$/, "$1"), color: ["#8cc5e3", "#0053b8"][si % 2] }; });
       var tips = cfg.tips.map(function (t) {
         return { label: t.label, idx: (t.fields || []).map(function (f) { var i = byKey[key(f)]; return i == null ? -1 : i; }) };

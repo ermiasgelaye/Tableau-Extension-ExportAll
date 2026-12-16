@@ -1,0 +1,328 @@
+(function () {
+  "use strict";
+  // "Applied filters (N)" row: one chip for every filter the reader has set, with a Reset link.
+  // Settings (set in the workbook):
+  //   lang     "en" | "fr"
+  //   filters  JSON list, in page order, of
+  //            { "type": "years", "label": "...", "from": "<param>", "to": "<param>" }   blank = range min / max
+  //            { "type": "param", "label": "...", "param": "<param>", "all": "All" }
+  //            { "type": "filter", "label": "...", "field": "<field>", "sheet": "<worksheet or empty>" }
+  var T = {
+    en: { head: function (n) { return "Applied filters (" + n + ")"; }, reset: "Reset filters",
+          none: "No filters applied.", sep: ": ",
+          later: function (a) { return a + " or later"; }, earlier: function (b) { return b + " or earlier"; },
+          range: function (a, b) { return a === b ? String(a) : a + " to " + b; },
+          many: function (n) { return n + " selected"; },
+          remove: function (t) { return "Remove filter: " + t; },
+          removed: function (t, n) { return "Filter removed: " + t + ". " + n + (n === 1 ? " filter" : " filters") + " applied."; },
+          cleared: "All filters removed.",
+          more: function (n) { return "+" + n + " more"; }, moreSr: function (n) { return "Show all filters (" + n + " more)"; },
+          fewer: "Show fewer", shownAll: "All filters shown.", shownFew: "Showing fewer filters.",
+          inline: function (n) { return n + (n === 1 ? " more filter is" : " more filters are") + " shown above the search results."; } },
+    fr: { head: function (n) { return "Filtres appliqués (" + n + ")"; }, reset: "Réinitialiser les filtres",
+          none: "Aucun filtre appliqué.", sep: " : ",
+          later: function (a) { return a + " ou après"; }, earlier: function (b) { return b + " ou avant"; },
+          range: function (a, b) { return a === b ? String(a) : "de " + a + " à " + b; },
+          many: function (n) { return n + " sélectionnés"; },
+          remove: function (t) { return "Retirer le filtre : " + t; },
+          removed: function (t, n) { return "Filtre retiré : " + t + ". " + n + (n <= 1 ? " filtre appliqué." : " filtres appliqués."); },
+          cleared: "Tous les filtres ont été retirés.",
+          more: function (n) { return "+" + n + " de plus"; }, moreSr: function (n) { return "Afficher tous les filtres (" + n + " de plus)"; },
+          fewer: "Afficher moins", shownAll: "Tous les filtres sont affichés.", shownFew: "Moins de filtres affichés.",
+          inline: function (n) { return n + (n === 1 ? " autre filtre est affiché" : " autres filtres sont affichés") + " au-dessus des résultats de recherche."; } }
+  };
+  var MANY = 3;   // more values than this in one dropdown: one chip "Employer: 5 selected"
+  var $ = function (id) { return document.getElementById(id); };
+  var wrap = $("wrap"), h = $("h"), reset = $("reset"), list = $("list"), none = $("none"), status = $("status");
+  var lang = "en", L = T.en, defs = [], dash = null, chips = [], busy = false, again = false, timer = null, focusAfter = null;
+
+  function setting(k, d) { var v = tableau.extensions.settings.get(k); return (v == null || v === "") ? d : v; }
+  function say(m) { status.textContent = ""; setTimeout(function () { status.textContent = m; }, 60); }
+  function num(p) { return Number(String(p.currentValue.value).replace(/[^0-9.-]/g, "")); }
+  function bound(p, k) { var av = p.allowableValues; return av && av[k] ? Number(av[k].value) : null; }
+
+  // ---------- read what is applied
+  // One refresh = one call for all the parameters + one call per worksheet that holds a dropdown filter,
+  // sent together (not one call per filter, one after another), so the chips follow a change sooner.
+  function readYears(d, P) {
+    var f = P[d.from], t = P[d.to];
+    if (!f || !t) return [];
+    var a = num(f), b = num(t), lo = bound(f, "minValue"), hi = bound(t, "maxValue");
+    var hasA = lo === null || a > lo, hasB = hi === null || b < hi;
+    if (!hasA && !hasB) return [];
+    var txt = hasA && hasB ? L.range(a, b) : hasA ? L.later(a) : L.earlier(b);
+    function clear() {
+      var p = [];
+      if (hasA && lo !== null) p.push(f.changeValueAsync(lo));
+      if (hasB && hi !== null) p.push(t.changeValueAsync(hi));
+      return Promise.all(p);
+    }
+    return [{ text: d.label + L.sep + txt, clear: clear, all: clear, def: d }];
+  }
+  function readParam(d, P) {
+    var p = P[d.param];
+    if (!p || String(p.currentValue.value) === d.all) return [];
+    function clear() { return p.changeValueAsync(d.all); }
+    return [{ text: d.label + L.sep + p.currentValue.formattedValue, clear: clear, all: clear, def: d }];
+  }
+  var watched = [];
+  function findSheet(d) {
+    if (d.ws) return Promise.resolve(d.ws);
+    var sheets = dash.worksheets, own = sheets.filter(function (w) { return d.sheet && w.name === d.sheet; })[0];
+    var order = own ? [own].concat(sheets.filter(function (w) { return w !== own; })) : sheets.slice(), i = 0;
+    function next() {
+      if (i >= order.length) return null;
+      var ws = order[i++];
+      return ws.getFiltersAsync().then(function (fs) {
+        if (fs.some(function (x) { return x.fieldName === d.field; })) {
+          d.ws = ws;
+          if (watched.indexOf(ws) < 0) {   // one listener per sheet
+            watched.push(ws);
+            ws.addEventListener(tableau.TableauEventType.FilterChanged, function (ev) {
+              if (defs.some(function (x) { return x.ws === ws && x.field === ev.fieldName; })) soon();
+            });
+          }
+          return ws;
+        }
+        return next();
+      });
+    }
+    return next();
+  }
+  function readFilter(d, fs) {
+    var ws = d.ws, f = (fs || []).filter(function (x) { return x.fieldName === d.field; })[0];
+    if (!ws || !f || f.isAllSelected || f.isExcludeMode) return [];
+    var av = f.appliedValues || [];
+    if (!av.length) return [];
+    function clearAll() { return ws.clearFilterAsync(d.field); }
+    if (av.length > MANY) return [{ text: d.label + L.sep + L.many(av.length), clear: clearAll, all: clearAll, def: d }];
+    return av.map(function (v) {
+      return { def: d, all: clearAll, text: d.label + L.sep + v.formattedValue, clear: function () {
+        var rest = av.filter(function (x) { return x !== v; }).map(function (x) { return x.value; });
+        return rest.length ? ws.applyFilterAsync(d.field, rest, tableau.FilterUpdateType.Replace) : clearAll();
+      } };
+    });
+  }
+  function params() {
+    if (dash.getParametersAsync) return dash.getParametersAsync();
+    var names = [];
+    defs.forEach(function (d) { if (d.type === "years") names.push(d.from, d.to); else if (d.type === "param") names.push(d.param); });
+    return Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); }));
+  }
+  function readAll() {
+    var sheets = [];
+    defs.forEach(function (d) { if (d.type === "filter" && d.ws && sheets.indexOf(d.ws) < 0) sheets.push(d.ws); });
+    return Promise.all([params().catch(function () { return []; })].concat(sheets.map(function (ws) {
+      return ws.getFiltersAsync().catch(function () { return []; });
+    }))).then(function (res) {
+      var P = {}; (res[0] || []).forEach(function (p) { if (p) P[p.name] = p; });
+      var out = [];
+      defs.forEach(function (d) {
+        try {
+          out = out.concat(d.type === "years" ? readYears(d, P) : d.type === "param" ? readParam(d, P)
+                           : readFilter(d, res[1 + sheets.indexOf(d.ws)]));
+        } catch (e) {}
+      });
+      return out;
+    });
+  }
+
+  // ---------- draw
+  var X = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>';
+  // look "ods": the Ontario Design System icons (close, dropdown arrow)
+  var X_ODS = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4z"/></svg>';
+  var ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7.965 10a.4.4 0 0 0-.37.247.4.4 0 0 0 .087.436l4.035 4.035a.4.4 0 0 0 .566 0l4.035-4.035a.4.4 0 0 0 .087-.436.4.4 0 0 0-.37-.247h-8.07z"/></svg>';
+  var ods = false;
+  var drawn = null;
+  function draw(c) {
+    chips = c;
+    var n = c.length, key = c.map(function (x) { return x.text; }).join("\n");
+    // same chips as on screen: nothing to redraw (keeps keyboard focus where it is)
+    if (key === drawn && focusAfter === null) return;
+    drawn = key;
+    var act = document.activeElement, was = Array.prototype.indexOf.call(list.querySelectorAll(".chip"), act);
+    if (focusAfter === null && was >= 0) focusAfter = was;
+    h.textContent = L.head(n);
+    reset.hidden = n === 0;
+    none.hidden = n !== 0; list.hidden = n === 0;
+    list.textContent = "";
+    c.forEach(function (ch, i) {
+      var li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.setAttribute("aria-label", L.remove(ch.text)); b.title = L.remove(ch.text);
+      var s = document.createElement("span"); s.className = "t"; s.textContent = ch.text;
+      b.appendChild(s); b.insertAdjacentHTML("beforeend", ods ? X_ODS : X);
+      b.addEventListener("click", function () { removeChip(i); });
+      li.appendChild(b); list.appendChild(li);
+    });
+    list.setAttribute("aria-label", L.head(n));
+    placeReset();
+    if (focusAfter !== null) {
+      var bs = list.querySelectorAll(".chip"), k = Math.min(focusAfter, bs.length - 1);
+      var tg = k >= 0 ? bs[k] : null;
+      if (tg && tg.parentNode.classList.contains("gone")) tg = list.querySelector(".more");
+      if (tg) tg.focus(); else { h.setAttribute("tabindex", "-1"); h.focus(); }
+      focusAfter = null;
+    }
+    wrap.classList.add("shown");
+  }
+  function refresh() {
+    if (acting) return;   // a chip removal / reset reads the row itself when it is done
+    if (busy) { again = true; return; }
+    busy = true;
+    readAll().then(draw).catch(function () {}).then(function () { busy = false; if (again) { again = false; refresh(); } });
+  }
+  function soon() { clearTimeout(timer); timer = setTimeout(refresh, 200); }
+
+  // ---------- act
+  // The chip goes at once (the report then takes its time to update); the row is read again afterwards.
+  var acting = 0;
+  function settle(fn) {
+    acting++; clearTimeout(timer);
+    return fn().catch(function () {}).then(function () { acting--; return readAll(); });
+  }
+  function removeChip(i, quiet) {
+    var ch = chips[i]; if (!ch) return;
+    var left = chips.filter(function (x) { return x !== ch; });
+    if (!quiet) focusAfter = i;
+    draw(left); if (!quiet) say(L.removed(ch.text, left.length));
+    settle(ch.clear).then(function (c) { if (!acting) draw(c); });
+  }
+  reset.addEventListener("click", function () {
+    // every filter is cleared in one go: the calls are sent together, not one after another
+    // (a dropdown with several chips is cleared once)
+    var all = [], seen = [];
+    chips.forEach(function (c) { if (c.def && seen.indexOf(c.def) >= 0) return; if (c.def) seen.push(c.def); all.push(c.all || c.clear); });
+    focusAfter = -1; draw([]); say(L.cleared);
+    settle(function () { return Promise.all(all.map(function (f) { return f().catch(function () {}); })); })
+      .then(function (c) { if (!acting) draw(c); });
+  });
+
+  // ---------- start
+  var head = reset.parentNode;
+  // whole rows of chips only (as many as the zone holds, 2 on desktop): no half-cut row at the bottom.
+  // More chips than that: the last row ends with "+N more"; it opens a pop-up with all of them.
+  var CHIP = 40;   // 52 in look "ods"
+  function rowOf(li, cs) { return Math.round((li.offsetTop - parseFloat(cs.paddingTop)) / (CHIP + (parseFloat(cs.rowGap) || 8))); }
+  function fitRows() {
+    list.style.flex = ""; list.style.height = "";
+    var old = list.querySelector("li.mo"), refocus = old && old.contains(document.activeElement); if (old) list.removeChild(old);
+    Array.prototype.forEach.call(list.children, function (li) { li.classList.remove("gone"); });
+    if (list.hidden && expanded) expanded = false;
+    if (document.body.classList.contains("strip") || list.hidden) { panel(null); return; }
+    var cs = getComputedStyle(list), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    var gap = parseFloat(cs.rowGap) || 8, avail = list.clientHeight;
+    var k = Math.max(1, Math.floor((avail - pad + gap) / (CHIP + gap)));
+    list.style.flex = "0 0 auto"; list.style.height = (k * CHIP + (k - 1) * gap) + "px";   // content box: the padding comes on top
+    var items = Array.prototype.slice.call(list.querySelectorAll("li:not(.r)"));
+    if (!items.length) { panel(null); return; }
+    var mo = document.createElement("li"), b = document.createElement("button");
+    mo.className = "mo"; b.type = "button"; b.className = "more"; mo.appendChild(b);
+    if (expanded && !inline) {   // fallback: every chip in this zone, scrolling
+      b.textContent = L.fewer; b.setAttribute("aria-expanded", "true");
+      b.addEventListener("click", function () { setExpanded(false); });
+      list.appendChild(mo); if (refocus) b.focus();
+      list.style.overflowY = "auto";
+      return;
+    }
+    if (rowOf(items[items.length - 1], cs) < k) { panel(null); if (expanded) expanded = false; return; }   // everything fits
+    list.appendChild(mo);
+    b.setAttribute("aria-expanded", expanded ? "true" : "false");
+    mo.classList.toggle("away", expanded && inline);
+    b.addEventListener("click", function () { setExpanded(!expanded); });
+    var hidden = [];
+    function label() {
+      if (expanded) { b.textContent = L.fewer; b.removeAttribute("aria-label"); }
+      else { b.textContent = L.more(hidden.length); b.setAttribute("aria-label", L.moreSr(hidden.length)); }
+      if (ods) b.insertAdjacentHTML("beforeend", ARROW);
+    }
+    for (var i = items.length - 1; i >= 0; i--) {
+      label();
+      if (rowOf(mo, cs) < k && rowOf(items[i], cs) < k) break;
+      items[i].classList.add("gone"); hidden.unshift(i);
+    }
+    label(); if (refocus) b.focus();
+    panel(expanded ? hidden : null);
+  }
+  // ---------- "+N more": the rest of the chips open at the top of the search results (the cards list just
+  // below this zone gets that much less room), not in a pop-up. Tableau doesn't let a viewer's extension
+  // make its own zone taller, so the cards extension draws them; this zone keeps doing the work (removing
+  // a chip there is passed back here). Where the cards list doesn't answer, the chips scroll in this zone.
+  var expanded = false, inline = false, cardsWin = null, shown = null, waitAck = null;
+  function frames(w, out) {   // every frame under w (the cards list is a sibling frame somewhere in it)
+    try { for (var i = 0; i < w.frames.length; i++) { if (out.indexOf(w.frames[i]) < 0) out.push(w.frames[i]); frames(w.frames[i], out); } } catch (e) {}
+    return out;
+  }
+  // a page that puts the report inside a web component (shadow DOM) hides its frame from window.top.frames,
+  // so look under every frame between this one and the top, nearest first
+  function allFrames() { var out = [], w = window; try { while (w !== window.top) { w = w.parent; frames(w, out); } } catch (e) {} return out; }
+  // a page that embeds the report in a sandboxed frame gives every frame an opaque ("null") origin: then the
+  // two zones can only reach each other with "*" (they still accept only "null"-origin or same-site senders)
+  var opaque = self.origin === "null", TO = opaque ? "*" : location.origin;
+  function fromUs(e) { return e.origin === location.origin || (opaque && e.origin === "null"); }
+  function post(w, m) { try { w.postMessage(m, TO); } catch (e) {} }
+  function panel(idx) {
+    var key = idx ? idx.map(function (i) { return chips[i] ? chips[i].text : ""; }).join("\n") : null;
+    if (key === shown) return;
+    shown = key;
+    var m = { fc: 1, op: idx ? "show" : "hide", lang: lang, head: L.head(chips.length), fewer: L.fewer,
+              items: (idx || []).map(function (i) { return { i: i, text: chips[i].text, label: L.remove(chips[i].text) }; }) };
+    if (cardsWin) { post(cardsWin, m); return; }
+    if (!idx) return;
+    allFrames().forEach(function (w) { if (w !== window) post(w, m); });
+    clearTimeout(waitAck);
+    waitAck = setTimeout(function () { if (!cardsWin) { inline = false; shown = null; fitRows(); say(L.shownAll); } }, 700);   // nobody answered: scroll here
+  }
+  window.addEventListener("message", function (e) {
+    var d = e.data; if (!fromUs(e) || !d || d.fc !== 2) return;
+    if (d.op === "ok") { cardsWin = e.source; clearTimeout(waitAck); }
+    else if (d.op === "remove") { var i = chips.map(function (c) { return c.text; }).indexOf(d.text); if (i >= 0) removeChip(i, true); }
+    else if (d.op === "fewer") { setExpanded(false); var t = list.querySelector(".more"); if (t) t.focus(); }
+  });
+  function setExpanded(on) {
+    expanded = on; inline = on;
+    fitRows();
+    var t = list.querySelector(".more"); if (t) t.focus();
+    var n = list.querySelectorAll("li.gone").length;
+    say(on ? L.inline(n) : L.shownFew);
+  }
+  function placeReset() {
+    var strip = window.innerHeight < 120;
+    document.body.classList.toggle("strip", strip);
+    if (strip && chips.length) { if (reset.parentNode && reset.parentNode.parentNode === list) return; var li = document.createElement("li"); li.className = "r"; li.appendChild(reset); list.appendChild(li); }
+    else if (reset.parentNode !== head) { var old = reset.parentNode; head.appendChild(reset); if (old && old.parentNode === list) list.removeChild(old); }
+    fitRows();
+  }
+  window.addEventListener("resize", placeReset);
+  tableau.extensions.initializeAsync().then(function () {
+    lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang];
+    document.title = lang === "fr" ? "Filtres appliqués" : "Applied filters";
+    ods = setting("look", "") === "ods"; document.body.classList.toggle("ods", ods); if (ods) CHIP = 52;
+    // room on the right of the heading row for a button that sits over it (setting headRoom = "width,height" in px)
+    var hr = String(setting("headRoom", "")).split(","), hw = parseInt(hr[0], 10), hh = parseInt(hr[1], 10);
+    if (hw > 0) { head.style.paddingRight = hw + "px"; if (hh > 0) { head.style.minHeight = hh + "px"; head.style.alignItems = "center"; head.style.alignContent = "center"; } }
+    document.documentElement.lang = lang;
+    reset.textContent = L.reset; none.textContent = L.none; h.textContent = L.head(0);
+    try { defs = JSON.parse(setting("filters", "[]")); } catch (e) { defs = []; }
+    dash = tableau.extensions.dashboardContent.dashboard;
+    var names = [];
+    defs.forEach(function (d) { if (d.type === "years") names.push(d.from, d.to); else if (d.type === "param") names.push(d.param); });
+    // listen to every parameter the dropdowns and year boxes use; find the sheet of each dropdown filter once
+    var fdefs = defs.filter(function (d) { return d.type === "filter"; });
+    // Parameter chips (years, searches, Relationship ID) are drawn as soon as the parameters are read. Dropdown
+    // filter chips need the sheet's filters, which Tableau only answers once that sheet's query has finished, so
+    // they are added when it is ready. They come last in the settings, so the chips already shown don't move.
+    var pdefs = defs.filter(function (d) { return d.type !== "filter"; });
+    var found = Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); }))
+      .then(function (ps) { ps.forEach(function (p) { if (p) p.addEventListener(tableau.TableauEventType.ParameterChanged, soon); }); });
+    var first = found.then(function () { return params(); }).then(function (res) {
+      var P = {}; (res || []).forEach(function (p) { if (p) P[p.name] = p; });
+      var out = [];
+      pdefs.forEach(function (d) { try { out = out.concat(d.type === "years" ? readYears(d, P) : readParam(d, P)); } catch (e) {} });
+      if (!full) draw(out);
+    }).catch(function () {});
+    var full = false;
+    return Promise.all([found].concat(fdefs.map(function (d) { return findSheet(d).catch(function () { return null; }); })))
+      .then(function () { return readAll(); })
+      .then(function (c) { full = true; return first.then(function () { draw(c); }); });
+  }).catch(function () { wrap.classList.add("shown"); });
+})();
