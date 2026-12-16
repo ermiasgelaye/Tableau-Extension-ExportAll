@@ -398,6 +398,8 @@
     mode = setting("mode", "filter"); fieldName = setting("field", ""); domainType = setting("domain", "relevant");
     allValue = setting("allValue", "All"); multi = setting("multi", "0") === "1"; showAll = setting("showAll", "1") !== "0";
     label = setting("label", lang === "fr" ? "Filtre" : "Filter");
+    // frame name for screen readers and the page outline, e.g. "Filter: Sector" / "Filtre : Secteur"
+    document.title = (lang === "fr" ? "Filtre : " : "Filter: ") + label;
     parentField = setting("parentField", ""); parentParam = setting("parentParam", "");
     try { var mp = setting("parentMap", ""); depMap = mp ? JSON.parse(mp) : null; } catch (e) { depMap = null; }
     myId = tableau.extensions.dashboardObjectId;

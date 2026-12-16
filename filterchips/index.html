@@ -400,6 +400,7 @@
   window.addEventListener("resize", placeReset);
   tableau.extensions.initializeAsync().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang];
+    document.title = lang === "fr" ? "Filtres appliqués" : "Applied filters";
     ods = setting("look", "") === "ods"; document.body.classList.toggle("ods", ods); if (ods) CHIP = 52;
     // room on the right of the heading row for a button that sits over it (setting headRoom = "width,height" in px)
     var hr = String(setting("headRoom", "")).split(","), hw = parseInt(hr[0], 10), hh = parseInt(hr[1], 10);
