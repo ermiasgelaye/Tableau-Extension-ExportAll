@@ -612,6 +612,8 @@
     R.rows.sort(function (a, b) { return f(a, b) || tie(a, b) || String(b.eff).localeCompare(String(a.eff)); });
   }
   function initSort() {
+    // The dropdown is hidden by default (the order stays newest first); setting showSort = 1 shows it.
+    R.showSort = setting("showSort", "0") === "1";
     var s = $("sort"), d = setting("sort", "newest");
     R.sort = SORTS.indexOf(d) >= 0 ? d : "newest";
     $("lsort").textContent = L.sortBy;
@@ -649,7 +651,7 @@
     var n = R.rows.length, pages = Math.max(1, Math.ceil(n / R.per));
     if (R.page > pages) R.page = pages;
     var slice = R.rows.slice((R.page - 1) * R.per, R.page * R.per);
-    showCount(n); $("dlb").hidden = n === 0; document.querySelector(".sortby").hidden = n === 0;
+    showCount(n); $("dlb").hidden = n === 0; document.querySelector(".sortby").hidden = n === 0 || !R.showSort;
     if (!n) {
       var l = $("list"), box = el("div", "noresults"); l.textContent = ""; l.removeAttribute("aria-busy");
       box.appendChild(el("p", "nr1", L.none)); box.appendChild(el("p", "", L.noTip)); l.appendChild(box);
