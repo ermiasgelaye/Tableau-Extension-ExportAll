@@ -33,7 +33,8 @@
                    emp: "Employer (A to Z)", union: "Union (A to Z)" },
           showing: function (n) { return "Showing " + n.toLocaleString("en-CA") + " agreement(s)."; },
           showingParts: function (n) { return ["Showing ", n.toLocaleString("en-CA"), " agreement(s)."]; },
-          none: "No agreements match your search and filters. Try fewer words or remove a filter.",
+          none: "We couldn't find results that match your search and filters.",
+          noTip: "Try removing one or more filters, checking your search terms, or searching a broader term.",
           tu: "Union", period: "Agreement period", rat: "Ratification date", ind1: "Industry", act: "Legislation act",
           showAll: function (n) { return "Show all (" + n.toLocaleString("en-CA") + ")"; }, fewer: "Show fewer",
           open: "Open collective agreement", newTab: " (opens in a new tab)", pages: "Results pages",
@@ -75,7 +76,8 @@
                    expiry: "Date d’expiration (plus tardive d’abord)", emp: "Employeur (A à Z)", union: "Syndicat (A à Z)" },
           showing: function (n) { return n.toLocaleString("fr-CA") + " convention(s) affichée(s)."; },
           showingParts: function (n) { return ["", n.toLocaleString("fr-CA"), " convention(s) affichée(s)."]; },
-          none: "Aucune convention ne correspond à votre recherche et à vos filtres.",
+          none: "Nous n’avons trouvé aucun résultat correspondant à votre recherche et à vos filtres.",
+          noTip: "Essayez de retirer un ou plusieurs filtres, de vérifier vos termes de recherche ou de chercher un terme plus général.",
           tu: "Syndicat", period: "Durée de la convention", rat: "Date de ratification", ind1: "Industrie", act: "Loi",
           showAll: function (n) { return "Tout afficher (" + n.toLocaleString("fr-CA") + ")"; }, fewer: "Afficher moins",
           open: "Ouvrir la convention collective", newTab: " (s’ouvre dans un nouvel onglet)", pages: "Pages de résultats",
@@ -647,8 +649,12 @@
     var n = R.rows.length, pages = Math.max(1, Math.ceil(n / R.per));
     if (R.page > pages) R.page = pages;
     var slice = R.rows.slice((R.page - 1) * R.per, R.page * R.per);
-    showCount(n); $("dlb").hidden = n === 0;
-    if (!n) { var l = $("list"); l.textContent = ""; l.removeAttribute("aria-busy"); l.appendChild(el("p", "empty", L.none)); $("pg").hidden = true; say(L.none); R.drawn = true; return Promise.resolve(); }
+    showCount(n); $("dlb").hidden = n === 0; document.querySelector(".sortby").hidden = n === 0;
+    if (!n) {
+      var l = $("list"), box = el("div", "noresults"); l.textContent = ""; l.removeAttribute("aria-busy");
+      box.appendChild(el("p", "nr1", L.none)); box.appendChild(el("p", "", L.noTip)); l.appendChild(box);
+      $("pg").hidden = true; say(L.none + " " + L.noTip); R.drawn = true; return Promise.resolve();
+    }
     skeleton();
     return provsFor(slice.map(function (a) { return a.id; })).then(function (by) {
       if (me !== R.seq) return;
