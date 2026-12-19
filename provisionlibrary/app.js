@@ -597,7 +597,9 @@
   // ---------- Sort by. Default: newest agreements first (latest effective date), the usual order for an agreement
   // library, since people mostly want current terms. Settings: "sort" picks the default (newest, oldest, expiry,
   // emp, union). Ties go Employer A-Z, then Relationship ID; agreements with no date go last.
+  // The Sort by dropdown is hidden unless the setting showSort = "true"; results still use the default order.
   var SORTS = ["newest", "oldest", "expiry", "emp", "union"];
+  function sortShown() { return String(setting("showSort", "")).toLowerCase() === "true"; }
   function byDate(k, desc) {
     return function (a, b) {
       var x = String(a[k] || ""), y = String(b[k] || "");
@@ -649,7 +651,7 @@
     var n = R.rows.length, pages = Math.max(1, Math.ceil(n / R.per));
     if (R.page > pages) R.page = pages;
     var slice = R.rows.slice((R.page - 1) * R.per, R.page * R.per);
-    showCount(n); $("dlb").hidden = n === 0; document.querySelector(".sortby").hidden = n === 0;
+    showCount(n); $("dlb").hidden = n === 0; document.querySelector(".sortby").hidden = n === 0 || !sortShown();
     if (!n) {
       var l = $("list"), box = el("div", "noresults"); l.textContent = ""; l.removeAttribute("aria-busy");
       box.appendChild(el("p", "nr1", L.none)); box.appendChild(el("p", "", L.noTip)); l.appendChild(box);
