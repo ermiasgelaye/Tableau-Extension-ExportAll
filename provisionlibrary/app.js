@@ -316,6 +316,34 @@
     if (setting("suggest", "1") !== "0") suggestions(boxes);
   }
 
+  // Union acronyms. Mirrors the workbook's "Union acronym" field (Calc_UnionAcr) and the union part of
+  // "Matches search", so a suggestion is offered only when the search would find it: the name is cut before
+  // ", Local ...", "(", "and its", "on behalf"..., l'/d' and apostrophes are dropped, small words (of, and,
+  // the, des, et...) are skipped, and the first letter of each remaining word is kept. A bilingual name
+  // "A/B" gives one acronym per language ("ona/aiio"). A short search (2 to 5 letters or digits, no spaces)
+  // matches an acronym exactly, or its start from 3 letters (UFCW finds "ufcwc"), or the start of a word.
+  var UNI = (function () { try { return new RegExp("\\p{L}", "u") && true; } catch (e) { return false; } })();
+  var LETTER = UNI ? "\\p{L}" : "a-z\\u00c0-\\u024f", ALNUM = UNI ? "\\p{L}\\p{N}" : "a-z0-9\\u00c0-\\u024f", UF = UNI ? "gu" : "g";
+  var SHORT = new RegExp("^[" + ALNUM + "]{2,5}$", UNI ? "u" : "");
+  var WORDSTART = new RegExp("[^" + ALNUM + "]", UNI ? "u" : "");
+  var STOPW = "of|and|the|des|et|de|du|la|le|les|for|its|a|an|in|on|to|at";
+  var ACR_ALIAS = { usw: "united steel", aefo: "franco-ontarien" };
+  function unionAcronym(name) {
+    var s = String(name || "").toLowerCase()
+      .replace(new RegExp("(^|[^" + LETTER + "])[ld]['\u2019]\\s*", UF), "$1")
+      .replace(/['\u2019]/g, "")
+      .replace(/(\d)\s*\/\s*(\d)/g, "$1 $2")
+      .replace(/\s*(,|\(|\blocal\b|\bsection locale\b|\band its\b|\baffiliated\b|\ba division\b|\bon its own\b|\bon behalf\b|\bacting as\b)[^/]*/g, "")
+      .replace(new RegExp("[^" + ALNUM + "/]+", UF), " ").replace(/\//g, " / ");
+    s = (" " + s + " ").replace(new RegExp(" (" + STOPW + ")( (" + STOPW + "))* ", "g"), " ");
+    return s.trim().replace(/(\S)\S*\s*/g, "$1");
+  }
+  function unionAcronymHit(it, q) {   // it.a = "/" + acronym + "/", it.k = lower-case name, q = lower-case search
+    var a = it.a || "";
+    if (a.indexOf("/" + q + "/") >= 0 || (q.length >= 3 && a.indexOf("/" + q) >= 0)) return true;
+    return !!ACR_ALIAS[q] && it.k.indexOf(ACR_ALIAS[q]) >= 0;   // acronyms that don't follow the initials
+  }
+
   // Suggestions as you type. Everything is matched in the browser against lists read once, so typing never
   // sends a query to Tableau. Provision: every Provision type (filter domain, all values). Employer and union:
   // names on the Agreements data sheet (one row per agreement, the same query the results use), read once and
@@ -329,7 +357,7 @@
       v = String(v == null ? "" : v).replace(/\s+/g, " ").trim();
       if (!v || v === "Null") return;
       var k = v.toLowerCase(); if (seen[i][k]) return;
-      seen[i][k] = 1; lists[i].push({ v: v, k: k });
+      seen[i][k] = 1; lists[i].push({ v: v, k: k, a: i === 2 ? "/" + unionAcronym(v) + "/" : "" });
     }
     function loadTypes() {
       if (!S) return;
@@ -373,9 +401,16 @@
         box.setAttribute("aria-expanded", "false"); box.removeAttribute("aria-activedescendant");
       }
       function matches(q) {
-        var out = [];
+        var out = [], short = i === 2 && SHORT.test(q);
         lists[i].forEach(function (it) {
-          var at = it.k.indexOf(q); if (at < 0) return;
+          var at = it.k.indexOf(q);
+          if (short) {
+            // Same test as the workbook's "Matches search": a short word matches a union by its acronym
+            // (ONA, CUPE, OPSEU...) or by the start of a word in its name, never from inside a word.
+            while (at > 0 && !WORDSTART.test(it.k.charAt(at - 1))) at = it.k.indexOf(q, at + 1);
+            if (at < 0 && unionAcronymHit(it, q)) { out.push({ v: it.v, at: -1, rank: 0 }); return; }
+          }
+          if (at < 0) return;
           var rank = at === 0 ? 0 : /[^0-9a-zà-ÿ]/.test(it.k.charAt(at - 1)) ? 1 : 2;
           out.push({ v: it.v, at: at, rank: rank });
         });
@@ -396,9 +431,14 @@
         if (!m.length) { close(); speak(L.sugNone); return; }
         items = m.map(function (x, j) {
           var li = el("li"); li.id = ul.id + "-" + j; li.setAttribute("role", "option"); li.setAttribute("aria-selected", "false");
-          li.appendChild(document.createTextNode(x.v.slice(0, x.at)));
-          li.appendChild(el("span", "hl", x.v.slice(x.at, x.at + q.length)));
-          li.appendChild(document.createTextNode(x.v.slice(x.at + q.length)));
+          if (x.at < 0) {   // matched by acronym: show the name and the acronym that was typed
+            li.appendChild(document.createTextNode(x.v + " "));
+            li.appendChild(el("span", "hl", "(" + q.toUpperCase() + ")"));
+          } else {
+            li.appendChild(document.createTextNode(x.v.slice(0, x.at)));
+            li.appendChild(el("span", "hl", x.v.slice(x.at, x.at + q.length)));
+            li.appendChild(document.createTextNode(x.v.slice(x.at + q.length)));
+          }
           li.addEventListener("mousedown", function (e) { e.preventDefault(); });   // keep focus in the box
           li.addEventListener("click", function () { choose(j); });
           ul.appendChild(li); return { li: li, v: x.v };
