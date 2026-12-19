@@ -28,6 +28,9 @@
           sugN: function (n) { return n === 1 ? "1 suggestion. Use the up and down arrow keys to choose it." : n + " suggestions. Use the up and down arrow keys to choose one."; },
           sugNone: "No suggestions.",
           results: "Results", loading: "Loading results.",
+          sortBy: "Sort by", sorted: function (o) { return "Results sorted by: " + o + "."; },
+          sorts: { newest: "Effective date (newest first)", oldest: "Effective date (oldest first)", expiry: "Expiry date (latest first)",
+                   emp: "Employer (A to Z)", union: "Union (A to Z)" },
           showing: function (n) { return "Showing " + n.toLocaleString("en-CA") + " agreement(s)."; },
           showingParts: function (n) { return ["Showing ", n.toLocaleString("en-CA"), " agreement(s)."]; },
           none: "No agreements match your search and filters. Try fewer words or remove a filter.",
@@ -67,6 +70,9 @@
           sugN: function (n) { return n === 1 ? "1 suggestion. Utilisez les flèches haut et bas pour la choisir." : n + " suggestions. Utilisez les flèches haut et bas pour en choisir une."; },
           sugNone: "Aucune suggestion.",
           results: "Résultats", loading: "Chargement des résultats.",
+          sortBy: "Trier par", sorted: function (o) { return "Résultats triés par : " + o + "."; },
+          sorts: { newest: "Date d’entrée en vigueur (plus récente d’abord)", oldest: "Date d’entrée en vigueur (plus ancienne d’abord)",
+                   expiry: "Date d’expiration (plus tardive d’abord)", emp: "Employeur (A à Z)", union: "Syndicat (A à Z)" },
           showing: function (n) { return n.toLocaleString("fr-CA") + " convention(s) affichée(s)."; },
           showingParts: function (n) { return ["", n.toLocaleString("fr-CA"), " convention(s) affichée(s)."]; },
           none: "Aucune convention ne correspond à votre recherche et à vos filtres.",
@@ -505,6 +511,7 @@
       ps.forEach(function (p) { if (p.name !== gate) p.addEventListener(E.ParameterChanged, soon); });
     });
     b.addEventListener("click", download);
+    initSort();
     load();
   }
   function skeleton() {
@@ -528,6 +535,11 @@
                  union: pick(o, ["Trade union", "Union"]), period: pick(o, ["Agreement period"]), rat: pick(o, ["Ratification"]),
                  sector: pick(o, ["Sector"]), ind: pick(o, ["Industry"]), act: pick(o, ["Labour Legislation Act", "Legislation act"]),
                  link: pick(o, ["Agreement link"]), n: Number(pick(o, ["Matching provisions"])) || 0, eff: pick(o, ["Effective sort"]) };
+      }).map(function (a) {
+        // expiry as yyyy-mm-dd, from the second date of "dd/mm/yyyy to dd/mm/yyyy"
+        var m = /to\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(a.period || ""));
+        a.exp = m ? m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2) : "";
+        return a;
       }).filter(function (a) { if (!a.id || seen[a.id]) return false; seen[a.id] = 1; return true; });
       var sig = got.map(function (a) { return a.id + ":" + a.n; }).sort().join("|");
       if (changed && sig === R.sig && R.drawn) {
@@ -536,11 +548,40 @@
       }
       R.sig = sig; R.rows = got;
       if (changed) { R.page = 1; R.open = {}; }
-      // Employer A-Z, then Relationship ID (numbers in number order), then newest first. The download is in the
-      // same order: the Download data sheet lists Employer name first, and big downloads go in this order too.
-      R.rows.sort(function (a, b) { return abc(a.emp, b.emp) || abc(a.rid, b.rid) || String(b.eff).localeCompare(String(a.eff)); });
+      sortRows();
       return drawPage(me);
     }).catch(function () { if (me === R.seq) { $("cnt").textContent = L.dlFail; $("list").textContent = ""; } });
+  }
+  // ---------- Sort by. Default: newest agreements first (latest effective date), the usual order for an agreement
+  // library, since people mostly want current terms. Settings: "sort" picks the default (newest, oldest, expiry,
+  // emp, union). Ties go Employer A-Z, then Relationship ID; agreements with no date go last.
+  var SORTS = ["newest", "oldest", "expiry", "emp", "union"];
+  function byDate(k, desc) {
+    return function (a, b) {
+      var x = String(a[k] || ""), y = String(b[k] || "");
+      if (!x !== !y) return x ? -1 : 1;
+      return desc ? y.localeCompare(x) : x.localeCompare(y);
+    };
+  }
+  function sortRows() {
+    var tie = function (a, b) { return abc(a.emp, b.emp) || abc(a.rid, b.rid); };
+    var f = { newest: byDate("eff", true), oldest: byDate("eff", false), expiry: byDate("exp", true),
+              emp: function () { return 0; }, union: function (a, b) { return abc(a.union, b.union); } }[R.sort] || byDate("eff", true);
+    R.rows.sort(function (a, b) { return f(a, b) || tie(a, b) || String(b.eff).localeCompare(String(a.eff)); });
+  }
+  function initSort() {
+    var s = $("sort"), d = setting("sort", "newest");
+    R.sort = SORTS.indexOf(d) >= 0 ? d : "newest";
+    $("lsort").textContent = L.sortBy;
+    SORTS.forEach(function (k) { var o = el("option", "", L.sorts[k]); o.value = k; s.appendChild(o); });
+    s.value = R.sort;
+    s.addEventListener("change", function () {
+      R.sort = s.value;
+      if (!R.rows || !R.drawn) return;
+      sortRows(); R.page = 1; R.open = {};
+      var me = ++R.seq;
+      drawPage(me).then(function () { if (me === R.seq) say(L.sorted(L.sorts[R.sort])); });
+    });
   }
   function showCount(n) {
     var c = $("cnt"), p = L.showingParts(n); c.textContent = p[0];
