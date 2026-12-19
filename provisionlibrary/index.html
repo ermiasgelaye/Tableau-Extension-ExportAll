@@ -150,6 +150,8 @@
   .rtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 0 0 23px; }
   .rtop h2 { margin: 0 0 5px; }
   .rtop > div { flex: 1 1 auto; min-width: 0; }
+  .sortby { margin: 0 0 24px; max-width: 420px; }
+  .sortby .flab { display: block; font-size: 18px; line-height: 28px; letter-spacing: 0.48px; margin: 0 0 8px; }
   #dlb { flex: 0 0 auto; white-space: nowrap; }   /* keep the button its full size while download messages grow */
   .count { margin: 0; font-size: 16px; line-height: 22.3px; }
   .count b { font-weight: 700; }
@@ -276,6 +278,7 @@
       <div><h2 id="rh"></h2><p class="count" id="cnt"></p><p class="count" id="dlp" hidden></p><div id="dlparts" class="dlparts" hidden></div></div>
       <button class="btn secondary" id="dlb" type="button" hidden></button>
     </div>
+    <div class="sortby"><label for="sort" id="lsort" class="flab"></label><select id="sort"></select></div>
     <div id="list" aria-live="off"></div>
     <nav class="pager" id="pg" hidden></nav>
   </section>
