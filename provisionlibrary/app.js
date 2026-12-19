@@ -497,7 +497,7 @@
     var b = $("dlb"); b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(setting("downloadLabel", L.dl)));
     if (!R.agreeSheet || !R.provSheet) { $("cnt").textContent = "Missing sheet: " + (!R.agreeSheet ? an : pn); return; }
     var t = null;
-    function soon() { clearTimeout(t); t = setTimeout(function () { R.page = 1; R.open = {}; load(); }, 250); }
+    function soon() { clearTimeout(t); t = setTimeout(function () { load(true); }, 250); }
     if (E.SummaryDataChanged) R.agreeSheet.addEventListener(E.SummaryDataChanged, soon);
     else R.agreeSheet.addEventListener(E.FilterChanged, soon);
     (dash.getParametersAsync ? dash.getParametersAsync() : Promise.resolve([])).then(function (ps) {
@@ -511,18 +511,31 @@
     var list = $("list"); list.textContent = ""; $("pg").hidden = true; list.setAttribute("aria-busy", "true");
     for (var i = 0; i < 2; i++) { var sk = el("div", "skel"); sk.setAttribute("aria-hidden", "true"); list.appendChild(sk); }
   }
-  function load() {
-    var me = ++R.seq;
-    skeleton(); $("cnt").textContent = L.loading;
+  // changed: true when a filter, parameter or data change asked for the reload. Tableau also sends a data
+  // change while the page opens, which would read and draw the same list twice; so a reload that finds the
+  // same agreements (same IDs, same matching counts) leaves the list as it is. The loading look only shows
+  // if the read takes a moment, so an unchanged reload causes no flicker.
+  function load(changed) {
+    var me = ++R.seq, busyLook = null;
+    function looks() { skeleton(); $("cnt").textContent = L.loading; }
+    if (changed) busyLook = setTimeout(function () { if (me === R.seq) looks(); }, 400); else looks();
     return readSheet(R.agreeSheet).then(function (rows) {
       if (me !== R.seq) return;
+      clearTimeout(busyLook);
       var seen = {};
-      R.rows = rows.map(function (o) {
+      var got = rows.map(function (o) {
         return { id: String(pick(o, ["File ID"])), rid: String(pick(o, ["Relationship ID"])), emp: pick(o, ["Employer name", "Employer"]),
                  union: pick(o, ["Trade union", "Union"]), period: pick(o, ["Agreement period"]), rat: pick(o, ["Ratification"]),
                  sector: pick(o, ["Sector"]), ind: pick(o, ["Industry"]), act: pick(o, ["Labour Legislation Act", "Legislation act"]),
                  link: pick(o, ["Agreement link"]), n: Number(pick(o, ["Matching provisions"])) || 0, eff: pick(o, ["Effective sort"]) };
       }).filter(function (a) { if (!a.id || seen[a.id]) return false; seen[a.id] = 1; return true; });
+      var sig = got.map(function (a) { return a.id + ":" + a.n; }).sort().join("|");
+      if (changed && sig === R.sig && R.drawn) {
+        if ($("list").getAttribute("aria-busy") === "true") return drawPage(me);   // the loading look came up: redraw the same page
+        return;
+      }
+      R.sig = sig; R.rows = got;
+      if (changed) { R.page = 1; R.open = {}; }
       // Employer A-Z, then Relationship ID (numbers in number order), then newest first. The download is in the
       // same order: the Download data sheet lists Employer name first, and big downloads go in this order too.
       R.rows.sort(function (a, b) { return abc(a.emp, b.emp) || abc(a.rid, b.rid) || String(b.eff).localeCompare(String(a.eff)); });
@@ -554,14 +567,14 @@
     if (R.page > pages) R.page = pages;
     var slice = R.rows.slice((R.page - 1) * R.per, R.page * R.per);
     showCount(n); $("dlb").hidden = n === 0;
-    if (!n) { var l = $("list"); l.textContent = ""; l.removeAttribute("aria-busy"); l.appendChild(el("p", "empty", L.none)); $("pg").hidden = true; say(L.none); return Promise.resolve(); }
+    if (!n) { var l = $("list"); l.textContent = ""; l.removeAttribute("aria-busy"); l.appendChild(el("p", "empty", L.none)); $("pg").hidden = true; say(L.none); R.drawn = true; return Promise.resolve(); }
     skeleton();
     return provsFor(slice.map(function (a) { return a.id; })).then(function (by) {
       if (me !== R.seq) return;
       var list = $("list"); list.textContent = ""; list.removeAttribute("aria-busy");
       var ul = el("ul", "agree"); ul.setAttribute("aria-label", L.results);
       slice.forEach(function (a) { var li = el("li"); li.appendChild(card(a, by[a.id] || [])); ul.appendChild(li); });
-      list.appendChild(ul);
+      list.appendChild(ul); R.drawn = true;
       pager(pages);
       fitPage();
       if (focusTop) { var h = $("rh"); h.tabIndex = -1; h.focus(); window.scrollTo(0, 0); }
