@@ -769,14 +769,21 @@
     var t3 = parseInt(setting("downloadTier3At", "100000000"), 10) || 100000000;
     var partRows = parseInt(setting("downloadPartRows", "200000"), 10) || 200000;
     var per = parseInt(setting("downloadPage", "10000"), 10) || 10000;   // shorter requests: Tableau greys the dashboard while a long one runs
-    var pause = parseInt(setting("downloadPause", "150"), 10) || 0;
+    // No fixed waits by default: pauses switch on (and slices shrink) only once Tableau refuses a request.
+    var pause = parseInt(setting("downloadPause", "0"), 10) || 0;
     // A big download is read in slices of whole agreements (about downloadBatchRows provisions each, default 100,000): the
     // Download data sheet is filtered to one slice's File IDs at a time, so Tableau never has to prepare
     // millions of rows at once (that is what set off "Request Count Exceeded").
     var sliceAt = parseInt(setting("downloadSliceAt", "100000"), 10) || 100000;
     var batchRows = parseInt(setting("downloadBatchRows", "100000"), 10) || 100000;
-    var batchIds = parseInt(setting("downloadBatchIds", "3000"), 10) || 3000;
-    var batchPause = parseInt(setting("downloadBatchPause", "1000"), 10) || 0;
+    var batchIds = parseInt(setting("downloadBatchIds", "5000"), 10) || 5000;
+    var batchPause = parseInt(setting("downloadBatchPause", "0"), 10) || 0;
+    // Slices adapt: one that Tableau prepares quickly makes the next one bigger (fewer, cheaper round trips),
+    // up to downloadBatchMax; a refusal halves the slice and turns on pauses for the rest of the download.
+    var batchMax = parseInt(setting("downloadBatchMax", "200000"), 10) || 200000;
+    var batchMin = parseInt(setting("downloadBatchMin", "25000"), 10) || 25000;
+    var fastSlice = parseInt(setting("downloadFastSliceMs", "15000"), 10) || 15000;
+    var slowed = false, refusals = 0, t0 = Date.now();
     var idField = setting("downloadIdField", "File ID");
     var waits = String(setting("downloadRetryWaits", "15,30,60,120,240")).split(",").map(function (x) { return parseInt(x, 10) * 1000 || 0; });
     var prog = $("dlp"), lastText = "", savedCount = 0;
@@ -788,6 +795,9 @@
         return Promise.resolve().then(fn).catch(function (e) {
           if (window.console) console.warn("Download step failed, attempt " + (n + 1), e);
           if (n >= waits.length) { e.rateLimited = true; throw e; }
+          refusals++;
+          if (!slowed) { slowed = true; pause = Math.max(pause, 500); batchPause = Math.max(batchPause, 3000); }
+          batchRows = Math.max(batchMin, Math.round(batchRows / 2));
           var left = Math.round(waits[n] / 1000);
           prog.hidden = false; prog.textContent = L.dlWait(left); say(L.dlWait(left));
           var tick = setInterval(function () { left = Math.max(0, left - 5); prog.textContent = L.dlWait(left); }, 5000);
@@ -800,26 +810,32 @@
       return go(0);
     }
     var matching = R.rows.reduce(function (t, a) { return t + (a.n || 0); }, 0);
-    var batches = [null];   // null: the whole (already small) result in one read
-    if (matching > sliceAt && R.rows.length > 1) {
-      batches = []; var cur0 = [], size = 0;
-      R.rows.forEach(function (a) {
-        if (cur0.length && (size + (a.n || 0) > batchRows || cur0.length >= batchIds)) { batches.push(cur0); cur0 = []; size = 0; }
-        cur0.push(a.id); size += a.n || 0;
-      });
-      if (cur0.length) batches.push(cur0);
+    var sliced = matching > sliceAt && R.rows.length > 1;
+    // The next slice: whole agreements, in list order, up to about batchRows provisions (batchRows changes as
+    // the download goes). null when every agreement has been read.
+    var pos = 0, slices = 0;
+    function nextBatch() {
+      if (!sliced) return pos++ ? null : [];
+      if (pos >= R.rows.length) return null;
+      var ids = [], size = 0;
+      while (pos < R.rows.length) {
+        var a = R.rows[pos];
+        if (ids.length && (size + (a.n || 0) > batchRows || ids.length >= batchIds)) break;
+        ids.push(a.id); size += a.n || 0; pos++;
+      }
+      return ids;
     }
-    var sliced = batches[0] !== null;
-    function narrow(bi) {
+    function narrow(ids) {
       if (!sliced) return Promise.resolve();
-      return retry(function () { return R.dlSheet.applyFilterAsync(idField, batches[bi], tableau.FilterUpdateType.Replace); });
+      return retry(function () { return R.dlSheet.applyFilterAsync(idField, ids, tableau.FilterUpdateType.Replace); });
     }
+    var firstIds = nextBatch();
     clearParts();
     b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
     var reader = null, gate = null, upd = null;
     // Narrow the sheet to the first slice BEFORE switching it on: the Download data sheet returns no rows
     // unless the hidden parameter "Download active" is 1, so it is never computed for the whole dataset.
-    narrow(0).then(function () {
+    narrow(firstIds).then(function () {
       return param(setting("downloadParam", "Download active"));
     }).then(function (p) {
       gate = p;
@@ -917,17 +933,28 @@
         return page(0).then(function () { flushGroup(); return rd.releaseAsync().catch(function () {}); })
           .then(function () { reader = null; });
       }
-      function slice(bi) {
-        if (bi >= batches.length) return Promise.resolve();
-        return (bi > 0 ? sleep(batchPause).then(function () { return narrow(bi); }) : Promise.resolve())
+      function slice(ids) {
+        if (!ids) return Promise.resolve();
+        var start = Date.now(), before = refusals, prepMs = 0, rows0 = done;
+        slices++;
+        return (slices > 1 ? sleep(batchPause).then(function () { return narrow(ids); }) : Promise.resolve())
           .then(openReader).then(function (rd) {
-            reader = rd;
+            reader = rd; prepMs = Date.now() - start;
             if (!tier) { if (!sliced) total = rd.totalRowCount; setTier(total); }
             showProg();
             return readSlice(rd);
-          }).then(function () { return slice(bi + 1); });
+          }).then(function () {
+            var ms = Date.now() - start;
+            if (window.console) console.info("Download slice " + slices + ": " + (done - rows0) + " rows from " + ids.length +
+              " agreements, prepared in " + prepMs + " ms, read in " + (ms - prepMs) + " ms");
+            // quick and no refusal: ask for a bigger slice next time
+            if (sliced && refusals === before && prepMs < fastSlice) batchRows = Math.min(batchMax, Math.round(batchRows * 1.5));
+            return slice(nextBatch());
+          });
       }
-      return slice(0).then(function () {
+      return slice(firstIds).then(function () {
+        if (window.console) console.info("Download finished: " + done + " rows in " + slices + " slice(s), " +
+          Math.round((Date.now() - t0) / 1000) + " s, " + refusals + " refusal(s)");
         if (!tier) setTier(0);
         if (!parts && partNo === 0) startPart();   // no rows: still give a file with the header
         if (parts) finishPart(true);
