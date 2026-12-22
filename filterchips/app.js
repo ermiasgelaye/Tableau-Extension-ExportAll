@@ -7,6 +7,8 @@
   //            { "type": "years", "label": "...", "from": "<param>", "to": "<param>" }   blank = range min / max
   //            { "type": "param", "label": "...", "param": "<param>", "all": "All" }
   //            { "type": "filter", "label": "...", "field": "<field>", "sheet": "<worksheet or empty>" }
+  //            "param" with "multi": true: a text parameter holding several values, with | between them (one chip each)
+  //            "filter" also takes a range filter (numbers or dates): "2022 or later"
   var T = {
     en: { head: function (n) { return "Applied filters (" + n + ")"; }, reset: "Reset filters",
           none: "No filters applied.", sep: ": ",
@@ -63,6 +65,16 @@
     var p = P[d.param];
     if (!p || String(p.currentValue.value) === d.all) return [];
     function clear() { return p.changeValueAsync(d.all); }
+    if (d.multi) {
+      var vs = String(p.currentValue.value).split("|").filter(function (v) { return v !== ""; });
+      if (!vs.length) return [];
+      if (vs.length > MANY) return [{ text: d.label + L.sep + L.many(vs.length), clear: clear, all: clear, def: d }];
+      return vs.map(function (v) {
+        return { def: d, all: clear, text: d.label + L.sep + v, clear: function () {
+          var rest = vs.filter(function (x) { return x !== v; }); return rest.length ? p.changeValueAsync(rest.join("|")) : clear();
+        } };
+      });
+    }
     return [{ text: d.label + L.sep + p.currentValue.formattedValue, clear: clear, all: clear, def: d }];
   }
   var watched = [];
@@ -76,12 +88,15 @@
       return ws.getFiltersAsync().then(function (fs) {
         if (fs.some(function (x) { return x.fieldName === d.field; })) {
           d.ws = ws;
+          var rf = fs.filter(function (x) { return x.fieldName === d.field && x.filterType === "range"; })[0];
           if (watched.indexOf(ws) < 0) {   // one listener per sheet
             watched.push(ws);
             on(ws, tableau.TableauEventType.FilterChanged, function (ev) {
               if (defs.some(function (x) { return x.ws === ws && x.field === ev.fieldName; })) soon();
             });
           }
+          // a range filter: its first and last value are needed to tell whether it limits anything
+          if (rf) return rf.getDomainAsync(tableau.FilterDomainType.Database).then(function (dom) { d.dom = dom; return ws; });
           return ws;
         }
         return next();
@@ -89,8 +104,24 @@
     }
     return next();
   }
+  // numbers as they are, dates by their year (whole years) or by day
+  function point(v) {
+    if (typeof v === "number" || /^\s*-?[\d.]+\s*$/.test(v)) return { n: Number(v), t: String(v).trim() };
+    var x = v instanceof Date ? v : new Date(String(v).trim().replace(" ", "T").replace(/Z?$/, String(v).indexOf(":") > 0 ? "Z" : ""));
+    return { n: +x, day: x.toISOString().slice(0, 10) };
+  }
+  function readRange(d, f) {
+    var a = point(f.minValue.value), b = point(f.maxValue.value), lo = point(d.dom.min.value), hi = point(d.dom.max.value);
+    var hasA = a.n > lo.n, hasB = b.n < hi.n;
+    if (!hasA && !hasB) return [];
+    var years = (!hasA || !a.day || /-01-01$/.test(a.day)) && (!hasB || !b.day || /-12-31$/.test(b.day));
+    function txt(p) { return p.day ? (years ? p.day.slice(0, 4) : p.day) : p.t; }
+    function clear() { return d.ws.clearFilterAsync(d.field); }
+    return [{ def: d, clear: clear, all: clear, text: d.label + L.sep + (hasA && hasB ? L.range(txt(a), txt(b)) : hasA ? L.later(txt(a)) : L.earlier(txt(b))) }];
+  }
   function readFilter(d, fs) {
     var ws = d.ws, f = (fs || []).filter(function (x) { return x.fieldName === d.field; })[0];
+    if (ws && f && f.filterType === "range") return d.dom ? readRange(d, f) : [];
     if (!ws || !f || f.isAllSelected || f.isExcludeMode) return [];
     var av = f.appliedValues || [];
     if (!av.length) return [];

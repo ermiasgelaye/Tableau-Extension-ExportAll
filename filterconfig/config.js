@@ -75,7 +75,7 @@ window.Cfg = (function () {
     return Promise.all([d.getParametersAsync().catch(function () { return []; })].concat(d.worksheets.map(function (ws) {
       return ws.getFiltersAsync().catch(function () { return []; }).then(function (fs) {
         var seen = {}, out = [];
-        fs.forEach(function (f) { if (f.filterType === "categorical" && !seen[f.fieldName]) { seen[f.fieldName] = 1; out.push(f.fieldName); } });
+        fs.forEach(function (f) { if (/^(categorical|range)$/.test(f.filterType) && !seen[f.fieldName]) { seen[f.fieldName] = 1; out.push({ name: f.fieldName, range: f.filterType === "range" }); } });
         return { name: ws.name, fields: out };
       });
     }))).then(function (r) {
@@ -83,11 +83,12 @@ window.Cfg = (function () {
       return {
         params: r[0], sheets: sheets,
         param: function (name) { return r[0].filter(function (p) { return p.name === name; })[0] || null; },
-        fields: function (sheet) {   // one sheet's fields, or every sheet's when none is named
-          var o = {}; sheets.forEach(function (s) { if (!sheet || s.name === sheet) s.fields.forEach(function (f) { o[f] = 1; }); });
-          return Object.keys(o).map(function (f) { return { v: f, t: f }; }).sort(byText);
+        // one sheet's filters, or every sheet's when none is named; range filters (from-to) only when asked for
+        fields: function (sheet, ranges) {
+          var o = {}; sheets.forEach(function (s) { if (!sheet || s.name === sheet) s.fields.forEach(function (f) { if (!f.range || ranges) o[f.name] = f.range; }); });
+          return Object.keys(o).map(function (f) { return { v: f, t: f + (o[f] ? " (range)" : ""), range: o[f] }; }).sort(byText);
         },
-        sheetsWith: names(sheets.filter(function (s) { return s.fields.length; }))
+        sheetsWith: function (ranges) { return names(sheets.filter(function (s) { return s.fields.some(function (f) { return !f.range || ranges; }); })); }
       };
     });
   }

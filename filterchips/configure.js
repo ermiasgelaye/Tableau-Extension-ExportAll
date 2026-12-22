@@ -9,13 +9,13 @@
 
     function card(d) {
       var c = { node: el("fieldset") }, lg = el("legend"); c.node.appendChild(lg);
-      var type = Cfg.select([["filter", "A filter on a worksheet"], ["param", "A parameter"], ["years", "A pair of year boxes (from, to)"]], d.type || "filter");
+      var type = Cfg.select([["filter", "A filter on a worksheet"], ["param", "A parameter"], ["years", "A pair of year parameters (from, to)"]], d.type || "filter");
       var label = Cfg.text(d.label), touched = !!d.label;
       label.addEventListener("input", function () { touched = true; title(); });
       function auto(v) { if (!touched) { label.value = v.trim(); title(); } }
-      var sheet = Cfg.picker(function () { field.fill(dash.fields(sheet.get()), field.get()); }), field = Cfg.picker(auto);
-      sheet.fill(dash.sheetsWith, d.sheet || "", { empty: "Any worksheet that has the filter", fixed: true });
-      field.fill(dash.fields(d.sheet), d.field || "");
+      var sheet = Cfg.picker(function () { field.fill(dash.fields(sheet.get(), true), field.get()); }), field = Cfg.picker(auto);
+      sheet.fill(dash.sheetsWith(true), d.sheet || "", { empty: "Any worksheet that has the filter", fixed: true });
+      field.fill(dash.fields(d.sheet, true), d.field || "");
       var param = Cfg.picker(function (v) { fillAll(); auto(v); }), all = Cfg.picker(), allText = Cfg.text(d.all);
       param.fill(P, d.param || "");
       var from = Cfg.picker(auto), to = Cfg.picker(); from.fill(Y, d.from || ""); to.fill(Y, d.to || "");
@@ -26,6 +26,8 @@
         allText: Cfg.row("Value that means no filter", allText, "No chip is shown while the parameter has this value. Leave it empty for a search box."),
         from: Cfg.row("From-year parameter", from), to: Cfg.row("To-year parameter", to, "The lowest and highest years of the two ranges mean no limit.")
       };
+      var several = Cfg.check("It holds several values", !!d.multi, "Tick this for a text parameter set by a dropdown where readers can choose several values.");
+      several.input.addEventListener("change", function () { if (several.input.checked && !allText.value) allText.value = "All"; });
       function isList() { return !!Cfg.values(dash.param(param.get())); }
       function fillAll(first) {
         var v = Cfg.values(dash.param(param.get())) || [], has = function (x) { return v.some(function (i) { return i.v === x; }); };
@@ -34,12 +36,12 @@
       function show() {
         var t = type.value, l = isList();
         rows.sheet.hidden = rows.field.hidden = t !== "filter"; rows.param.hidden = t !== "param";
-        rows.all.hidden = t !== "param" || !l; rows.allText.hidden = t !== "param" || l;
+        rows.all.hidden = t !== "param" || !l; rows.allText.hidden = several.hidden = t !== "param" || l;
         rows.from.hidden = rows.to.hidden = t !== "years";
       }
       function title() { lg.textContent = (cards.indexOf(c) + 1) + ". " + (label.value.trim() || "New filter"); }
       c.title = title;
-      c.node.appendChild(Cfg.row("Kind", type)); ["sheet", "field", "param", "all", "allText", "from", "to", "label"].forEach(function (k) { c.node.appendChild(rows[k]); });
+      c.node.appendChild(Cfg.row("Kind", type)); ["sheet", "field", "param", "all", "allText", "from", "to", "label"].forEach(function (k) { if (k === "allText") c.node.appendChild(several); c.node.appendChild(rows[k]); });
       type.addEventListener("change", show); fillAll(true);
       var tools = el("div", "tools");
       function tool(t, fn) { var b = el("button", "btn small", t); b.type = "button"; b.addEventListener("click", fn); tools.appendChild(b); return b; }
@@ -52,11 +54,12 @@
         function need(k, v, m) { ok = rows[k].error(v ? "" : m) && ok; }
         need("label", label.value.trim(), "Enter a name.");
         // keep anything else the entry holds; drop what belonged to another kind
-        Object.keys(d).forEach(function (k) { if (["from", "to", "param", "all", "field", "sheet"].indexOf(k) < 0) o[k] = d[k]; });
+        Object.keys(d).forEach(function (k) { if (["from", "to", "param", "all", "field", "sheet", "multi"].indexOf(k) < 0) o[k] = d[k]; });
         o.type = t; o.label = label.value.trim();
         if (t === "years") { o.from = from.get(); o.to = to.get(); need("from", o.from, "Choose a parameter."); need("to", o.to, "Choose a parameter."); }
         else if (t === "param") {
           o.param = param.get(); need("param", o.param, "Choose a parameter.");
+          if (!isList() && several.input.checked) o.multi = true;
           o.all = isList() ? all.get() : allText.value;
           if (isList() && !d.all) need("all", o.all, "Choose the value that means no filter.");
         } else { o.field = field.get(); need("field", o.field, "Choose a filter."); o.sheet = sheet.get(); }

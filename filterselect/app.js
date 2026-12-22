@@ -124,7 +124,32 @@
       if (!c || !c.o) return false; options = c.o; selected = c.s; labels = c.l || {}; paint(); return true;
     } catch (e) { return false; }
   }
+  // Several values with a parameter (settings multi = 1 + valuesFrom): a parameter holds one value, so the
+  // choices are kept in one text parameter with | between them, and a calculated field reads them. The list
+  // of choices comes from valuesFrom: "f:<filter field on a worksheet>" or "p:<list parameter>".
+  var SEP = "|", valuesFrom = "";
+  function loadChoices() {
+    var name = valuesFrom.slice(2), sheets = dash().worksheets, i = 0;
+    function next() {
+      if (i >= sheets.length) throw new Error("no filter");
+      return sheets[i++].getFiltersAsync().then(function (fs) {
+        var f = fs.filter(function (x) { return x.fieldName === name && x.getDomainAsync; })[0];
+        return f ? f.getDomainAsync(tableau.FilterDomainType.Database).then(function (d) { return d.values; }) : next();
+      });
+    }
+    return (valuesFrom.charAt(0) === "p" ? dash().findParameterAsync(name).then(function (p) { return p.allowableValues.allowableValues; }) : next())
+      .then(function (vs) {
+        options = [{ label: L().all, value: null }].concat(vs.map(function (v) { return { label: v.formattedValue, value: String(v.value) }; })
+          .filter(function (o) { return o.label !== "" && o.label !== "Null" && o.value !== allValue; }));
+      });
+  }
   function loadParam() {
+    if (valuesFrom) {
+      var cur = String(param.currentValue.value);
+      selected = cur === allValue || cur === "" ? null : cur.split(SEP);
+      paint(); save(); if (isOpen) render();
+      return;
+    }
     var allowed = (depMap && parentValue !== null && depMap[parentValue]) ? depMap[parentValue] : null;
     options = (param.allowableValues.allowableValues || []).map(function (v) {
       return { label: String(v.value) === allValue ? L().all : v.formattedValue, value: String(v.value) === allValue ? null : v.value };
@@ -143,7 +168,7 @@
   }
   function send() {
     var p;
-    if (mode === "param") p = setParam(selected === null ? allValue : selected[0]);
+    if (mode === "param") p = setParam(selected === null ? allValue : valuesFrom ? selected.join(SEP) : selected[0]);
     else p = selected === null ? sheet.clearFilterAsync(fieldName)
                                : sheet.applyFilterAsync(fieldName, selected, tableau.FilterUpdateType.Replace);
     p.then(function () { say(L().set(summary())); }).catch(function () { say(L().missing); });
@@ -347,6 +372,7 @@
     label = setting("label", lang === "fr" ? "Filtre" : "Filter");
     // frame name for screen readers and the page outline, e.g. "Filter: Sector" / "Filtre : Secteur"
     document.title = (lang === "fr" ? "Filtre : " : "Filter: ") + label;
+    valuesFrom = mode === "param" && multi ? setting("valuesFrom", "") : "";
     parentField = setting("parentField", ""); parentParam = setting("parentParam", "");
     try { var mp = setting("parentMap", ""); depMap = mp ? JSON.parse(mp) : null; } catch (e) { depMap = null; }
     myId = tableau.extensions.dashboardObjectId;
@@ -371,6 +397,7 @@
         on(p, tableau.TableauEventType.ParameterChanged, function (ev) {
           ev.getParameterAsync().then(function (np) { param = np; loadParam(); });
         });
+        if (valuesFrom) return loadChoices().then(loadParam);
         if (!parentParam) { loadParam(); return; }
         return d.findParameterAsync(parentParam).then(function (pp) {
           function setParent(v) { parentValue = String(v) === allValue ? null : String(v); }

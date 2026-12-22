@@ -44,7 +44,7 @@
   }
   function rangeTitle() { return min !== null && max !== null ? T[lang].bad(min, max) : ""; }
   function asYear(v) { return String(v == null ? "" : v).replace(/[^0-9]/g, ""); }
-  function blankAt() { return blank === "min" ? min : blank === "max" ? max : null; }
+  function blankAt() { return blank === "min" ? min : blank === "max" ? max : blank === "any" ? 0 : null; }   // 0 stands for "no year"
   function show(v) {
     current = asYear(v);
     var b = blankAt();
@@ -137,6 +137,53 @@
     field.appendChild(setupBtn);
   }
 
+  // ---------- a filter on a worksheet instead of a parameter (setting mode = "filter")
+  //   field, sheet  the filter (sheet empty = the first worksheet that has it)
+  //   part          "from" | "to" (one end of a range filter) or "year" (just that year)
+  // It is wrapped to look like a parameter, so typing, checking and clearing work the same way.
+  function yearOf(v) { return v instanceof Date ? v.getUTCFullYear() : Number((/^\s*(-?\d{1,4})(?!\d)/.exec(String(v)) || [])[1]); }
+  function isDate(v) { return v instanceof Date || (typeof v === "string" && !/^\s*[\d.]+\s*$/.test(v)); }
+  function asEnd(v) { return !isDate(v) ? Number(v) : v instanceof Date ? v : new Date(v.trim().replace(" ", "T").replace(/(T[\d:.]+)?Z?$/, function (t) { return (t.replace("Z", "") || "T00:00:00") + "Z"; })); }
+  function filterSource(field, sheetName, part) {
+    var sheets = tableau.extensions.dashboardContent.dashboard.worksheets.slice().sort(function (a, b) { return (b.name === sheetName) - (a.name === sheetName); });
+    var i = 0, ws = null, dom = null;
+    function get(w) { return w.getFiltersAsync().then(function (fs) { return fs.filter(function (f) { return f.fieldName === field && /^(range|categorical)$/.test(f.filterType); })[0]; }); }
+    function find() {
+      if (i >= sheets.length) return null;
+      var w = sheets[i++]; return get(w).then(function (f) { if (f) { ws = w; return f; } return find(); });
+    }
+    function now(f) {
+      if (f.filterType === "categorical") { var a = f.appliedValues || []; return !f.isAllSelected && !f.isExcludeMode && a.length === 1 ? yearOf(a[0].value) : 0; }
+      var a1 = yearOf(f.minValue.value), b1 = yearOf(f.maxValue.value);
+      return part === "from" ? a1 : part === "to" ? b1 : a1 === b1 ? a1 : 0;
+    }
+    function set(n) {
+      return get(ws).then(function (f) {   // read again: the other box may have moved the other end
+        if (f.filterType === "categorical") {
+          if (!n) return ws.clearFilterAsync(field);
+          var v = dom.values.filter(function (x) { return yearOf(x.value) === n; })[0];
+          if (!v) throw new Error("no such year");
+          return ws.applyFilterAsync(field, [v.value], tableau.FilterUpdateType.Replace);
+        }
+        var date = isDate(dom.min.value), lo = asEnd(part === "to" ? f.minValue.value : dom.min.value), hi = asEnd(part === "from" ? f.maxValue.value : dom.max.value);
+        if (n && part !== "to" && n > min) lo = date ? new Date(Date.UTC(n, 0, 1)) : n;
+        if (n && part !== "from" && n < max) hi = date ? new Date(Date.UTC(n, 11, 31, 23, 59, 59)) : n;
+        if (+lo <= +asEnd(dom.min.value) && +hi >= +asEnd(dom.max.value)) return ws.clearFilterAsync(field);   // no limit left
+        return ws.applyRangeFilterAsync(field, { min: lo, max: hi });
+      });
+    }
+    return Promise.resolve(find()).then(function (f) {
+      if (!f || (f.filterType === "categorical" && part !== "year")) return null;
+      return f.getDomainAsync(tableau.FilterDomainType.Database).then(function (d) {
+        dom = d;
+        var ys = d.values ? d.values.map(function (v) { return yearOf(v.value); }).filter(function (y) { return y > 0; }) : [yearOf(d.min.value), yearOf(d.max.value)];
+        min = Math.min.apply(null, ys); max = Math.max.apply(null, ys); blank = part === "from" ? "min" : part === "to" ? "max" : "any";
+        on(ws, tableau.TableauEventType.FilterChanged, function (ev) { if (ev.fieldName === field) get(ws).then(function (x) { if (x) show(now(x)); }).catch(function () {}); });
+        return { changeValueAsync: set, currentValue: { value: now(f) } };
+      });
+    });
+  }
+
   function begin() { return Promise.resolve().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en";
     document.documentElement.lang = lang;
@@ -146,8 +193,9 @@
     document.title = (lang === "fr" ? "Case année : " : "Year box: ") + label;
     var name = setting("param", "");
     blank = setting("blank", "");
+    var byFilter = setting("mode", "param") === "filter"; if (byFilter) name = setting("field", "");
     var setup = !name && authoring(); showSetup(setup); if (setup) return;
-    return tableau.extensions.dashboardContent.dashboard.findParameterAsync(name).then(function (p) {
+    return (byFilter ? filterSource(name, setting("sheet", ""), setting("part", "from")) : tableau.extensions.dashboardContent.dashboard.findParameterAsync(name)).then(function (p) {
       if (!p) { say(T[lang].missing); return; }
       param = p;
       var av = p.allowableValues;
@@ -157,7 +205,7 @@
       show(p.currentValue.value);
       input.disabled = false;
       fontReady.then(function () { field.classList.add("shown"); });
-      on(p, tableau.TableauEventType.ParameterChanged, function (ev) {
+      if (!byFilter) on(p, tableau.TableauEventType.ParameterChanged, function (ev) {
         ev.getParameterAsync().then(function (np) { show(np.currentValue.value); });
       });
     });
