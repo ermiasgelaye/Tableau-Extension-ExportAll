@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up applied filters</title>
+<link rel="stylesheet" href="../filterconfig/config.css">
+</head>
+<body>
+<form id="form" novalidate>
+  <header><h1>Set up applied filters</h1><p>List the filters readers can see and remove in this row, in the order they appear.</p></header>
+  <main id="main"><p role="status">Reading the dashboard…</p></main>
+  <footer>
+    <span class="msg" id="msg" role="alert"></span>
+    <button class="btn" id="cancel" type="button">Cancel</button>
+    <button class="btn primary" id="save" type="submit" disabled>Save</button>
+  </footer>
+</form>
+<script src="../filterselect/tableau.extensions.1.17.0.min.js"></script>
+<script src="../filterconfig/config.js"></script>
+<script src="configure.js"></script>
+</body>
+</html>

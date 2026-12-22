@@ -102,7 +102,42 @@
   var field = document.querySelector(".field");
   // show the year only once Open Sans is ready (preloaded above; at most 0.7 s), so text never redraws from Arial to Open Sans on screen
   var fontReady = (document.fonts && document.fonts.load) ? Promise.race([document.fonts.load("21.333px 'Open Sans'"), new Promise(function (r) { setTimeout(r, 700); })]).catch(function () {}) : Promise.resolve();
-  tableau.extensions.initializeAsync().then(function () {
+  // ---------- Configure (box menu > Configure..., in authoring only: Tableau never offers it to readers)
+  // The screen (configure.html) hands back only the settings that were changed; the others stay as they are.
+  var offs = [], gen = 0, configuring = false;
+  function on(target, type, fn) { offs.push(target.addEventListener(type, fn)); }   // dropped again by restart()
+  function authoring() { try { return tableau.extensions.environment.mode === "authoring"; } catch (e) { return false; } }
+  function configure() {
+    if (configuring) return; configuring = true;
+    var S = tableau.extensions.settings, now = {}, all = S.getAll();
+    Object.keys(all).forEach(function (k) { now[k] = setting(k, ""); });
+    tableau.extensions.ui.displayDialogAsync(new URL("configure.html", location.href).href, JSON.stringify({ settings: now }), { width: 600, height: 620 })
+      .then(function (res) {
+        var set = JSON.parse(res).set, keys = Object.keys(set || {});
+        if (!keys.length) return;
+        keys.forEach(function (k) { if (set[k] === "") S.erase(k); else S.set(k, set[k]); });
+        return S.saveAsync().then(restart);
+      })
+      .catch(function (e) { if (!e || e.errorCode !== tableau.ErrorCodes.DialogClosedByUser) { console.error(e); say("The settings could not be saved."); } })
+      .then(function () { configuring = false; });
+  }
+  function restart() {
+    offs.forEach(function (off) { try { off(); } catch (e) {} }); offs = [];
+    param = min = max = null; current = ""; blank = "";
+    input.value = ""; input.disabled = true; input.title = ""; hint.textContent = ""; setErr(false);
+    return begin();
+  }
+  // a new box with no settings yet, while authoring: a button in the box opens Configure
+  var setupBtn = null;
+  function showSetup(yes) {
+    if (setupBtn) { field.removeChild(setupBtn); setupBtn = null; }
+    if (!yes) return;
+    setupBtn = document.createElement("button"); setupBtn.type = "button"; setupBtn.className = "setup";
+    setupBtn.textContent = "Set up this year box"; setupBtn.addEventListener("click", configure);
+    field.appendChild(setupBtn);
+  }
+
+  function begin() { return Promise.resolve().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en";
     document.documentElement.lang = lang;
     if (setting("border", "0") === "1") document.body.classList.add("bordered");
@@ -111,6 +146,7 @@
     document.title = (lang === "fr" ? "Case année : " : "Year box: ") + label;
     var name = setting("param", "");
     blank = setting("blank", "");
+    var setup = !name && authoring(); showSetup(setup); if (setup) return;
     return tableau.extensions.dashboardContent.dashboard.findParameterAsync(name).then(function (p) {
       if (!p) { say(T[lang].missing); return; }
       param = p;
@@ -121,9 +157,10 @@
       show(p.currentValue.value);
       input.disabled = false;
       fontReady.then(function () { field.classList.add("shown"); });
-      p.addEventListener(tableau.TableauEventType.ParameterChanged, function (ev) {
+      on(p, tableau.TableauEventType.ParameterChanged, function (ev) {
         ev.getParameterAsync().then(function (np) { show(np.currentValue.value); });
       });
     });
-  }).catch(function () { say(T[lang].missing); }).then(function () { fontReady.then(function () { field.classList.add("shown"); }); });
+  }).catch(function () { say(T[lang].missing); }).then(function () { fontReady.then(function () { field.classList.add("shown"); }); }); }
+  tableau.extensions.initializeAsync({ configure: configure }).then(begin, function () { say(T[lang].missing); field.classList.add("shown"); });
 })();

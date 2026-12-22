@@ -217,6 +217,7 @@
   }
   function open(initial) {
     if (isOpen || box.disabled) return;
+    if (setup) { configure(); return; }
     isOpen = true; box.setAttribute("aria-expanded", "true");
     q.value = initial || ""; active = 0;
     ctl.classList.remove("up");
@@ -304,8 +305,39 @@
     });
   }
 
+  // ---------- Configure (box menu > Configure..., in authoring only: Tableau never offers it to readers)
+  // The screen (configure.html) hands back only the settings that were changed; the others stay as they are.
+  var offs = [], gen = 0, configuring = false;
+  function on(target, type, fn) { offs.push(target.addEventListener(type, fn)); }   // dropped again by restart()
+  function authoring() { try { return tableau.extensions.environment.mode === "authoring"; } catch (e) { return false; } }
+  function configure() {
+    if (configuring) return; configuring = true;
+    var S = tableau.extensions.settings, now = {}, all = S.getAll();
+    Object.keys(all).forEach(function (k) { now[k] = setting(k, ""); });
+    tableau.extensions.ui.displayDialogAsync(new URL("configure.html", location.href).href, JSON.stringify({ settings: now }), { width: 640, height: 720 })
+      .then(function (res) {
+        var set = JSON.parse(res).set, keys = Object.keys(set || {});
+        if (!keys.length) return;
+        keys.forEach(function (k) { if (set[k] === "") S.erase(k); else S.set(k, set[k]); });
+        return S.saveAsync().then(restart);
+      })
+      .catch(function (e) { if (!e || e.errorCode !== tableau.ErrorCodes.DialogClosedByUser) { console.error(e); say("The settings could not be saved."); } })
+      .then(function () { configuring = false; });
+  }
+  function restart() {
+    offs.forEach(function (off) { try { off(); } catch (e) {} }); offs = [];
+    if (isOpen) { pending = false; close(false); }
+    clearTimeout(autoT);
+    sheet = param = filt = domain = domainP = selected = parentValue = null;
+    options = []; labels = {}; stale = false; list.removeAttribute("aria-multiselectable");
+    box.disabled = true; box.classList.remove("failed"); txt.textContent = "";
+    return start();
+  }
+
   // ---------- init
-  tableau.extensions.initializeAsync().then(function () {
+  var setup = false;   // a new box with no settings yet, while authoring: the box itself opens Configure
+  function begin() {
+    var g = ++gen;
     inited = true;
     var lg = setting("lang", "");
     if (!lg) lg = /fr[_-]CA|-fr\b/i.test(document.referrer || "") ? "fr" : (/en[_-]CA|-en\b/i.test(document.referrer || "") ? "en" : "fr");
@@ -329,12 +361,14 @@
     cacheKey = "fs2:" + d.name + ":" + myId + ":" + fieldName + ":" + lang;
     var cached = restore();
     if (cached) box.disabled = false;   // remembered values show at once; Tableau's answer replaces them
-    watchPagination(d);
+    if (g === 1) watchPagination(d);
+    setup = !fieldName && authoring();
+    if (setup) throw new Error("not set up");
     if (mode === "param") {
       return d.findParameterAsync(fieldName).then(function (p) {
         if (!p) throw new Error("no param");
         param = p;
-        p.addEventListener(tableau.TableauEventType.ParameterChanged, function (ev) {
+        on(p, tableau.TableauEventType.ParameterChanged, function (ev) {
           ev.getParameterAsync().then(function (np) { param = np; loadParam(); });
         });
         if (!parentParam) { loadParam(); return; }
@@ -342,7 +376,7 @@
           function setParent(v) { parentValue = String(v) === allValue ? null : String(v); }
           if (pp) {
             setParent(pp.currentValue.value);
-            pp.addEventListener(tableau.TableauEventType.ParameterChanged, function (ev) {
+            on(pp, tableau.TableauEventType.ParameterChanged, function (ev) {
               ev.getParameterAsync().then(function (np) {
                 setParent(np.currentValue.value);
                 // parent changed: reset the child to All, then show only the sub-items of the new parent
@@ -374,7 +408,7 @@
       function reloadSoon() { clearTimeout(lt); lt = setTimeout(function () { if (!resetting) readApplied().catch(function () {}); }, 150); }
       // Listen on this dropdown's own sheet only: the filters that matter to it reach that sheet, and one
       // listener per dropdown (instead of one per sheet on the dashboard) keeps the dashboard quick to load.
-      sheet.addEventListener(tableau.TableauEventType.FilterChanged, function (ev) {
+      on(sheet, tableau.TableauEventType.FilterChanged, function (ev) {
         if (parentField && ev.fieldName === parentField) {
           staleDomain();
           if (selected !== null && !resetting) {
@@ -390,10 +424,20 @@
       // A returning visitor already has the list from the last visit, so it is fetched only when the box is
       // pointed at or focused. A first visit fetches it in the background, one box after another (by zone),
       // so the tables and charts get Tableau's answers first.
-      function prefetch() { if (!domain) loadDomain().catch(function () {}); }
+      function prefetch() { if (g === gen && !domain) loadDomain().catch(function () {}); }
       box.addEventListener("pointerenter", prefetch); box.addEventListener("focus", prefetch);
       if (!cached) setTimeout(prefetch, 1500 + ((isFinite(myId) ? myId : 0) % 12) * 250);
     });
-  }).then(function () { box.disabled = false; markReady(); })
-    .catch(function () { box.disabled = true; box.classList.add("failed"); ctl.classList.add("shown"); txt.textContent = L().missing; say(L().missing); });
+  }
+  function start() {
+    return Promise.resolve().then(begin).then(function () { box.disabled = false; markReady(); })
+      .catch(function () {
+        ctl.classList.add("shown");
+        if (setup) { box.disabled = false; txt.textContent = "Set up this filter"; box.title = "Open Configure"; box.setAttribute("aria-label", "Set up this filter"); return; }
+        box.disabled = true; box.classList.add("failed"); txt.textContent = L().missing; say(L().missing);
+      });
+  }
+  tableau.extensions.initializeAsync({ configure: configure }).then(start, function () {
+    box.disabled = true; box.classList.add("failed"); ctl.classList.add("shown"); txt.textContent = L().missing; say(L().missing);
+  });
 })();
