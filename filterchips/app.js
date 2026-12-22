@@ -78,7 +78,7 @@
           d.ws = ws;
           if (watched.indexOf(ws) < 0) {   // one listener per sheet
             watched.push(ws);
-            ws.addEventListener(tableau.TableauEventType.FilterChanged, function (ev) {
+            on(ws, tableau.TableauEventType.FilterChanged, function (ev) {
               if (defs.some(function (x) { return x.ws === ws && x.field === ev.fieldName; })) soon();
             });
           }
@@ -293,7 +293,44 @@
     fitRows();
   }
   window.addEventListener("resize", placeReset);
-  tableau.extensions.initializeAsync().then(function () {
+  // ---------- Configure (box menu > Configure..., in authoring only: Tableau never offers it to readers)
+  // The screen (configure.html) hands back only the settings that were changed; the others stay as they are.
+  var offs = [], gen = 0, configuring = false;
+  function on(target, type, fn) { offs.push(target.addEventListener(type, fn)); }   // dropped again by restart()
+  function authoring() { try { return tableau.extensions.environment.mode === "authoring"; } catch (e) { return false; } }
+  function configure() {
+    if (configuring) return; configuring = true;
+    var S = tableau.extensions.settings, now = {}, all = S.getAll();
+    Object.keys(all).forEach(function (k) { now[k] = setting(k, ""); });
+    tableau.extensions.ui.displayDialogAsync(new URL("configure.html", location.href).href, JSON.stringify({ settings: now }), { width: 760, height: 760 })
+      .then(function (res) {
+        var set = JSON.parse(res).set, keys = Object.keys(set || {});
+        if (!keys.length) return;
+        keys.forEach(function (k) { if (set[k] === "") S.erase(k); else S.set(k, set[k]); });
+        return S.saveAsync().then(restart);
+      })
+      .catch(function (e) { if (!e || e.errorCode !== tableau.ErrorCodes.DialogClosedByUser) { console.error(e); say("The settings could not be saved."); } })
+      .then(function () { configuring = false; });
+  }
+  function restart() {
+    offs.forEach(function (off) { try { off(); } catch (e) {} }); offs = [];
+    clearTimeout(timer); if (expanded) { expanded = false; inline = false; panel(null); }
+    defs = []; watched = []; chips = []; drawn = null; focusAfter = null;
+    head.style.paddingRight = head.style.minHeight = head.style.alignItems = head.style.alignContent = "";
+    CHIP = 40;
+    return begin();
+  }
+  // a new row with no settings yet, while authoring: a button opens Configure
+  var setupBtn = null;
+  function showSetup(yes) {
+    if (setupBtn) { wrap.removeChild(setupBtn); setupBtn = null; }
+    if (!yes) return;
+    setupBtn = document.createElement("button"); setupBtn.type = "button"; setupBtn.className = "reset";
+    setupBtn.textContent = "Set up applied filters"; setupBtn.addEventListener("click", configure);
+    wrap.appendChild(setupBtn);
+  }
+
+  function begin() { return Promise.resolve().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang];
     document.title = lang === "fr" ? "Filtres appliqués" : "Applied filters";
     ods = setting("look", "") === "ods"; document.body.classList.toggle("ods", ods); if (ods) CHIP = 52;
@@ -303,6 +340,8 @@
     document.documentElement.lang = lang;
     reset.textContent = L.reset; none.textContent = L.none; h.textContent = L.head(0);
     try { defs = JSON.parse(setting("filters", "[]")); } catch (e) { defs = []; }
+    if (!Array.isArray(defs)) defs = [];
+    showSetup(!defs.length && authoring());
     dash = tableau.extensions.dashboardContent.dashboard;
     var names = [];
     defs.forEach(function (d) { if (d.type === "years") names.push(d.from, d.to); else if (d.type === "param") names.push(d.param); });
@@ -313,7 +352,7 @@
     // they are added when it is ready. They come last in the settings, so the chips already shown don't move.
     var pdefs = defs.filter(function (d) { return d.type !== "filter"; });
     var found = Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); }))
-      .then(function (ps) { ps.forEach(function (p) { if (p) p.addEventListener(tableau.TableauEventType.ParameterChanged, soon); }); });
+      .then(function (ps) { ps.forEach(function (p) { if (p) on(p, tableau.TableauEventType.ParameterChanged, soon); }); });
     var first = found.then(function () { return params(); }).then(function (res) {
       var P = {}; (res || []).forEach(function (p) { if (p) P[p.name] = p; });
       var out = [];
@@ -324,5 +363,6 @@
     return Promise.all([found].concat(fdefs.map(function (d) { return findSheet(d).catch(function () { return null; }); })))
       .then(function () { return readAll(); })
       .then(function (c) { full = true; return first.then(function () { draw(c); }); });
-  }).catch(function () { wrap.classList.add("shown"); });
+  }).catch(function () { wrap.classList.add("shown"); }); }
+  tableau.extensions.initializeAsync({ configure: configure }).then(begin, function () { wrap.classList.add("shown"); });
 })();
