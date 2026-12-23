@@ -1021,7 +1021,7 @@
     });
   }
   function heading(n) {
-    showCount(n); $("dlb").hidden = n === 0 || !!(R.panel && R.grouped && Y.shown); document.querySelector(".sortby").hidden = n === 0 || !sortShown();
+    showCount(n); $("dlb").hidden = n === 0; document.querySelector(".sortby").hidden = n === 0 || !sortShown();
   }
   function noResults() {
     var l = $("list"), box = el("div", "noresults"); l.textContent = ""; l.removeAttribute("aria-busy");
@@ -1058,11 +1058,24 @@
   function has(view, page) { return pageRows(view, page).every(function (a) { return view.provs[a.id]; }); }
   // Provisions come from one sheet, filtered to the agreements asked for, so requests go one after the other
   function fetchPages(view, pages) {
+    // Tableau can answer with rows that hold only the File ID while the sheet isn't ready: ask again, never show them
+    function read(ids, left) {
+      return provsFor(ids).then(function (by) {
+        var bad = false;
+        ids.forEach(function (id) {
+          var all = by[id] || []; by[id] = all.filter(function (p) { return p.label || p.text; });
+          if (!by[id].length) bad = true;
+        });
+        if (!bad || view.me !== R.seq) return by;
+        if (!left) { if (window.console) console.warn("Some provisions came back empty"); return by; }
+        return new Promise(function (ok) { setTimeout(ok, 400); }).then(function () { return view.me === R.seq ? read(ids, left - 1) : by; });
+      });
+    }
     function go() {
       if (view.me !== R.seq) return null;
       var ids = [];
       pages.forEach(function (p) { pageRows(view, p).forEach(function (a) { if (!view.provs[a.id]) ids.push(a.id); }); });
-      return ids.length ? provsFor(ids).then(function (by) { ids.forEach(function (id) { view.provs[id] = by[id] || []; }); }) : null;
+      return ids.length ? read(ids, 3).then(function (by) { ids.forEach(function (id) { view.provs[id] = by[id] || []; }); }) : null;
     }
     var p = queue.then(go); queue = p.catch(function () {}); return p;
   }
@@ -1087,13 +1100,9 @@
     });
   }
   function loadSteady(changed, tries) {
-    var view = { me: ++R.seq, provs: {} }, asks = R.asks, warm = null;
+    var view = { me: ++R.seq, provs: {} }, asks = R.asks;
     if (R.drawn) working(true);
-    else {
-      skeleton(); $("cnt").textContent = L.loading;
-      // the workbook opens with the provisions of the usual first page: use them if they are the right ones
-      if (!changed) warm = queue = readProvs().catch(function () { return {}; });
-    }
+    else { skeleton(); $("cnt").textContent = L.loading; }
     return readSheet(R.agreeSheet).then(function (rows) {
       if (view.me !== R.seq) return null;
       var got = agreements(rows), sig = signature(got);
@@ -1104,10 +1113,7 @@
         return null;
       }
       sortRows(got); view.rows = got;
-      return Promise.resolve(warm).then(function (by) {
-        if (by) got.slice(0, 2 * R.per).forEach(function (a) { if (by[a.id]) view.provs[a.id] = by[a.id]; });
-        return has(view, 1) ? null : fetchPages(view, [1, 2]);
-      }).then(function () {
+      return fetchPages(view, [1, 2]).then(function () {
         if (view.me !== R.seq) return;
         R.view = view; R.rows = got; R.sig = sig; R.asked = asks; R.open = {}; R.page = 1; R.turning = false;
         R.epoch = (R.epoch || 0) + 1; R.pending = false;
@@ -1353,7 +1359,8 @@
   // yearsFirst (3) years are listed; the others are behind "Show all years".
   // downloadByYear = "panel": the page looks as without the setting. Results that fit in one file keep the plain
   // download button. When there are more, that button turns into "Download all results" and a click on it opens the
-  // years, where the button of the same name saves every file. Close, Escape or a smaller result puts them away.
+  // years; it stays where it is, and the next click on it saves every file. "Show fewer years" and "Close" stand at the
+  // end of the years. Close, Escape or a smaller result puts the years away.
   var Y = { groups: [], files: [], open: false, shown: false, busy: false };
   function part2(n) { return (n < 10 ? "0" : "") + n; }
   function sizeText(b) {
@@ -1417,16 +1424,21 @@
   function setBusyDl(on) { Y.busy = on; $("dla").setAttribute("aria-disabled", String(on)); paintButton(); }
   // the button beside the heading: while it only opens the years, a running download doesn't switch it off
   function paintButton() {
-    var b = $("dlb"), opens = !!(R.panel && R.grouped);
+    var b = $("dlb"), big = !!(R.panel && R.grouped), opens = big && !Y.shown;
     b.setAttribute("aria-disabled", String(Y.busy && !opens));
     if (!R.panel) return;
-    b.hidden = !R.rows.length || (opens && Y.shown);
-    b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(opens ? L.dlAll : setting("downloadLabel", L.dl)));
+    b.hidden = !R.rows.length;
+    // both names lie on top of each other, so the button keeps its size and place when the name changes
+    if (!b.querySelector(".two")) {
+      b.textContent = ""; b.appendChild(el("span", "two"));
+      [setting("downloadLabel", L.dl), L.dlAll].forEach(function (t) { var x = el("span"); x.innerHTML = ICON.dl; x.appendChild(document.createTextNode(t)); b.firstChild.appendChild(x); });
+    }
+    b.firstChild.children[0].style.visibility = big ? "hidden" : ""; b.firstChild.children[1].style.visibility = big ? "" : "hidden";
     if (opens) { b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "dlx"); }
     else { b.removeAttribute("aria-expanded"); b.removeAttribute("aria-controls"); }
   }
   function showYearPanel(on) {
-    Y.shown = on; $("dlx").hidden = !on; paintButton(); fitPage();
+    Y.shown = on; Y.at = Date.now(); $("dlx").hidden = !on; paintButton(); fitPage();
     $(on ? "dlh" : "dlb").focus();
   }
   function partLimit() { return parseInt(setting("downloadPartRows", "200000"), 10) || 200000; }
@@ -1442,8 +1454,9 @@
       });
     }
     if (R.panel) {
-      b.addEventListener("click", function () { if (R.grouped) showYearPanel(true); else all(); });
-      b = $("dla"); b.hidden = false; $("dlh").tabIndex = -1;
+      b.addEventListener("click", function () { if (!R.grouped) all(); else if (!Y.shown) showYearPanel(true); else if (Date.now() - Y.at > 700) all(); });   // a double click only opens the years
+      b = $("dla"); $("dlh").tabIndex = -1;
+      $("dlmore").parentNode.insertBefore(el("div", "dlend"), $("dlmore")); $("dlx").querySelector(".dlend").appendChild($("dlmore")); $("dlx").querySelector(".dlend").appendChild($("dlc"));
       $("dlc").textContent = L.dlClose; $("dlc").hidden = false;
       $("dlc").addEventListener("click", function () { showYearPanel(false); });
       $("dlx").addEventListener("keydown", function (e) { if (e.key === "Escape") showYearPanel(false); });
