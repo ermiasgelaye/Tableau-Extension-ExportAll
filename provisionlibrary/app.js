@@ -944,7 +944,11 @@
     }
   }
   var refit = null;
-  window.addEventListener("resize", function () { clearTimeout(refit); refit = setTimeout(fitPage, 200); });
+  window.addEventListener("resize", function () { clearTimeout(refit); refit = setTimeout(function () {
+    var nav = $("pg");   // the page numbers depend on the width; leave them alone while someone is using them
+    if (R.rows && R.drawn && nav && !nav.hidden && setting("pageNumbers", "0") !== "0" && !nav.contains(document.activeElement)) pager(Math.max(1, Math.ceil(R.rows.length / R.per)));
+    fitPage();
+  }, 200); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitPage(); });
 
   // Ontario style for dates: write the month out ("November 25, 2026"), never 25/11/2026, which reads two ways.
@@ -999,6 +1003,31 @@
     foot.appendChild(fl); foot.appendChild(fr); c.appendChild(foot);
     return c;
   }
+  // Setting "pageNumbers" (for example 5): that many page numbers in a row around the current page, plus the first
+  // and last page. On a phone the numbers get their own line above Previous and Next, and the first and then the
+  // last page are left out when the line is too short for them.
+  function pagerRun(nav, pages, run, btn) {
+    var from = Math.max(1, Math.min(R.page - Math.floor(run / 2), pages - run + 1)), to = from + run - 1;
+    var narrow = window.innerWidth <= 480, nums = el("span", "nums");
+    function num(p) { btn(String(p), p, { cls: "num", label: L.pageOf(p, pages) }); nums.appendChild(nav.lastChild); }
+    function gap() { nums.appendChild(el("span", "gap", "…")); }
+    function numbers(first, last) {
+      nums.textContent = "";
+      if (first && from > 1) { num(1); if (from > 2) gap(); }
+      for (var p = from; p <= to; p++) num(p);
+      if (last && to < pages) { if (to < pages - 1) gap(); num(pages); }
+    }
+    function prev() { btn(L.prev, R.page - 1, { dis: R.page === 1 }); }
+    nav.classList.toggle("stack", narrow);
+    if (!narrow) prev();
+    numbers(true, true); nav.appendChild(nums);
+    if (narrow) {
+      if (nums.scrollWidth > nums.clientWidth) numbers(false, true);
+      if (nums.scrollWidth > nums.clientWidth) numbers(false, false);
+      prev();
+    }
+    btn(L.next, R.page + 1, { dis: R.page === pages });
+  }
   function pager(pages) {
     var nav = $("pg"); nav.textContent = ""; nav.hidden = pages <= 1; nav.setAttribute("aria-label", L.pages);
     if (pages <= 1) return;
@@ -1010,6 +1039,8 @@
       b.addEventListener("click", function () { if (page === R.page) return; R.page = page; drawPage(R.seq, true); });
       nav.appendChild(b);
     }
+    var run = parseInt(setting("pageNumbers", "0"), 10) || 0;
+    if (run > 0) { pagerRun(nav, pages, Math.min(run, pages), btn); return; }
     btn(L.prev, R.page - 1, { dis: R.page === 1 });
     var show = {}; [1, pages, R.page - 1, R.page, R.page + 1].forEach(function (p) { if (p >= 1 && p <= pages) show[p] = 1; });
     var last = 0;
