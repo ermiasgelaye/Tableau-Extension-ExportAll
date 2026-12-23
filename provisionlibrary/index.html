@@ -144,6 +144,12 @@
   .sug li[aria-selected=true] { background: var(--blue); color: #fff; }
   @media (forced-colors: active) { .sug li[aria-selected=true] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
+  /* setting filterBoxes: Employer and Trade union are filterselect zones placed over these spaces, so the
+     spaces must not move when a hint wraps: hints keep a fixed number of lines on narrow screens */
+  .fboxes .cbx:empty { height: 48px; }
+  .fboxes.narrow .hint { min-height: 51.2px; }
+  .fboxes.narrow #h1 { min-height: 76.8px; }
+
   /* multi-select dropdown (setting multi), same look as the filterselect extension */
   .mbox { display: block; position: relative; width: 100%; height: 48px; margin: 0; padding: 0 48px 0 14px; border: 2px solid var(--ink); border-radius: 4px;
     font: inherit; font-size: 16px; line-height: 25.6px; text-align: left; color: var(--ink); cursor: pointer;

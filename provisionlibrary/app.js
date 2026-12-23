@@ -307,16 +307,27 @@
   // ======================================================== mode "search"
   // Setting multi = "1" (workbook must support it, see pickers below) makes Employer and Trade union dropdowns
   // that take several values. Without it all three are single text boxes with suggestions.
+  // Setting filterBoxes = "1" leaves an empty 48px space for Employer and Trade union instead, for filterselect
+  // extensions placed over it in the dashboard. Those work on the workbook's filters (empField, unionField on
+  // agreementsSheet) and apply by themselves; here only Reset search touches them.
   function initSearch() {
-    var multi = setting("multi", "0") === "1", picks = [null, null, null];
+    var filterBoxes = setting("filterBoxes", "0") === "1", multi = !filterBoxes && setting("multi", "0") === "1", picks = [null, null, null];
     var names = [setting("provParam", "Provision search"), setting("empParam", "Employer search"), setting("unionParam", "Trade union search")];
     var boxes = [$("q1"), $("q2"), $("q3")];
     $("sh").textContent = setting("heading", L.search);
     $("l1").textContent = setting("provLabel", L.prov); $("h1").textContent = setting("provHint", L.provHint);
-    $("l2").textContent = setting("empLabel", L.emp); $("h2").textContent = setting("empHint", multi ? L.empHintM : L.empHint);
-    $("l3").textContent = setting("unionLabel", L.union); $("h3").textContent = setting("unionHint", multi ? L.unionHintM : L.unionHint);
+    $("l2").textContent = setting("empLabel", L.emp); $("h2").textContent = setting("empHint", multi || filterBoxes ? L.empHintM : L.empHint);
+    $("l3").textContent = setting("unionLabel", L.union); $("h3").textContent = setting("unionHint", multi || filterBoxes ? L.unionHintM : L.unionHint);
     ["o1", "o2", "o3"].forEach(function (i) { $(i).textContent = L.optional; });
     $("go").textContent = setting("buttonLabel", L.search); $("clr").textContent = L.reset;
+    if (filterBoxes) {
+      document.body.classList.add("fboxes");
+      boxes.splice(1).forEach(function (b) {
+        var f = b.closest(".fld"); f.querySelector("label").removeAttribute("for");
+        b.parentNode.textContent = "";
+      });
+      names.splice(1);
+    }
     $("search").hidden = false;
     var ps = [];
     function read() {
@@ -334,13 +345,20 @@
         return p.changeValueAsync(vals[i]).catch(function () {});
       }));
     }
+    function clearBoxes() {
+      var S = filterBoxes && sheetNamed(setting("agreementsSheet", "Agreements data"));
+      if (!S) return null;
+      return Promise.all([setting("empField", "Employer name"), setting("unionField", "Union")].map(function (f) {
+        return S.clearFilterAsync(f).catch(function (e) { if (window.console) console.warn("Filter not cleared: " + f, e); });
+      }));
+    }
     $("search").addEventListener("submit", function (e) {
       e.preventDefault();
       apply(boxes.map(function (b, i) { return picks[i] ? picks[i].commit() : b.value.trim(); })).then(function () { say(L.loading); });
     });
     $("clr").addEventListener("click", function () {
       boxes.forEach(function (b, i) { if (picks[i]) picks[i].clear(); else b.value = ""; });
-      apply(["", "", ""]).then(function () { boxes[0].focus(); });
+      Promise.all([apply(["", "", ""]), clearBoxes()]).then(function () { boxes[0].focus(); });
     });
     if (setting("suggest", "1") !== "0") suggestions(multi ? boxes.slice(0, 1) : boxes);
   }
