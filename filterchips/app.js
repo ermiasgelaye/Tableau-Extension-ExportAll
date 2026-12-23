@@ -7,7 +7,8 @@
   //            { "type": "years", "label": "...", "from": "<param>", "to": "<param>" }   blank = range min / max
   //            { "type": "param", "label": "...", "param": "<param>", "all": "All" }
   //            { "type": "filter", "label": "...", "field": "<field>", "sheet": "<worksheet or empty>" }
-  //            "param" with "multi": true: a text parameter holding several values, with | between them (one chip each)
+  //            "param" with "multi": true: a text parameter holding several values, with | between them (one chip each);
+  //            also the provisionlibrary form "|name|name|~words|", which keeps its outer | when a chip is removed
   //            "filter" also takes a range filter (numbers or dates): "2022 or later"
   var T = {
     en: { head: function (n) { return "Applied filters (" + n + ")"; }, reset: "Reset filters",
@@ -68,10 +69,11 @@
     if (d.multi) {
       var vs = String(p.currentValue.value).split("|").filter(function (v) { return v !== ""; });
       if (!vs.length) return [];
+      var edge = String(p.currentValue.value).charAt(0) === "|" ? "|" : "";
       if (vs.length > MANY) return [{ text: d.label + L.sep + L.many(vs.length), clear: clear, all: clear, def: d }];
       return vs.map(function (v) {
-        return { def: d, all: clear, text: d.label + L.sep + v, clear: function () {
-          var rest = vs.filter(function (x) { return x !== v; }); return rest.length ? p.changeValueAsync(rest.join("|")) : clear();
+        return { def: d, all: clear, text: d.label + L.sep + (edge ? v.replace(/^~/, "") : v), clear: function () {
+          var rest = vs.filter(function (x) { return x !== v; }); return rest.length ? p.changeValueAsync(edge + rest.join("|") + edge) : clear();
         } };
       });
     }

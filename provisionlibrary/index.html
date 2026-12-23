@@ -144,6 +144,27 @@
   .sug li[aria-selected=true] { background: var(--blue); color: #fff; }
   @media (forced-colors: active) { .sug li[aria-selected=true] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
+  /* multi-select dropdown (setting multi): dropdown arrow in the box, a checkbox on every row */
+  .cbx.multi input { padding-right: 52px; text-overflow: ellipsis; cursor: pointer;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231a1a1a' d='M7.965 10a.4.4 0 0 0-.37.247.4.4 0 0 0 .087.436l4.035 4.035a.4.4 0 0 0 .566 0l4.035-4.035a.4.4 0 0 0 .087-.436.4.4 0 0 0-.37-.247h-8.07z'/%3E%3C/svg%3E") no-repeat right 12px center / 28px 28px; }
+  .cbx.multi input:focus { cursor: text; }
+  .cbx.multi input::placeholder { color: var(--sub); opacity: 1; }
+  .multi .sug li.opt { display: flex; align-items: flex-start; gap: 12px; }
+  .multi .sug li.opt[aria-selected=true] { background: #fff; color: var(--ink); }
+  .multi .sug li.opt:hover, .multi .sug li.opt.active { background: var(--sec-hover); }
+  .multi .sug li.opt.active { box-shadow: inset 4px 0 0 var(--blue); }
+  .multi .sug .tx { flex: 1 1 auto; min-width: 0; }
+  .multi .sug .ck { flex: 0 0 24px; height: 24px; margin-top: 1px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; }
+  .multi .sug li[aria-selected=true] .ck { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231a1a1a' d='M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E") no-repeat center / 20px 20px; }
+  .multi .sug li.end { position: sticky; bottom: 0; padding: 8px 16px; background: #fff; border-top: 1px solid var(--line); text-align: right; cursor: default; }
+  .multi .sug li.end .btn { min-height: 40px; font-size: 16px; }
+  .multi .sug li.note { color: var(--sub); cursor: default; background: #fff; }
+  @media (forced-colors: active) {
+    .multi .sug li.opt.active { outline: 2px solid Highlight; outline-offset: -2px; }
+    .multi .sug li.opt[aria-selected=true] { background: Canvas; color: CanvasText; }
+    .multi .sug .ck { forced-color-adjust: none; }
+  }
+
   /* ---------- results */
   .res { padding: 0 4px 24px; }
   .res .hr { margin-top: 0; }
