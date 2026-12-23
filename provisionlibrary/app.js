@@ -56,6 +56,15 @@
           dlPartsDone: function (n) { return n.toLocaleString("en-CA") + " file(s) saved so far."; },
           dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
           dlStopped: function (n) { return "The download stopped because Tableau is limiting requests. " + (n ? n.toLocaleString("en-CA") + " file(s) were saved. " : "") + "Please wait a few minutes, then try again."; },
+          many: "Multiple", autoHint: "Results update each time you change a filter.",
+          dlHead: "Download your results", dlIntro: "Download all matching provisions or select specific files by effective year.",
+          dlAll: "Download all results (CSV)", dlAllow: ["Your browser may ask you to allow multiple downloads. If prompted, select ", "Allow", "."],
+          dlYears: "Download by effective year", dlYearsHint: "Files are grouped by agreement effective year.", dlNoYear: "No effective year",
+          dlCount: function (n) { return " (" + n.toLocaleString("en-CA") + (n === 1 ? " provision)" : " provisions)"); },
+          dlPart: function (k) { return "Download part " + k; }, dlSize: function (t) { return " (CSV, about " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", downloaded)"; },
+          dlRow: function (a, b) { return " (preparing: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions)"; },
+          dlMoreYears: function (n) { return "Show all years (" + n + ")"; }, dlFewYears: "Show fewer years",
+          dlChanged: "The download stopped because the search or filters changed. Please start it again.", units: ["KiB", "MiB"],
           clause: "Clause text", link: "Provision link", file: "Provision_Search_Results" },
     fr: { title: "Bibliothèque de dispositions",
           lede: "Recherchez et comparez des dispositions de conventions collectives par mot-clé, nom de disposition, employeur, syndicat, durée de la convention et autres critères. Les résultats sont regroupés par convention et comprennent des liens vers les dispositions et les conventions collectives complètes. Pour la définition des termes moins connus, consultez le ",
@@ -105,6 +114,15 @@
           dlPartsDone: function (n) { return n.toLocaleString("fr-CA") + " fichier(s) enregistré(s) jusqu’ici."; },
           dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
           dlStopped: function (n) { return "Le téléchargement s’est arrêté, car Tableau limite les requêtes. " + (n ? n.toLocaleString("fr-CA") + " fichier(s) ont été enregistrés. " : "") + "Attendez quelques minutes, puis réessayez."; },
+          many: "Plusieurs", autoHint: "Les résultats sont mis à jour chaque fois que vous modifiez un filtre.",
+          dlHead: "Télécharger vos résultats", dlIntro: "Téléchargez toutes les dispositions correspondantes ou choisissez des fichiers par année d’entrée en vigueur.",
+          dlAll: "Télécharger tous les résultats (CSV)", dlAllow: ["Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Dans ce cas, sélectionnez ", "Autoriser", "."],
+          dlYears: "Télécharger par année d’entrée en vigueur", dlYearsHint: "Les fichiers sont regroupés par année d’entrée en vigueur de la convention.", dlNoYear: "Sans année d’entrée en vigueur",
+          dlCount: function (n) { return " (" + n.toLocaleString("fr-CA") + (n <= 1 ? " disposition)" : " dispositions)"); },
+          dlPart: function (k) { return "Télécharger la partie " + k; }, dlSize: function (t) { return " (CSV, environ " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", téléchargé)"; },
+          dlRow: function (a, b) { return " (préparation : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + ")"; },
+          dlMoreYears: function (n) { return "Afficher toutes les années (" + n + ")"; }, dlFewYears: "Afficher moins d’années",
+          dlChanged: "Le téléchargement s’est arrêté, car la recherche ou les filtres ont changé. Veuillez le relancer.", units: ["Kio", "Mio"],
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "Resultats_recherche_dispositions" }
   };
   var L = T.en, lang = "en", dash = null, E = null;
@@ -159,6 +177,9 @@
   }
 
   // ======================================================== mode "filters"
+  // Setting autoApply = "1": no Apply / Reset buttons, each change is applied by itself (only what changed is sent
+  // to Tableau). indList = "dropdown": Industry is a closed box that opens a list of checkboxes. showSector = "0":
+  // no Sector filter. Without these settings the panel works with its buttons as before.
   function initFilters() {
     document.body.classList.add("mode-filters");
     var S = sheetNamed(setting("sheet", "Agreements data")) || dash.worksheets[0];
@@ -167,6 +188,8 @@
     var P = { rid: setting("ridParam", "Relationship ID"), ef: setting("effFrom", "Effective year from"), et: setting("effTo", "Effective year to"),
               xf: setting("expFrom", "Expiry year from"), xt: setting("expTo", "Expiry year to") };
     var SHOW = parseInt(setting("showFirst", "5"), 10) || 5;
+    var auto = setting("autoApply", "0") === "1", drop = setting("indList", "") === "dropdown", noSec = setting("showSector", "1") === "0";
+    var was = {}, dirty = false, again = false, wait = null, paintInd = function () {};
     $("fh").textContent = L.filters; $("lcat").textContent = L.cat; $("lsub").textContent = L.sub;
     $("lrid").textContent = L.rid; $("hrid").textContent = L.ridHint;
     $("hrid").appendChild(linkTo(setting("ridUrl", "https://www.lrg.labour.gov.on.ca/data-collective-agreements-search"), L.ridLink));
@@ -182,6 +205,9 @@
     $("lsec").textContent = L.sector; $("hsec").textContent = L.secHint;
     $("apply").textContent = setting("applyLabel", L.apply); $("freset").textContent = L.freset;
     $("filters").hidden = false;
+    if (auto) { document.querySelector(".acts").hidden = true; $("auto").textContent = L.autoHint; $("auto").hidden = false; }
+    if (noSec) $("sct").closest(".sec").hidden = true;
+    if (drop) paintInd = indDropdown();
 
     var pairs = [], params = {}, open = false, doms = null, busy = false;
     function opt(sel, values, cur) {
@@ -204,12 +230,43 @@
     }
     function picked(ul) { return Array.prototype.filter.call(ul.querySelectorAll("input"), function (c) { return c.checked; }).map(function (c) { return c.value; }); }
     function moreBtn() {
+      if (drop) { paintInd(); return; }
       var n = $("ind").children.length, b = $("mind");
       b.hidden = n <= SHOW; b.textContent = open ? L.less : L.more; b.insertAdjacentHTML("afterbegin", ICON.chev); b.setAttribute("aria-expanded", String(open));
       Array.prototype.forEach.call($("ind").children, function (li, i) { li.hidden = !open && i >= SHOW && !li.querySelector("input").checked; });
     }
     $("mind").addEventListener("click", function () { open = !open; moreBtn(); });
     $("cat").addEventListener("change", function () { opt($("sub"), subsFor($("cat").value), $("sub").value); });
+    // Industry as a closed box ("Select", the one chosen, or "Multiple") over the same list of checkboxes
+    function indDropdown() {
+      var ul = $("ind"), wrap = el("div", "cbx idd"), box = el("button", "mbox"), txt = el("span", "tx"), panel = el("div", "mpanel ipanel");
+      ul.parentNode.insertBefore(wrap, ul); panel.appendChild(ul); box.appendChild(txt); wrap.appendChild(box); wrap.appendChild(panel);
+      box.type = "button"; box.id = "indb"; panel.id = "indp"; panel.hidden = true; $("mind").hidden = true;
+      box.setAttribute("aria-expanded", "false"); box.setAttribute("aria-controls", "indp"); box.setAttribute("aria-describedby", "hind");
+      function close(back) { if (panel.hidden) return; panel.hidden = true; box.setAttribute("aria-expanded", "false"); if (back) box.focus(); }
+      function place() {
+        var r = box.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12, up = below < 240 && above > below;
+        panel.classList.toggle("up", up); panel.style.maxHeight = Math.max(160, Math.min(480, up ? above : below)) + "px";
+      }
+      box.addEventListener("click", function () { if (panel.hidden) { panel.hidden = false; box.setAttribute("aria-expanded", "true"); place(); } else close(); });
+      wrap.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); close(true); return; }
+        var d = e.key === "ArrowDown" || e.key === "Down" ? 1 : e.key === "ArrowUp" || e.key === "Up" ? -1 : 0; if (!d) return;
+        e.preventDefault(); if (panel.hidden) box.click();
+        var cs = Array.prototype.slice.call(ul.querySelectorAll("input")), i = cs.indexOf(document.activeElement) + d;
+        if (cs.length) cs[i < 0 ? cs.length - 1 : i >= cs.length ? 0 : i].focus();
+      });
+      document.addEventListener("mousedown", function (e) { if (!wrap.contains(e.target)) close(); });
+      wrap.addEventListener("focusout", function () { setTimeout(function () { if (document.hasFocus() && !wrap.contains(document.activeElement) && document.activeElement !== document.body) close(); }, 0); });
+      window.addEventListener("blur", function () { setTimeout(function () { if (!document.hasFocus()) close(); }, 150); });
+      window.addEventListener("resize", function () { if (!panel.hidden) place(); });
+      function paint() {
+        var t = picked(ul); txt.textContent = !t.length ? L.select : t.length > 1 ? L.many : t[0];
+        box.title = t.join("; "); box.setAttribute("aria-label", L.ind + ": " + (t.join("; ") || L.select));
+      }
+      ul.addEventListener("change", paint);
+      return paint;
+    }
 
     function domain(fs, field) {
       var f = fs.filter(function (x) { return x.fieldName === field; })[0];
@@ -236,13 +293,18 @@
           return doms;
         });
         return dp.then(function (dm) {
+          if (auto && (dirty || busy)) return;   // a newer change made here is on its way: keep what the person chose
           var cat = applied(fs, F.cat)[0] || "", sub = applied(fs, F.sub)[0] || "";
+          was = {}; [F.cat, F.sub, F.ind, F.sec].forEach(function (f) { was[f] = applied(fs, f).slice().sort().join("\u0001"); });
           opt($("cat"), dm.cats, cat); opt($("sub"), subsFor(cat), sub);
-          checks($("ind"), "i", dm.ind, applied(fs, F.ind)); moreBtn();
+          // repaint the list only when it differs, so the checkbox in use keeps its focus
+          if (!drop || $("ind").children.length !== dm.ind.length || picked($("ind")).sort().join("\u0001") !== was[F.ind]) checks($("ind"), "i", dm.ind, applied(fs, F.ind));
+          moreBtn();
           checks($("sct"), "s", dm.sec, applied(fs, F.sec));
-          if (document.activeElement !== $("rid")) $("rid").value = pval(params.rid);
+          function bad(b) { return auto && b.getAttribute("aria-invalid") === "true"; }   // leave a mistake on screen to be fixed
+          if (document.activeElement !== $("rid") && !bad($("rid"))) $("rid").value = pval(params.rid);
           [["ef", 0], ["et", 1], ["xf", 0], ["xt", 1]].forEach(function (k) {
-            var p = params[k[0]], box = $(k[0]); if (!p || document.activeElement === box) return;
+            var p = params[k[0]], box = $(k[0]); if (!p || document.activeElement === box || bad(box)) return;
             var v = Number(pval(p)); box.value = v === bounds(p)[k[1]] ? "" : String(v);
           });
         });
@@ -270,6 +332,11 @@
       busy = true;
       var jobs = [];
       function setF(field, list) {
+        if (auto) {
+          var k = (list || []).slice().sort().join("\u0001");
+          if (was[field] === k) return;
+          was[field] = k;
+        }
         jobs.push((list && list.length ? S.applyFilterAsync(field, list, tableau.FilterUpdateType.Replace) : S.clearFilterAsync(field)).catch(function () {}));
       }
       setF(F.cat, filt.cat ? [filt.cat] : []); setF(F.sub, filt.sub ? [filt.sub] : []); setF(F.ind, filt.ind); setF(F.sec, filt.sec);
@@ -278,8 +345,25 @@
       });
       return Promise.all(jobs).then(function () { busy = false; }, function () { busy = false; });
     }
+    // autoApply: send what is valid, show a message for what is not, and never move the person's focus
+    function run() {
+      wait = null;
+      if (busy) { again = true; return; }
+      var v = {}, y = yearVals(), rid = $("rid").value.trim(), ok = !rid || /^\d+$/.test(rid);
+      $("eyr").textContent = y.bad ? y.bad.msg : ""; if (!y.bad) v = y.v;
+      if (ok) { $("rid").removeAttribute("aria-invalid"); v.rid = rid; } else $("rid").setAttribute("aria-invalid", "true");
+      $("erid").textContent = ok ? "" : L.ridErr;
+      dirty = false;
+      apply(v, { cat: $("cat").value, sub: $("sub").value, ind: picked($("ind")), sec: picked($("sct")) }).then(function () {
+        if (again) { again = false; run(); } else if (!y.bad && ok) say(L.applied);
+      });
+    }
+    // checkboxes wait a little longer, so ticking several in a row makes one request
+    function changed(ms) { dirty = true; clearTimeout(wait); wait = setTimeout(run, ms); }
+    if (auto) $("filters").addEventListener("change", function (e) { changed(e.target.type === "checkbox" ? 700 : 50); });
     $("filters").addEventListener("submit", function (e) {
       e.preventDefault();
+      if (auto) { changed(50); return; }
       var rid = $("rid").value.trim();
       if (rid && !/^\d+$/.test(rid)) { $("rid").setAttribute("aria-invalid", "true"); $("erid").textContent = L.ridErr; $("rid").focus(); return; }
       $("rid").removeAttribute("aria-invalid"); $("erid").textContent = "";
@@ -314,6 +398,7 @@
     var filterBoxes = setting("filterBoxes", "0") === "1", multi = !filterBoxes && setting("multi", "0") === "1", picks = [null, null, null];
     var names = [setting("provParam", "Provision search"), setting("empParam", "Employer search"), setting("unionParam", "Trade union search")];
     var boxes = [$("q1"), $("q2"), $("q3")];
+    if (setting("rule", "1") === "0") document.querySelector("#search .hr").hidden = true;   // no line above the heading
     $("sh").textContent = setting("heading", L.search);
     $("l1").textContent = setting("provLabel", L.prov); $("h1").textContent = setting("provHint", L.provHint);
     $("l2").textContent = setting("empLabel", L.emp); $("h2").textContent = setting("empHint", multi || filterBoxes ? L.empHintM : L.empHint);
@@ -791,14 +876,15 @@
     var b = $("dlb"); b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(setting("downloadLabel", L.dl)));
     if (!R.agreeSheet || !R.provSheet) { $("cnt").textContent = "Missing sheet: " + (!R.agreeSheet ? an : pn); return; }
     var t = null;
-    function soon() { clearTimeout(t); t = setTimeout(function () { load(true); }, 250); }
+    function soon() { R.pending = true; clearTimeout(t); t = setTimeout(function () { load(true); }, 250); }
     if (E.SummaryDataChanged) R.agreeSheet.addEventListener(E.SummaryDataChanged, soon);
     else R.agreeSheet.addEventListener(E.FilterChanged, soon);
     (dash.getParametersAsync ? dash.getParametersAsync() : Promise.resolve([])).then(function (ps) {
       var gate = setting("downloadParam", "Download active");   // the download's own switch: not a search change
       ps.forEach(function (p) { if (p.name !== gate) p.addEventListener(E.ParameterChanged, soon); });
     });
-    b.addEventListener("click", download);
+    R.byYear = setting("downloadByYear", "0") === "1" && !!R.dlSheet;
+    if (R.byYear) initYears(b); else b.addEventListener("click", function () { download(); });
     initSort();
     load();
   }
@@ -831,14 +917,17 @@
       }).filter(function (a) { if (!a.id || seen[a.id]) return false; seen[a.id] = 1; return true; });
       var sig = got.map(function (a) { return a.id + ":" + a.n; }).sort().join("|");
       if (changed && sig === R.sig && R.drawn) {
+        R.pending = false;
         if ($("list").getAttribute("aria-busy") === "true") return drawPage(me);   // the loading look came up: redraw the same page
         return;
       }
       R.sig = sig; R.rows = got;
       if (changed) { R.page = 1; R.open = {}; }
       sortRows();
+      R.epoch = (R.epoch || 0) + 1; R.pending = false;
+      if (R.byYear) drawYears();
       return drawPage(me);
-    }).catch(function () { if (me === R.seq) { $("cnt").textContent = L.dlFail; $("list").textContent = ""; } });
+    }).catch(function () { if (me === R.seq) { R.pending = false; $("cnt").textContent = L.dlFail; $("list").textContent = ""; } });
   }
   // ---------- Sort by. Default: newest agreements first (latest effective date), the usual order for an agreement
   // library, since people mostly want current terms. Settings: "sort" picks the default (newest, oldest, expiry,
@@ -1137,9 +1226,97 @@
     li.appendChild(a); li.appendChild(document.createTextNode(" (" + rows.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA") + ")"));
     box.querySelector("ul").appendChild(li);
   }
+  // ---------- Download by effective year (setting downloadByYear = "1")
+  // The matching agreements are grouped by effective year, newest first, and each year is cut into files of at most
+  // downloadPartRows (200,000) provisions. An agreement is never split between two files. The plan comes from the
+  // agreement list already read for the results (its matching counts), so it costs no extra request. Sizes are an
+  // estimate (bytesPerRow, the average of the full dataset) until the file is made; then the real size is shown.
+  // "Download all results" gives one file when everything fits in 200,000 provisions, otherwise every year file.
+  // yearsFirst (3) years are listed; the others are behind "Show all years".
+  var Y = { groups: [], files: [], open: false };
+  function part2(n) { return (n < 10 ? "0" : "") + n; }
+  function sizeText(b) {
+    var m = b >= 1048576; b = b / (m ? 1048576 : 1024);
+    return b.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " " + L.units[m ? 1 : 0];
+  }
+  function planYears(rows) {
+    var limit = parseInt(setting("downloadPartRows", "200000"), 10) || 200000, by = {}, base = setting("fileName", L.file) + "_" + ymd(new Date());
+    rows.slice().sort(function (a, b) { return byDate("eff", true)(a, b) || abc(a.id, b.id); }).forEach(function (a) {
+      var y = (/^\d{4}/.exec(String(a.eff || "")) || [""])[0], g = by[y] || (by[y] = { year: y, n: 0, files: [] }), f = g.files[g.files.length - 1];
+      if (!f || (f.n && f.n + a.n > limit)) { f = { year: y, n: 0, rows: [] }; g.files.push(f); }
+      f.rows.push(a); f.n += a.n; g.n += a.n;
+    });
+    var gs = Object.keys(by).sort(function (a, b) { return b.localeCompare(a); }).map(function (y) { return by[y]; });
+    gs.forEach(function (g) { g.files.forEach(function (f, i) { f.part = part2(i + 1); f.name = base + "_" + (g.year || "No_Year") + "_Part_" + f.part + ".csv"; }); });
+    return gs;
+  }
+  function again(f) { var x = el("a"); x.href = f.url; x.download = f.name; document.body.appendChild(x); x.click(); x.remove(); }
+  function paintFile(f, doneRows) {
+    if (!f.info) return;
+    f.info.textContent = doneRows != null ? L.dlRow(Math.min(doneRows, f.n), f.n) : f.url ? L.dlSaved(sizeText(f.size)) : L.dlSize(sizeText(f.n * (parseInt(setting("bytesPerRow", "760"), 10) || 760)));
+  }
+  // a click while new results are still loading waits for them, so a file never mixes two searches
+  function settled() {
+    var end = Date.now() + 60000;
+    return new Promise(function (ok) { (function look() { if (!R.pending || Date.now() > end) ok(); else setTimeout(look, 150); })(); });
+  }
+  function initYears(b) {
+    b.textContent = ""; b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(setting("downloadLabel", L.dlAll)));
+    $("dlh").textContent = L.dlHead; $("dli").textContent = L.dlIntro; $("dlyh").textContent = L.dlYears; $("dlyp").textContent = L.dlYearsHint;
+    var w = $("dlw"); w.appendChild(document.createTextNode(L.dlAllow[0])); w.appendChild(el("b", "", L.dlAllow[1])); w.appendChild(document.createTextNode(L.dlAllow[2]));
+    $("dlbox").insertBefore(b, w); $("dlbox").appendChild($("dlp"));
+    b.addEventListener("click", function () {
+      if (b.getAttribute("aria-disabled") === "true") return;
+      settled().then(function () {
+        if (!R.rows.length) return;
+        var total = Y.files.reduce(function (t, f) { return t + f.n; }, 0), limit = parseInt(setting("downloadPartRows", "200000"), 10) || 200000;
+        if (total <= limit) { download({ files: [{ name: setting("fileName", L.file) + "_" + ymd(new Date()) + ".csv", rows: R.rows, n: total }], whole: true }); return; }
+        Y.files.forEach(function (f) { if (f.url) again(f); });   // already made: save again, nothing to read
+        var left = Y.files.filter(function (f) { return !f.url; });
+        if (left.length) download({ files: left });
+      });
+    });
+    $("dlmore").addEventListener("click", function () { Y.open = !Y.open; showYears(); fitPage(); });
+  }
+  function showYears() {
+    var first = parseInt(setting("yearsFirst", "3"), 10) || 3, m = $("dlmore"), n = Y.groups.length;
+    Array.prototype.forEach.call($("dlyl").children, function (li, i) { li.hidden = !Y.open && i >= first; });
+    m.hidden = n <= first; m.textContent = Y.open ? L.dlFewYears : L.dlMoreYears(n); m.insertAdjacentHTML("afterbegin", ICON.chev);
+    m.setAttribute("aria-expanded", String(Y.open));
+  }
+  function drawYears() {
+    // files of the earlier results: free them, but leave the browser time to finish saving
+    var old = Y.files.filter(function (f) { return f.url; }).map(function (f) { return f.url; });
+    if (old.length) setTimeout(function () { old.forEach(function (u) { URL.revokeObjectURL(u); }); }, 60000);
+    Y.groups = planYears(R.rows.filter(function (a) { return a.n > 0; }));
+    Y.files = Y.groups.reduce(function (t, g) { return t.concat(g.files); }, []);
+    $("dlx").hidden = !Y.files.length; $("dlm").textContent = "";
+    var box = $("dlyl"); box.textContent = "";
+    Y.groups.forEach(function (g) {
+      var li = el("li", "yr"), h = el("h4"), ul = el("ul");
+      h.appendChild(el("b", "", g.year || L.dlNoYear)); h.appendChild(document.createTextNode(L.dlCount(g.n))); li.appendChild(h);
+      g.files.forEach(function (f) {
+        var row = el("li"), b = el("button", "lnk"); b.type = "button"; b.innerHTML = ICON.dl;
+        var t = el("span", "u", L.dlPart(f.part)); t.appendChild(el("span", "sr-only", ", " + (g.year || L.dlNoYear))); b.appendChild(t);
+        f.info = el("span", "sz"); paintFile(f);
+        b.addEventListener("click", function () {
+          if (f.url) { again(f); return; }
+          if ($("dlb").getAttribute("aria-disabled") === "true") return;
+          settled().then(function () { if (Y.files.indexOf(f) >= 0 && !f.url) download({ files: [f] }); });
+        });
+        row.appendChild(b); row.appendChild(f.info); ul.appendChild(row);
+      });
+      li.appendChild(ul); box.appendChild(li);
+    });
+    showYears();
+  }
   // The full dataset is published as the assets of the GitHub release "full-dataset" (see
   // .github/workflows/full-dataset.yml). List its CSV files as links; the list is fetched once per session.
-  function download() {
+  // job (by effective year only): { files: [{ name, rows, n }], whole: true when they are all the results }.
+  // Each file is read and saved on its own. Without a job everything goes into numbered parts, as described above.
+  function download(job) {
+    var files = job && job.files, src = R.rows, epoch = R.epoch;
+    if (files) { src = []; files.forEach(function (f, i) { f.rows.forEach(function (a) { src.push({ id: a.id, n: a.n, f: i }); }); }); }
     var b = $("dlb"); if (b.getAttribute("aria-disabled") === "true") return;
     if (!R.dlSheet) return downloadOld();
     // Merging is off by default: every provision is its own row. Set downloadMax / downloadTier3At to turn the
@@ -1188,20 +1365,24 @@
       }
       return go(0);
     }
-    var matching = R.rows.reduce(function (t, a) { return t + (a.n || 0); }, 0);
-    var sliced = matching > sliceAt && R.rows.length > 1;
+    if (files) partRows = Infinity;   // the files are already cut to size
+    var matching = src.reduce(function (t, a) { return t + (a.n || 0); }, 0);
+    var sliced = (files && !job.whole) || (matching > sliceAt && src.length > 1);
     // The next slice: whole agreements, in list order, up to about batchRows provisions (batchRows changes as
     // the download goes). null when every agreement has been read.
-    var pos = 0, slices = 0;
+    var pos = 0, slices = 0, curFile = 0, fileEnds = true;   // a slice never covers two files
     function nextBatch() {
       if (!sliced) return pos++ ? null : [];
-      if (pos >= R.rows.length) return null;
+      if (pos >= src.length) return null;
       var ids = [], size = 0;
-      while (pos < R.rows.length) {
-        var a = R.rows[pos];
+      curFile = src[pos].f;
+      while (pos < src.length) {
+        var a = src[pos];
+        if (a.f !== curFile) break;
         if (ids.length && (size + (a.n || 0) > batchRows || ids.length >= batchIds)) break;
         ids.push(a.id); size += a.n || 0; pos++;
       }
+      fileEnds = pos >= src.length || src[pos].f !== curFile;
       return ids;
     }
     function narrow(ids) {
@@ -1209,7 +1390,12 @@
       return retry(function () { return R.dlSheet.applyFilterAsync(idField, ids, tableau.FilterUpdateType.Replace); });
     }
     var firstIds = nextBatch();
-    clearParts();
+    if (files) { $("dlm").textContent = ""; files.forEach(function (f) { paintFile(f, 0); }); } else clearParts();
+    // By effective year: stop if the search or filters change meanwhile, instead of saving a file that mixes two searches
+    function same() {
+      if (!files) return Promise.resolve();
+      return settled().then(function () { if (R.epoch !== epoch) { var e = new Error("Results changed during download"); e.changed = true; throw e; } });
+    }
     b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
     var reader = null, gate = null, upd = null;
     // Narrow the sheet to the first slice BEFORE switching it on: the Download data sheet returns no rows
@@ -1273,7 +1459,20 @@
         o[CP] = pages; o[CL] = link;
         emit(line(o));
       }
+      var fileFrom = 0;   // rows read before the current file
+      function finishFile() {
+        return same().then(function () {
+          if (!parts) startPart();
+          if (chunk.length) { parts.push("\r\n" + chunk.join("\r\n")); chunk = []; }
+          var f = files[curFile], blob = new Blob(parts, { type: "text/csv;charset=utf-8" });
+          f.size = blob.size; f.url = save([blob], f.name); partNo++; savedCount = partNo; parts = null; inPart = 0; fileFrom = done;
+          if (!f.info) (function (u) { setTimeout(function () { URL.revokeObjectURL(u); }, 60000); })(f.url);   // "all results" in one file: not kept
+          paintFile(f);
+        });
+      }
       function showProg() {
+        if (files) paintFile(files[curFile], done - fileFrom);
+        if (files && files.length === 1 && files[0].info) return;   // the line of that file says it
         prog.hidden = false;
         prog.textContent = lastText = L.dlProg(Math.min(done, total), total) + (partNo ? " " + L.dlPartsDone(partNo) : "");
       }
@@ -1322,7 +1521,7 @@
             if (!tier) { if (!sliced) total = rd.totalRowCount; setTier(total); }
             showProg();
             return readSlice(rd);
-          }).then(function () {
+          }).then(function () { return files && fileEnds ? finishFile() : same(); }).then(function () {
             var ms = Date.now() - start;
             if (window.console) console.info("Download slice " + slices + ": " + (done - rows0) + " rows from " + ids.length +
               " agreements, prepared in " + prepMs + " ms, read in " + (ms - prepMs) + " ms");
@@ -1334,6 +1533,7 @@
       return slice(firstIds).then(function () {
         if (window.console) console.info("Download finished: " + done + " rows in " + slices + " slice(s), " +
           Math.round((Date.now() - t0) / 1000) + " s, " + refusals + " refusal(s)");
+        if (files) { say(partNo > 1 ? L.dlPartsDone(partNo) : L.dlDone); return; }
         if (!tier) setTier(0);
         if (!parts && partNo === 0) startPart();   // no rows: still give a file with the header
         if (parts) finishPart(true);
@@ -1342,13 +1542,14 @@
       });
     }).catch(function (e) {
       if (window.console) console.error(e);
-      var m = e && e.rateLimited ? L.dlStopped(savedCount) : L.dlFail;
-      say(m); $("cnt").textContent = L.showing(R.rows.length) + " " + m;
+      var m = e && e.changed ? L.dlChanged : e && e.rateLimited ? L.dlStopped(savedCount) : L.dlFail;
+      say(m); if (files) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
     }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
       // switch the sheet off first, then drop the slice filter, so the whole dataset is never computed
       var off = gate ? gate.changeValueAsync(0).catch(function () {}) : Promise.resolve();
       if (sliced) off.then(function () { return R.dlSheet.clearFilterAsync(idField).catch(function () {}); });
+      if (files) files.forEach(function (f) { paintFile(f); });
       prog.hidden = true; prog.textContent = "";
       b.setAttribute("aria-disabled", "false");
     });
