@@ -6,6 +6,7 @@
       actions = $("actions"), done = $("done"), status = $("status");
   var lang = "fr", mode = "filter", fieldName = "", domainType = "relevant", allValue = "All", label = "";
   var multi = false, showAll = true, sheet = null, param = null;
+  var rankHits = false;
   var parentField = "", parentParam = "", depMap = null, parentValue = null; // dependent (child) filter
   var options = [], selected = null, isOpen = false, active = -1, rows = [], rect0 = null, myId = null;
   var T = {
@@ -206,10 +207,23 @@
   }
 
   // ---------- list
+  // setting rank = "1": names with the typed text as their acronym, "(ONA)", come first, then names where a word
+  // starts with it, then the rest ("ona" is also inside "Professional"). Each group keeps the list's own order.
+  function ranked(hits, term) {
+    var g = [[], [], []];
+    hits.forEach(function (o) {
+      var t = norm(o.label), p = t.indexOf(term);
+      if (t.indexOf("(" + term + ")") >= 0) { g[0].push(o); return; }
+      while (p > 0 && /[a-z0-9]/.test(t.charAt(p - 1))) p = t.indexOf(term, p + 1);
+      g[p >= 0 ? 1 : 2].push(o);
+    });
+    return g[0].concat(g[1], g[2]);
+  }
   function render() {
     var term = norm(q.value.trim());
     var one = only();   // only one value left: list just that value, no "All" choice
     var hits = options.filter(function (o) { if (one && o.value === null) return false; return !term || (o.value !== null && norm(o.label).indexOf(term) >= 0); });
+    if (term && rankHits) hits = ranked(hits, term);
     list.textContent = ""; rows = [];
     hits.slice(0, MAX).forEach(function (o, i) {
       var d = document.createElement("div");
@@ -368,7 +382,7 @@
     if (!lg) lg = /fr[_-]CA|-fr\b/i.test(document.referrer || "") ? "fr" : (/en[_-]CA|-en\b/i.test(document.referrer || "") ? "en" : "fr");
     lang = lg === "en" ? "en" : "fr"; document.documentElement.lang = lang;
     mode = setting("mode", "filter"); fieldName = setting("field", ""); domainType = setting("domain", "relevant");
-    allValue = setting("allValue", "All"); multi = setting("multi", "0") === "1"; showAll = setting("showAll", "1") !== "0";
+    allValue = setting("allValue", "All"); multi = setting("multi", "0") === "1"; showAll = setting("showAll", "1") !== "0"; rankHits = setting("rank", "0") === "1";
     label = setting("label", lang === "fr" ? "Filtre" : "Filter");
     // frame name for screen readers and the page outline, e.g. "Filter: Sector" / "Filtre : Secteur"
     document.title = (lang === "fr" ? "Filtre : " : "Filter: ") + label;
