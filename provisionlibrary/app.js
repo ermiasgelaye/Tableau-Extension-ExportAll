@@ -57,11 +57,11 @@
           dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
           dlStopped: function (n) { return "The download stopped because Tableau is limiting requests. " + (n ? n.toLocaleString("en-CA") + " file(s) were saved. " : "") + "Please wait a few minutes, then try again."; },
           many: "Multiple", autoHint: "Results update each time you change a filter.",
-          dlHead: "Download your results", dlIntro: "Download all matching provisions or select specific files by effective year.",
+          dlHead: "Download your results", dlClose: "Close", dlIntro: "Download all matching provisions or select specific files by effective year.",
           dlAll: "Download all results (CSV)", dlAllow: ["Your browser may ask you to allow multiple downloads. If prompted, select ", "Allow", "."],
           dlYears: "Download by effective year", dlYearsHint: "Files are grouped by agreement effective year.", dlNoYear: "No effective year",
           dlCount: function (n) { return " (" + n.toLocaleString("en-CA") + (n === 1 ? " provision)" : " provisions)"); },
-          dlPart: function (k) { return "Download part " + k; }, dlSize: function (t) { return " (CSV, about " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", downloaded)"; },
+          dlPart: function (k) { return "Download part " + k; }, dlSize: function (t) { return " (CSV, " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", downloaded)"; },
           dlRow: function (a, b) { return " (preparing: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions)"; },
           dlMoreYears: function (n) { return "Show all years (" + n + ")"; }, dlFewYears: "Show fewer years",
           dlChanged: "The download stopped because the search or filters changed. Please start it again.", units: ["KiB", "MiB"],
@@ -115,11 +115,11 @@
           dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
           dlStopped: function (n) { return "Le téléchargement s’est arrêté, car Tableau limite les requêtes. " + (n ? n.toLocaleString("fr-CA") + " fichier(s) ont été enregistrés. " : "") + "Attendez quelques minutes, puis réessayez."; },
           many: "Plusieurs", autoHint: "Les résultats sont mis à jour chaque fois que vous modifiez un filtre.",
-          dlHead: "Télécharger vos résultats", dlIntro: "Téléchargez toutes les dispositions correspondantes ou choisissez des fichiers par année d’entrée en vigueur.",
+          dlHead: "Télécharger vos résultats", dlClose: "Fermer", dlIntro: "Téléchargez toutes les dispositions correspondantes ou choisissez des fichiers par année d’entrée en vigueur.",
           dlAll: "Télécharger tous les résultats (CSV)", dlAllow: ["Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Dans ce cas, sélectionnez ", "Autoriser", "."],
           dlYears: "Télécharger par année d’entrée en vigueur", dlYearsHint: "Les fichiers sont regroupés par année d’entrée en vigueur de la convention.", dlNoYear: "Sans année d’entrée en vigueur",
           dlCount: function (n) { return " (" + n.toLocaleString("fr-CA") + (n <= 1 ? " disposition)" : " dispositions)"); },
-          dlPart: function (k) { return "Télécharger la partie " + k; }, dlSize: function (t) { return " (CSV, environ " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", téléchargé)"; },
+          dlPart: function (k) { return "Télécharger la partie " + k; }, dlSize: function (t) { return " (CSV, " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", téléchargé)"; },
           dlRow: function (a, b) { return " (préparation : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + ")"; },
           dlMoreYears: function (n) { return "Afficher toutes les années (" + n + ")"; }, dlFewYears: "Afficher moins d’années",
           dlChanged: "Le téléchargement s’est arrêté, car la recherche ou les filtres ont changé. Veuillez le relancer.", units: ["Kio", "Mio"],
@@ -988,7 +988,7 @@
     var n = R.rows.length, pages = Math.max(1, Math.ceil(n / R.per));
     if (R.page > pages) R.page = pages;
     var slice = R.rows.slice((R.page - 1) * R.per, R.page * R.per);
-    showCount(n); $("dlb").hidden = n === 0 || (R.panel && R.grouped); document.querySelector(".sortby").hidden = n === 0 || !sortShown();
+    showCount(n); $("dlb").hidden = n === 0 || !!(R.panel && R.grouped && Y.shown); document.querySelector(".sortby").hidden = n === 0 || !sortShown();
     if (!n) {
       var l = $("list"), box = el("div", "noresults"); l.textContent = ""; l.removeAttribute("aria-busy");
       box.appendChild(el("p", "nr1", L.none)); box.appendChild(el("p", "", L.noTip)); l.appendChild(box);
@@ -1235,9 +1235,10 @@
   // estimate (bytesPerRow, the average of the full dataset) until the file is made; then the real size is shown.
   // "Download all results" gives one file when everything fits in 200,000 provisions, otherwise every year file.
   // yearsFirst (3) years are listed; the others are behind "Show all years".
-  // downloadByYear = "panel": results that fit in one file keep the plain download button and get no years. Only when
-  // there are more, that button makes way for "Download all results" and the years.
-  var Y = { groups: [], files: [], open: false };
+  // downloadByYear = "panel": the page looks as without the setting. Results that fit in one file keep the plain
+  // download button. When there are more, that button turns into "Download all results" and a click on it opens the
+  // years, where the button of the same name saves every file. Close, Escape or a smaller result puts them away.
+  var Y = { groups: [], files: [], open: false, shown: false, busy: false };
   function part2(n) { return (n < 10 ? "0" : "") + n; }
   function sizeText(b) {
     var m = b >= 1048576; b = b / (m ? 1048576 : 1024);
@@ -1264,8 +1265,22 @@
     var end = Date.now() + 60000;
     return new Promise(function (ok) { (function look() { if (!R.pending || Date.now() > end) ok(); else setTimeout(look, 150); })(); });
   }
-  function busyDl() { return $("dlb").getAttribute("aria-disabled") === "true"; }
-  function setBusyDl(on) { $("dlb").setAttribute("aria-disabled", String(on)); $("dla").setAttribute("aria-disabled", String(on)); }
+  function busyDl() { return Y.busy; }
+  function setBusyDl(on) { Y.busy = on; $("dla").setAttribute("aria-disabled", String(on)); paintButton(); }
+  // the button beside the heading: while it only opens the years, a running download doesn't switch it off
+  function paintButton() {
+    var b = $("dlb"), opens = !!(R.panel && R.grouped);
+    b.setAttribute("aria-disabled", String(Y.busy && !opens));
+    if (!R.panel) return;
+    b.hidden = !R.rows.length || (opens && Y.shown);
+    b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(opens ? L.dlAll : setting("downloadLabel", L.dl)));
+    if (opens) { b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "dlx"); }
+    else { b.removeAttribute("aria-expanded"); b.removeAttribute("aria-controls"); }
+  }
+  function showYearPanel(on) {
+    Y.shown = on; $("dlx").hidden = !on; paintButton(); fitPage();
+    $(on ? "dlh" : "dlb").focus();
+  }
   function partLimit() { return parseInt(setting("downloadPartRows", "200000"), 10) || 200000; }
   function initYears(b) {
     function all() {
@@ -1278,7 +1293,13 @@
         if (left.length) download({ files: left });
       });
     }
-    if (R.panel) { b.addEventListener("click", all); b = $("dla"); b.hidden = false; }
+    if (R.panel) {
+      b.addEventListener("click", function () { if (R.grouped) showYearPanel(true); else all(); });
+      b = $("dla"); b.hidden = false; $("dlh").tabIndex = -1;
+      $("dlc").textContent = L.dlClose; $("dlc").hidden = false;
+      $("dlc").addEventListener("click", function () { showYearPanel(false); });
+      $("dlx").addEventListener("keydown", function (e) { if (e.key === "Escape") showYearPanel(false); });
+    }
     b.textContent = ""; b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(R.panel ? L.dlAll : setting("downloadLabel", L.dlAll)));
     $("dlh").textContent = L.dlHead; $("dli").textContent = L.dlIntro; $("dlyh").textContent = L.dlYears; $("dlyp").textContent = L.dlYearsHint;
     var w = $("dlw"); w.appendChild(document.createTextNode(L.dlAllow[0])); w.appendChild(el("b", "", L.dlAllow[1])); w.appendChild(document.createTextNode(L.dlAllow[2]));
@@ -1300,7 +1321,9 @@
     Y.files = Y.groups.reduce(function (t, g) { return t.concat(g.files); }, []);
     Y.total = Y.files.reduce(function (t, f) { return t + f.n; }, 0);
     R.grouped = Y.files.length > 0 && (!R.panel || Y.total > partLimit());
-    $("dlx").hidden = !R.grouped; $("dlm").textContent = "";
+    if (!R.grouped) Y.shown = false;
+    $("dlx").hidden = !R.grouped || (R.panel && !Y.shown); $("dlm").textContent = "";
+    paintButton();
     var box = $("dlyl"); box.textContent = "";
     Y.groups.forEach(function (g) {
       var li = el("li", "yr"), h = el("h4"), ul = el("ul");
@@ -1553,7 +1576,7 @@
     }).catch(function (e) {
       if (window.console) console.error(e);
       var m = e && e.changed ? L.dlChanged : e && e.rateLimited ? L.dlStopped(savedCount) : L.dlFail;
-      say(m); if (files && R.grouped) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
+      say(m); if (files && !$("dlx").hidden) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
     }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
       // switch the sheet off first, then drop the slice filter, so the whole dataset is never computed

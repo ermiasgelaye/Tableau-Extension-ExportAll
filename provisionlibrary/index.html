@@ -233,6 +233,7 @@
   .dlx ul { list-style: none; margin: 0; padding: 0; }
   .dlbox { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 0 0 18px 18px; margin: 0 0 20px; border-bottom: 1px solid #999; }
   .dlbox .btn { font-weight: 700; }
+  .dlx .dlc { float: right; min-height: 26px; } #dlh:focus { outline: none; }
   .dlx .dlm { color: var(--err); font-weight: 600; } .dlx .dlm:empty { display: none; }
   .dlx .h5.y { margin: 0; }
   .yr { border-bottom: 1px solid var(--line); padding: 17px 0 18px; }
@@ -352,6 +353,7 @@
       <button class="btn secondary" id="dlb" type="button" hidden></button>
     </div>
     <div class="dlx" id="dlx" hidden>
+      <button type="button" class="lnk dlc" id="dlc" hidden></button>
       <h3 class="h5" id="dlh"></h3>
       <div class="dlbox" id="dlbox"><p id="dli"></p><button class="btn secondary" id="dla" type="button" hidden></button><p id="dlw"></p><p id="dlm" class="dlm"></p></div>
       <h3 class="h5 y" id="dlyh"></h3><p id="dlyp"></p>
