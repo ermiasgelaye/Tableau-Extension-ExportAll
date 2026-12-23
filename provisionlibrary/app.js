@@ -27,10 +27,10 @@
           emp: "Employer", empHint: "Search by employer name", union: "Trade union", unionHint: "Search by union name",
           sugN: function (n) { return n === 1 ? "1 suggestion. Use the up and down arrow keys to choose it." : n + " suggestions. Use the up and down arrow keys to choose one."; },
           sugNone: "No suggestions.",
-          empHintM: "Type to search the list, then select one or more employers", unionHintM: "Type a union name or acronym to search the list, then select one or more unions",
+          empHintM: "You can enter the employer name or select it from dropdown.", unionHintM: "You can enter the union name or acronym or select it from dropdown.",
+          pickEvery: "All", pickSearch: "Type to search", pickCleared: "All selected.",
           pickN: function (n, t) { return n + " selected: " + t; }, pickAll: function (q) { return "All names matching \u201c" + q + "\u201d"; },
-          pickDone: "Done", pickLoad: "Loading the list.", pickNone: "No names match.", pickFail: "The list could not be loaded. Type a name, then select Search.",
-          pickMore: function (n, all) { return "Showing " + n + " of " + all.toLocaleString("en-CA") + " names. Type to narrow the list."; },
+          pickDone: "Done", pickLoad: "Loading the list.", pickNone: "No names match.", pickFail: "The list could not be loaded. Close it and open it again.",
           pickCount: function (n) { return n.toLocaleString("en-CA") + (n === 1 ? " name." : " names.") + " Use the up and down arrow keys, and Enter to select."; },
           pickOn: function (t, n) { return t + " selected. " + n + " selected in total."; }, pickOff: function (t, n) { return t + " removed. " + n + " selected in total."; },
           results: "Results", loading: "Loading results.",
@@ -76,10 +76,10 @@
           emp: "Employeur", empHint: "Recherchez par nom d’employeur", union: "Syndicat", unionHint: "Recherchez par nom de syndicat",
           sugN: function (n) { return n === 1 ? "1 suggestion. Utilisez les flèches haut et bas pour la choisir." : n + " suggestions. Utilisez les flèches haut et bas pour en choisir une."; },
           sugNone: "Aucune suggestion.",
-          empHintM: "Tapez pour chercher dans la liste, puis sélectionnez un ou plusieurs employeurs", unionHintM: "Tapez un nom ou un sigle de syndicat pour chercher dans la liste, puis sélectionnez un ou plusieurs syndicats",
+          empHintM: "Vous pouvez entrer le nom de l’employeur ou le sélectionner dans la liste déroulante.", unionHintM: "Vous pouvez entrer le nom ou le sigle du syndicat ou le sélectionner dans la liste déroulante.",
+          pickEvery: "Tous", pickSearch: "Tapez pour chercher", pickCleared: "Tous sélectionnés.",
           pickN: function (n, t) { return n + " sélectionnés : " + t; }, pickAll: function (q) { return "Tous les noms correspondant à « " + q + " »"; },
-          pickDone: "Terminé", pickLoad: "Chargement de la liste.", pickNone: "Aucun nom ne correspond.", pickFail: "La liste n’a pas pu être chargée. Tapez un nom, puis sélectionnez Rechercher.",
-          pickMore: function (n, all) { return n + " noms affichés sur " + all.toLocaleString("fr-CA") + ". Tapez pour préciser la liste."; },
+          pickDone: "Terminé", pickLoad: "Chargement de la liste.", pickNone: "Aucun nom ne correspond.", pickFail: "La liste n’a pas pu être chargée. Fermez-la et ouvrez-la de nouveau.",
           pickCount: function (n) { return n.toLocaleString("fr-CA") + (n <= 1 ? " nom." : " noms.") + " Utilisez les flèches haut et bas, puis Entrée pour sélectionner."; },
           pickOn: function (t, n) { return t + " : sélectionné. Total : " + n + "."; }, pickOff: function (t, n) { return t + " : retiré. Total : " + n + "."; },
           results: "Résultats", loading: "Chargement des résultats.",
@@ -325,7 +325,7 @@
         else if (document.activeElement !== b) b.value = pval(ps[i]);
       });
     }
-    if (multi) [1, 2].forEach(function (i) { picks[i] = picker(boxes[i], $("s" + (i + 1)), i === 2); });
+    if (multi) [1, 2].forEach(function (i) { picks[i] = picker(boxes[i], i === 2); });
     Promise.all(names.map(param)).then(function (r) { ps = r; read(); });
     onParams(names, function () { Promise.all(names.map(param)).then(function (r) { ps = r; read(); }); });
     function apply(vals) {
@@ -346,29 +346,47 @@
   }
 
   // ---------- Employer and Trade union as multi-select dropdowns with search (setting multi = "1")
+  // Same look as the filterselect extension: a closed box ("All" or what is chosen) that opens a panel with a
+  // search box, an All row, a checkbox per name and Done.
   // The choices are kept in the same text parameters as the single search, in the form
   //   |name|name|~words|~words|
   // A name is matched exactly (ignoring case and repeated spaces); ~words matches every name the single search
-  // would find for those words, so "All names matching CUPE" covers its 1,500 locals in one short value.
+  // would find for those words, so "All names matching HOSPITAL" covers hundreds of employers in one short value.
   // The workbook's "Matches search" reads this form when the value starts with "|", and at most MAXWORDS ~words.
   // Nothing is sent to Tableau until Search. The list is every name in the data (the filter's full domain),
   // read when the box is first used and kept in the browser, so one choice never hides the others.
+  // Setting unionField names the field listed for unions. "Union" has a row for every local; any other field is
+  // taken to hold one name per union, so "All names matching" is not offered there.
   var MAXWORDS = 5;
   function clean(v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }
-  function picker(box, ul, isUnion) {
-    var SHOW = parseInt(setting("pickMax", "100"), 10) || 100;
+  function picker(input, isUnion) {
+    var STEP = parseInt(setting("pickMax", "100"), 10) || 100;   // rows added at a time while scrolling
     var S = sheetNamed(setting("agreementsSheet", "Agreements data"));
     var field = isUnion ? setting("unionField", "Union") : setting("empField", "Employer name");
+    var wordsRow = !isUnion || field === "Union";
     var names = null, loading = null, failed = false;       // [{ v: name, k: lower case, a: acronyms }]
     var chosen = [], known = null;                          // [{ v: text, words: true for ~words }]
-    var typed = "", used = false;                           // used: something was ticked with this text, so it was only a list search
-    var rows = [], cur = -1, hush = null;
-    box.parentNode.classList.add("multi"); ul.setAttribute("aria-multiselectable", "true");
+    var rows = [], cur = -1, hush = null, found = [], shown = 0;
+
+    // the panel takes the place of the single search box
+    var id = input.id, lab = $("l" + id.slice(1)), wrap = input.parentNode;
+    var box = el("button", "mbox"), txt = el("span", "tx"), panel = el("div", "mpanel"), q = el("input", "mq"), list = el("div", "mlist"), foot = el("div", "mfoot"), done = el("button", "btn primary", L.pickDone);
+    wrap.textContent = ""; wrap.classList.add("multi");
+    box.type = "button"; box.id = id; txt.id = id + "v";
+    box.setAttribute("aria-haspopup", "dialog"); box.setAttribute("aria-expanded", "false"); box.setAttribute("aria-controls", id + "p");
+    box.setAttribute("aria-labelledby", lab.id + " " + txt.id); box.setAttribute("aria-describedby", "h" + id.slice(1));
+    panel.id = id + "p"; panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-labelledby", lab.id);
+    q.type = "text"; q.id = id + "q"; q.placeholder = L.pickSearch; q.autocomplete = "off"; q.spellcheck = false;
+    q.setAttribute("role", "combobox"); q.setAttribute("aria-label", L.pickSearch); q.setAttribute("aria-autocomplete", "list"); q.setAttribute("aria-expanded", "true"); q.setAttribute("aria-controls", id + "l");
+    list.id = id + "l"; list.tabIndex = -1; list.setAttribute("role", "listbox"); list.setAttribute("aria-multiselectable", "true"); list.setAttribute("aria-labelledby", lab.id);
+    done.type = "button"; foot.appendChild(done);
+    box.appendChild(txt); panel.appendChild(q); panel.appendChild(list); panel.appendChild(foot); wrap.appendChild(box); wrap.appendChild(panel);
 
     function key(c) { return (c.words ? "~" : "") + c.v.toLowerCase(); }
     function at(c) { var k = key(c); for (var i = 0; i < chosen.length; i++) if (key(chosen[i]) === k) return i; return -1; }
     function wordsText(t) { return clean(t.replace(/["|~]/g, " ")); }
     function wordCount() { return chosen.filter(function (c) { return c.words; }).length; }
+    function label(c) { return c.words ? L.pickAll(c.v) : c.v; }
     function parse(v) {
       if (v.charAt(0) !== "|") { v = wordsText(v); return v ? [{ v: v, words: true }] : []; }
       return v.split("|").filter(function (x) { return x && x !== "~"; }).map(function (x) {
@@ -381,11 +399,9 @@
       return "|" + n.map(function (c) { return c.v; }).concat(w.map(function (c) { return "~" + c.v; })).join("|") + "|";
     }
     function paint() {
-      var t = chosen.map(function (c) { return c.v; }), on = document.activeElement === box;
-      if (!on && typed) t.push(typed);
-      var s = t.length > 1 ? L.pickN(t.length, t.join("; ")) : (t[0] || "");
-      box.placeholder = s; box.title = s;
-      box.value = on ? typed : s;
+      var t = chosen.map(label);
+      txt.textContent = !t.length ? L.pickEvery : t.length > 1 ? L.pickN(t.length, t.join("; ")) : t[0];
+      box.title = t.length ? txt.textContent : "";
     }
     function speak(m) { clearTimeout(hush); hush = setTimeout(function () { say(m); }, 500); }
 
@@ -396,10 +412,11 @@
         if (!v || v === "Null" || v.indexOf("|") >= 0 || v.charAt(0) === "~" || seen[k]) return;
         seen[k] = 1; out.push({ v: v, k: k, a: isUnion ? "/" + unionAcronym(v) + "/" : "" });
       });
-      return out.sort(function (a, b) { return abc(a.v, b.v); });
+      function bare(v) { return v.replace(/^["'(\s]+/, ""); }   // ("ABC Ltd.") sorts under A
+      return out.sort(function (a, b) { return abc(bare(a.v), bare(b.v)); });
     }
     function load() {
-      if (names || loading || failed) return;   // after a failure, tried again on the next focus
+      if (names || loading || failed) return;   // after a failure, tried again the next time it opens
       var hit = kept("names:" + field); if (hit) { names = build(hit); return; }
       loading = (S ? S.getFiltersAsync() : Promise.reject(new Error("no sheet"))).then(function (fs) {
         var f = fs.filter(function (x) { return x.fieldName === field; })[0];
@@ -409,131 +426,129 @@
         names = build(d.values.map(function (x) { return x.formattedValue; }));
         if (names.length) keep("names:" + field, names.map(function (n) { return n.v; }));
       }).catch(function (e) { failed = true; if (window.console) console.warn("Names not loaded", e); })
-        .then(function () { loading = null; if (!ul.hidden) show(); });
+        .then(function () { loading = null; if (!panel.hidden) show(); });
     }
     // the names the workbook would find for these words: same rules as the single search
-    function hits(q) {
-      var out = [], short = isUnion && SHORT.test(q);
+    function hits(t) {
+      var out = [], short = isUnion && SHORT.test(t);
       names.forEach(function (n) {
-        var p = n.k.indexOf(q);
+        var p = n.k.indexOf(t);
         if (short) {
-          while (p > 0 && !WORDSTART.test(n.k.charAt(p - 1))) p = n.k.indexOf(q, p + 1);
-          if (p < 0 && unionAcronymHit(n, q)) { out.push({ n: n, at: -1, rank: 0 }); return; }
+          while (p > 0 && !WORDSTART.test(n.k.charAt(p - 1))) p = n.k.indexOf(t, p + 1);
+          if (p < 0 && unionAcronymHit(n, t)) { out.push({ n: n, at: -1, rank: 0 }); return; }
         }
-        if (p >= 0) out.push({ n: n, at: p, rank: p === 0 ? 0 : WORDSTART.test(n.k.charAt(p - 1)) ? 1 : 2 });
+        if (p >= 0) out.push({ n: n, at: p, rank: p === 0 || n.k.indexOf("(" + t + ")") >= 0 ? 0 : WORDSTART.test(n.k.charAt(p - 1)) ? 1 : 2 });
       });
       return out.sort(function (a, b) { return a.rank - b.rank; });   // names are already A to Z
     }
 
-    function close() {
-      ul.hidden = true; ul.textContent = ""; rows = []; cur = -1;
-      box.setAttribute("aria-expanded", "false"); box.removeAttribute("aria-activedescendant");
+    function open() { if (!panel.hidden) return; failed = false; q.value = ""; panel.hidden = false; box.setAttribute("aria-expanded", "true"); show(); q.focus(); }
+    function close(back) {
+      if (panel.hidden) return;
+      panel.hidden = true; list.textContent = ""; rows = []; cur = -1; q.value = "";
+      box.setAttribute("aria-expanded", "false"); q.removeAttribute("aria-activedescendant");
+      if (back) box.focus();
     }
     function place() {
-      var r = box.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12;
-      var up = below < 200 && above > below;
-      ul.classList.toggle("up", up);
-      ul.style.maxHeight = Math.max(120, Math.min(384, up ? above : below)) + "px";
+      var r = box.getBoundingClientRect(), below = window.innerHeight - r.bottom - 8, above = r.top - 8;
+      var up = below < 260 && above > below;
+      panel.classList.toggle("up", up);
+      panel.style.maxHeight = Math.max(180, Math.min(424, up ? above : below)) + "px";
     }
-    function note(text) { var li = el("li", "note", text); li.setAttribute("role", "presentation"); ul.appendChild(li); }
-    function row(c, fill) {
-      var li = el("li", "opt"), j = rows.length, tx = el("span", "tx"), ck = el("span", "ck");
+    function note(text) { var d = el("div", "note", text); d.setAttribute("role", "presentation"); list.appendChild(d); }
+    function row(c, fill) {   // c = null is the All row
+      var li = el("div", "mopt" + (c ? "" : " every")), j = rows.length, tx = el("span", "tx"), ck = el("span", "ck");
       ck.setAttribute("aria-hidden", "true");
-      li.id = ul.id + "-" + j; li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(at(c) >= 0));
+      li.id = list.id + "-" + j; li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(c ? at(c) >= 0 : !chosen.length));
       fill(tx); li.appendChild(ck); li.appendChild(tx);
       li.addEventListener("click", function () { toggle(j); });
-      ul.appendChild(li); rows.push({ li: li, c: c });
+      list.appendChild(li); rows.push({ li: li, c: c });
     }
-    function show(quiet) {
-      var top = ul.scrollTop, q = wordsText(box.value).toLowerCase();
+    function more(t) {
+      found.slice(shown, shown + STEP).forEach(function (x) {
+        row({ v: x.n.v, words: false }, function (s) {
+          if (!t) s.textContent = x.n.v;
+          else if (x.at < 0) { s.appendChild(document.createTextNode(x.n.v + " ")); s.appendChild(el("span", "hl", "(" + t.toUpperCase() + ")")); }
+          else {
+            s.appendChild(document.createTextNode(x.n.v.slice(0, x.at)));
+            s.appendChild(el("span", "hl", x.n.v.slice(x.at, x.at + t.length)));
+            s.appendChild(document.createTextNode(x.n.v.slice(x.at + t.length)));
+          }
+        });
+      });
+      shown += STEP;
+    }
+    function term() { return wordsText(q.value).toLowerCase(); }
+    function show() {
+      var t = term();
       load();
-      ul.textContent = ""; rows = []; cur = -1; box.removeAttribute("aria-activedescendant");
-      // what is already chosen comes first while nothing is typed, so it is easy to untick
-      if (!q) chosen.forEach(function (c) { row(c, function (s) { s.textContent = c.words ? L.pickAll(c.v) : c.v; }); });
+      list.textContent = ""; rows = []; cur = -1; found = []; shown = 0; q.removeAttribute("aria-activedescendant");
+      if (!t) {
+        row(null, function (s) { s.textContent = L.pickEvery; });
+        // what is already chosen comes next, so it is easy to untick
+        chosen.forEach(function (c) { row(c, function (s) { s.textContent = label(c); }); });
+      }
       if (!names) note(failed ? L.pickFail : L.pickLoad);
       else {
-        var found = q ? hits(q) : names.filter(function (n) { return at({ v: n.v }) < 0; }).map(function (n) { return { n: n, at: 0 }; });
-        if (q && found.length > 1) {
-          var all = { v: wordsText(box.value), words: true };
+        found = t ? hits(t) : names.filter(function (n) { return at({ v: n.v }) < 0; }).map(function (n) { return { n: n, at: 0 }; });
+        if (t && wordsRow && found.length > 1) {
+          var all = { v: wordsText(q.value), words: true };
           if (at(all) >= 0 || wordCount() < MAXWORDS) row(all, function (s) { s.appendChild(el("b", "", L.pickAll(all.v))); s.appendChild(document.createTextNode(" (" + found.length.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA") + ")")); });
         }
-        found.slice(0, SHOW).forEach(function (x) {
-          row({ v: x.n.v, words: false }, function (s) {
-            if (!q) s.textContent = x.n.v;
-            else if (x.at < 0) { s.appendChild(document.createTextNode(x.n.v + " ")); s.appendChild(el("span", "hl", "(" + q.toUpperCase() + ")")); }
-            else {
-              s.appendChild(document.createTextNode(x.n.v.slice(0, x.at)));
-              s.appendChild(el("span", "hl", x.n.v.slice(x.at, x.at + q.length)));
-              s.appendChild(document.createTextNode(x.n.v.slice(x.at + q.length)));
-            }
-          });
-        });
-        if (!found.length && q) note(L.pickNone);
-        if (found.length > SHOW) note(L.pickMore(SHOW, found.length));
-        if (!quiet) speak(found.length ? L.pickCount(found.length) : L.pickNone);
+        more(t);
+        if (!found.length && t) note(L.pickNone);
+        speak(found.length ? L.pickCount(found.length) : L.pickNone);
       }
-      // Done: for the mouse, since the open list covers the fields below. Keyboard: Escape or Tab.
-      var end = el("li", "end"), b = el("button", "btn primary", L.pickDone); b.type = "button"; b.tabIndex = -1;
-      end.setAttribute("role", "presentation"); end.setAttribute("aria-hidden", "true"); b.addEventListener("click", close);
-      end.appendChild(b); ul.appendChild(end);
-      ul.hidden = false; box.setAttribute("aria-expanded", "true"); place(); ul.scrollTop = quiet ? top : 0;
+      place(); list.scrollTop = 0;
     }
     function move(j) {
+      if (j >= rows.length && shown < found.length) more(term());
       if (rows[cur]) rows[cur].li.classList.remove("active");
-      cur = j; if (!rows[cur]) { cur = -1; box.removeAttribute("aria-activedescendant"); return; }
-      var li = rows[cur].li; li.classList.add("active"); box.setAttribute("aria-activedescendant", li.id);
-      if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop;
-      else {
-        var room = ul.clientHeight - ul.lastChild.offsetHeight;   // above the Done row
-        if (li.offsetTop + li.offsetHeight > ul.scrollTop + room) ul.scrollTop = li.offsetTop + li.offsetHeight - room;
-      }
+      cur = j >= rows.length ? 0 : j; if (!rows[cur]) { cur = -1; return; }
+      var li = rows[cur].li, top = li.offsetTop - list.offsetTop; li.classList.add("active"); q.setAttribute("aria-activedescendant", li.id);
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (top + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + li.offsetHeight - list.clientHeight;
     }
     function toggle(j) {   // the list stays open and in place, so several can be ticked in a row
-      var c = rows[j].c, i = at(c), on = i < 0;
-      if (on && c.words && wordCount() >= MAXWORDS) return;
-      if (on) chosen.push(c); else chosen.splice(i, 1);
-      used = true;
-      rows[j].li.setAttribute("aria-selected", String(on)); move(j); paint();
-      speak((on ? L.pickOn : L.pickOff)(c.words ? L.pickAll(c.v) : c.v, chosen.length));
+      var c = rows[j].c;
+      if (!c) { chosen = []; speak(L.pickCleared); }
+      else {
+        var i = at(c), on = i < 0;
+        if (on && c.words && wordCount() >= MAXWORDS) return;
+        if (on) chosen.push(c); else chosen.splice(i, 1);
+        speak((on ? L.pickOn : L.pickOff)(label(c), chosen.length));
+      }
+      rows.forEach(function (r) { r.li.setAttribute("aria-selected", String(r.c ? at(r.c) >= 0 : !chosen.length)); });
+      move(j); paint();
     }
 
-    ul.addEventListener("mousedown", function (e) { e.preventDefault(); });   // keep focus in the box
-    box.addEventListener("focus", function () { paint(); failed = false; load(); });
-    box.addEventListener("click", function (e) {
-      if (ul.hidden) show(); else if (e.clientX > box.getBoundingClientRect().right - 48) close();   // the arrow closes it again
-    });
-    box.addEventListener("input", function () { typed = box.value; used = false; show(); });
-    box.addEventListener("keydown", function (e) {
-      var open = !ul.hidden;
-      if (e.key === "ArrowDown" || e.key === "Down") {
+    list.addEventListener("mousedown", function (e) { e.preventDefault(); });   // keep focus in the search box
+    list.addEventListener("scroll", function () { if (shown < found.length && list.scrollTop + list.clientHeight > list.scrollHeight - 200) more(term()); });
+    box.addEventListener("click", function () { if (panel.hidden) open(); else close(true); });
+    box.addEventListener("keydown", function (e) { if (panel.hidden && (e.key === "ArrowDown" || e.key === "Down")) { e.preventDefault(); open(); } });
+    done.addEventListener("click", function () { close(true); });
+    q.addEventListener("input", show);
+    q.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "Down") { e.preventDefault(); move(cur + 1); }
+      else if (e.key === "ArrowUp" || e.key === "Up") { e.preventDefault(); move(cur <= 0 ? rows.length - 1 : cur - 1); }
+      else if (e.key === "Enter") {   // never submits the form; with text typed and no row active, takes the first row
         e.preventDefault();
-        if (!open) { show(); if (e.altKey) return; }
-        if (rows.length) move(cur + 1 >= rows.length ? 0 : cur + 1);
-      } else if (e.key === "ArrowUp" || e.key === "Up") {
-        if (!open || !rows.length) return; e.preventDefault(); move(cur <= 0 ? rows.length - 1 : cur - 1);
-      } else if (e.key === "Enter") {
-        if (open && cur >= 0) { e.preventDefault(); toggle(cur); } else close();   // no row active: Enter runs the search
-      } else if (e.key === "Escape" || e.key === "Esc") {
-        if (open) { e.preventDefault(); close(); }
-      } else if (e.key === "Tab") close();
+        if (cur >= 0) toggle(cur); else if (term() && rows.length) toggle(0);
+      }
     });
-    box.addEventListener("blur", function () {
-      setTimeout(function () { if (document.activeElement === box) return; close(); if (used) typed = ""; paint(); }, 150);
-    });
-    window.addEventListener("resize", function () { if (!ul.hidden) place(); });
+    panel.addEventListener("keydown", function (e) { if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); close(true); } });
+    document.addEventListener("mousedown", function (e) { if (!wrap.contains(e.target)) close(); });
+    wrap.addEventListener("focusout", function () { setTimeout(function () { if (document.hasFocus() && !wrap.contains(document.activeElement)) close(); }, 0); });
+    window.addEventListener("resize", function () { if (!panel.hidden) place(); });
+    paint();
 
     return {
       set: function (v) {   // the parameter's value; ticks not searched yet stay unless this value itself changed
         if (v === known) return;
-        known = v; chosen = parse(v); paint(); if (!ul.hidden) show(true);
+        known = v; chosen = parse(v); paint(); if (!panel.hidden) show();
       },
-      commit: function () {   // text typed but not used to tick anything is itself a search ("ONA" + Search)
-        var w = { v: wordsText(typed), words: true };
-        if (w.v && !used && at(w) < 0 && wordCount() < MAXWORDS) chosen.push(w);
-        typed = ""; used = false; close(); paint();
-        return (known = format());
-      },
-      clear: function () { chosen = []; typed = ""; used = false; close(); known = ""; paint(); }
+      commit: function () { close(); return (known = format()); },
+      clear: function () { chosen = []; close(); known = ""; paint(); }
     };
   }
 
