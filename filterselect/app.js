@@ -108,9 +108,11 @@
     if (!inited || !txt.textContent) return;
     paint();
     if (showAll && selected === null) { clearTimeout(autoT);
-      autoT = setTimeout(function () { if (stale && !isOpen && selected === null) refreshDomain().catch(function () {}); }, 600); }
+      autoT = setTimeout(function () { if (stale && !isOpen && selected === null) refreshDomain().catch(function () {}); }, domainWait || 600); }
   }
-  var stale = false;
+  // Setting domainDelay (milliseconds): wait this long instead, so the results that people are waiting for are read
+  // first; a list that may have changed is then also read when the box is pointed at.
+  var stale = false, domainWait = 0;
   function refreshDomain() { stale = false; domainP = null; return loadDomain(); }
   function loadFilter() { return readApplied(); }
 
@@ -381,7 +383,7 @@
     var lg = setting("lang", "");
     if (!lg) lg = /fr[_-]CA|-fr\b/i.test(document.referrer || "") ? "fr" : (/en[_-]CA|-en\b/i.test(document.referrer || "") ? "en" : "fr");
     lang = lg === "en" ? "en" : "fr"; document.documentElement.lang = lang;
-    mode = setting("mode", "filter"); fieldName = setting("field", ""); domainType = setting("domain", "relevant");
+    mode = setting("mode", "filter"); fieldName = setting("field", ""); domainWait = parseInt(setting("domainDelay", "0"), 10) || 0; domainType = setting("domain", "relevant");
     allValue = setting("allValue", "All"); multi = setting("multi", "0") === "1"; showAll = setting("showAll", "1") !== "0"; rankHits = setting("rank", "0") === "1";
     label = setting("label", lang === "fr" ? "Filtre" : "Filter");
     // frame name for screen readers and the page outline, e.g. "Filter: Sector" / "Filtre : Secteur"
@@ -465,7 +467,7 @@
       // A returning visitor already has the list from the last visit, so it is fetched only when the box is
       // pointed at or focused. A first visit fetches it in the background, one box after another (by zone),
       // so the tables and charts get Tableau's answers first.
-      function prefetch() { if (g === gen && !domain) loadDomain().catch(function () {}); }
+      function prefetch() { if (g !== gen) return; if (!domain) loadDomain().catch(function () {}); else if (domainWait && stale && !isOpen) refreshDomain().catch(function () {}); }
       box.addEventListener("pointerenter", prefetch); box.addEventListener("focus", prefetch);
       if (!cached) setTimeout(prefetch, 1500 + ((isFinite(myId) ? myId : 0) % 12) * 250);
     });

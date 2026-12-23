@@ -63,6 +63,7 @@
           dlCount: function (n) { return " (" + n.toLocaleString("en-CA") + (n === 1 ? " provision)" : " provisions)"); },
           dlPart: function (k) { return "Download part " + k; }, dlSize: function (t) { return " (CSV, " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", downloaded)"; },
           dlRow: function (a, b) { return " (preparing: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions)"; },
+          dlDoneWord: "downloaded",
           dlMoreYears: function (n) { return "Show all years (" + n + ")"; }, dlFewYears: "Show fewer years",
           dlChanged: "The download stopped because the search or filters changed. Please start it again.", units: ["KiB", "MiB"],
           clause: "Clause text", link: "Provision link", file: "Provision_Search_Results" },
@@ -121,6 +122,7 @@
           dlCount: function (n) { return " (" + n.toLocaleString("fr-CA") + (n <= 1 ? " disposition)" : " dispositions)"); },
           dlPart: function (k) { return "Télécharger la partie " + k; }, dlSize: function (t) { return " (CSV, " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", téléchargé)"; },
           dlRow: function (a, b) { return " (préparation : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + ")"; },
+          dlDoneWord: "téléchargé",
           dlMoreYears: function (n) { return "Afficher toutes les années (" + n + ")"; }, dlFewYears: "Afficher moins d’années",
           dlChanged: "Le téléchargement s’est arrêté, car la recherche ou les filtres ont changé. Veuillez le relancer.", units: ["Kio", "Mio"],
           clause: "Texte de la clause", link: "Lien vers la disposition", file: "Resultats_recherche_dispositions" }
@@ -216,6 +218,12 @@
       values.forEach(function (v) { var x = el("option", "", v); x.value = v; sel.appendChild(x); });
       sel.value = values.indexOf(cur) >= 0 ? cur : "";
     }
+    // autoApply: rebuild a dropdown only when its list or its value differs, so one that is open or in use isn't disturbed
+    function same(sel, values, cur) {
+      var now = Array.prototype.slice.call(sel.options, 1).map(function (o) { return o.value; });
+      if (!auto || now.join("\u0001") !== values.join("\u0001") || !sel.options.length) { opt(sel, values, cur); return; }
+      var v = values.indexOf(cur) >= 0 ? cur : ""; if (sel.value !== v) sel.value = v;
+    }
     function subsFor(cat) {
       var out = [];
       pairs.forEach(function (p) { if ((!cat || p[0] === cat) && out.indexOf(p[1]) < 0) out.push(p[1]); });
@@ -296,11 +304,11 @@
           if (auto && (dirty || busy)) return;   // a newer change made here is on its way: keep what the person chose
           var cat = applied(fs, F.cat)[0] || "", sub = applied(fs, F.sub)[0] || "";
           was = {}; [F.cat, F.sub, F.ind, F.sec].forEach(function (f) { was[f] = applied(fs, f).slice().sort().join("\u0001"); });
-          opt($("cat"), dm.cats, cat); opt($("sub"), subsFor(cat), sub);
+          same($("cat"), dm.cats, cat); same($("sub"), subsFor(cat), sub);
           // repaint the list only when it differs, so the checkbox in use keeps its focus
-          if (!drop || $("ind").children.length !== dm.ind.length || picked($("ind")).sort().join("\u0001") !== was[F.ind]) checks($("ind"), "i", dm.ind, applied(fs, F.ind));
+          if (!(drop || auto) || $("ind").children.length !== dm.ind.length || picked($("ind")).sort().join("\u0001") !== was[F.ind]) checks($("ind"), "i", dm.ind, applied(fs, F.ind));
           moreBtn();
-          checks($("sct"), "s", dm.sec, applied(fs, F.sec));
+          if (!auto || $("sct").children.length !== dm.sec.length || picked($("sct")).sort().join("\u0001") !== was[F.sec]) checks($("sct"), "s", dm.sec, applied(fs, F.sec));
           function bad(b) { return auto && b.getAttribute("aria-invalid") === "true"; }   // leave a mistake on screen to be fixed
           if (document.activeElement !== $("rid") && !bad($("rid"))) $("rid").value = pval(params.rid);
           [["ef", 0], ["et", 1], ["xf", 0], ["xt", 1]].forEach(function (k) {
@@ -875,25 +883,49 @@
     $("res").hidden = false;
     var b = $("dlb"); b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(setting("downloadLabel", L.dl)));
     if (!R.agreeSheet || !R.provSheet) { $("cnt").textContent = "Missing sheet: " + (!R.agreeSheet ? an : pn); return; }
-    var t = null;
-    function soon() { R.pending = true; clearTimeout(t); t = setTimeout(function () { load(true); }, 250); }
+    var t = null, own = ["downloadCatParam", "downloadSubParam", "downloadProvParam"].map(function (k, i) { return setting(k, OWN[i]); });
+    R.steady = setting("steady", "0") === "1"; R.asks = 0;
+    function soon() {
+      R.pending = true; if (R.steady) working(true);
+      clearTimeout(t); t = setTimeout(function () { (R.steady ? loadSteady : load)(true); }, R.steady ? 150 : 250);
+    }
+    function asked() { R.asks++; soon(); }
+    if (R.steady) { $("res").classList.add("steady"); R.agreeSheet.addEventListener(E.FilterChanged, asked); }
     if (E.SummaryDataChanged) R.agreeSheet.addEventListener(E.SummaryDataChanged, soon);
     else R.agreeSheet.addEventListener(E.FilterChanged, soon);
     (dash.getParametersAsync ? dash.getParametersAsync() : Promise.resolve([])).then(function (ps) {
       var gate = setting("downloadParam", "Download active");   // the download's own switch: not a search change
-      ps.forEach(function (p) { if (p.name !== gate) p.addEventListener(E.ParameterChanged, soon); });
+      ps.forEach(function (p) {
+        if (p.name === gate || own.indexOf(p.name) >= 0) return;
+        p.addEventListener(E.ParameterChanged, R.steady ? asked : soon);
+      });
     });
     var by = setting("downloadByYear", "0");
     R.byYear = (by === "1" || by === "panel") && !!R.dlSheet;
     R.panel = R.byYear && by === "panel";
     if (R.byYear) initYears(b); else b.addEventListener("click", function () { download(); });
     initSort();
-    load();
+    if (R.steady) loadSteady(); else load();
   }
   function skeleton() {
     var list = $("list"); list.textContent = ""; $("pg").hidden = true; list.setAttribute("aria-busy", "true");
     for (var i = 0; i < 2; i++) { var sk = el("div", "skel"); sk.setAttribute("aria-hidden", "true"); list.appendChild(sk); }
   }
+  function agreements(rows) {
+    var seen = {};
+    return rows.map(function (o) {
+      return { id: String(pick(o, ["File ID"])), rid: String(pick(o, ["Relationship ID"])), emp: pick(o, ["Employer name", "Employer"]),
+               union: pick(o, ["Trade union", "Union"]), period: pick(o, ["Agreement period"]), rat: pick(o, ["Ratification"]),
+               sector: pick(o, ["Sector"]), ind: pick(o, ["Industry"]), act: pick(o, ["Labour Legislation Act", "Legislation act"]),
+               link: pick(o, ["Agreement link"]), n: Number(pick(o, ["Matching provisions"])) || 0, eff: pick(o, ["Effective sort"]) };
+    }).map(function (a) {
+      // expiry as yyyy-mm-dd, from the second date of "dd/mm/yyyy to dd/mm/yyyy"
+      var m = /to\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(a.period || ""));
+      a.exp = m ? m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2) : "";
+      return a;
+    }).filter(function (a) { if (!a.id || seen[a.id]) return false; seen[a.id] = 1; return true; });
+  }
+  function signature(list) { return list.map(function (a) { return a.id + ":" + a.n; }).sort().join("|"); }
   // changed: true when a filter, parameter or data change asked for the reload. Tableau also sends a data
   // change while the page opens, which would read and draw the same list twice; so a reload that finds the
   // same agreements (same IDs, same matching counts) leaves the list as it is. The loading look only shows
@@ -905,19 +937,7 @@
     return readSheet(R.agreeSheet).then(function (rows) {
       if (me !== R.seq) return;
       clearTimeout(busyLook);
-      var seen = {};
-      var got = rows.map(function (o) {
-        return { id: String(pick(o, ["File ID"])), rid: String(pick(o, ["Relationship ID"])), emp: pick(o, ["Employer name", "Employer"]),
-                 union: pick(o, ["Trade union", "Union"]), period: pick(o, ["Agreement period"]), rat: pick(o, ["Ratification"]),
-                 sector: pick(o, ["Sector"]), ind: pick(o, ["Industry"]), act: pick(o, ["Labour Legislation Act", "Legislation act"]),
-                 link: pick(o, ["Agreement link"]), n: Number(pick(o, ["Matching provisions"])) || 0, eff: pick(o, ["Effective sort"]) };
-      }).map(function (a) {
-        // expiry as yyyy-mm-dd, from the second date of "dd/mm/yyyy to dd/mm/yyyy"
-        var m = /to\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(a.period || ""));
-        a.exp = m ? m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2) : "";
-        return a;
-      }).filter(function (a) { if (!a.id || seen[a.id]) return false; seen[a.id] = 1; return true; });
-      var sig = got.map(function (a) { return a.id + ":" + a.n; }).sort().join("|");
+      var got = agreements(rows), sig = signature(got);
       if (changed && sig === R.sig && R.drawn) {
         R.pending = false;
         if ($("list").getAttribute("aria-busy") === "true") return drawPage(me);   // the loading look came up: redraw the same page
@@ -944,11 +964,11 @@
       return desc ? y.localeCompare(x) : x.localeCompare(y);
     };
   }
-  function sortRows() {
+  function sortRows(list) {
     var tie = function (a, b) { return abc(a.emp, b.emp) || abc(a.rid, b.rid); };
     var f = { newest: byDate("eff", true), oldest: byDate("eff", false), expiry: byDate("exp", true),
               emp: function () { return 0; }, union: function (a, b) { return abc(a.union, b.union); } }[R.sort] || byDate("eff", true);
-    R.rows.sort(function (a, b) { return f(a, b) || tie(a, b) || String(b.eff).localeCompare(String(a.eff)); });
+    (list || R.rows).sort(function (a, b) { return f(a, b) || tie(a, b) || String(b.eff).localeCompare(String(a.eff)); });
   }
   function initSort() {
     var s = $("sort"), d = setting("sort", "newest");
@@ -959,7 +979,9 @@
     s.addEventListener("change", function () {
       R.sort = s.value;
       if (!R.rows || !R.drawn) return;
-      sortRows(); R.page = 1; R.open = {};
+      sortRows(); R.open = {};
+      if (R.steady) { turnPage(1).then(function () { say(L.sorted(L.sorts[R.sort])); }); return; }
+      R.page = 1;
       var me = ++R.seq;
       drawPage(me).then(function () { if (me === R.seq) say(L.sorted(L.sorts[R.sort])); });
     });
@@ -970,41 +992,135 @@
   }
   function provsFor(ids) {
     return R.provSheet.applyFilterAsync("File ID", ids.length ? ids : ["(none)"], tableau.FilterUpdateType.Replace)
-      .then(function () { return readSheet(R.provSheet); })
-      .then(function (rows) {
-        var by = {};
-        rows.forEach(function (o) {
-          var id = String(pick(o, ["File ID"])); if (!id) return;
-          (by[id] = by[id] || []).push({ label: pick(o, ["Provision"]), n: Number(pick(o, ["#", "Clause instance number"])) || 0,
-                                         text: pick(o, ["Clause text"]), link: pick(o, ["PDF link"]) });
-        });
-        Object.keys(by).forEach(function (k) {
-          by[k].sort(function (a, b) { return abc(a.label, b.label) || a.n - b.n; });
-        });
-        return by;
+      .then(readProvs);
+  }
+  function readProvs() {
+    return readSheet(R.provSheet).then(function (rows) {
+      var by = {};
+      rows.forEach(function (o) {
+        var id = String(pick(o, ["File ID"])); if (!id) return;
+        (by[id] = by[id] || []).push({ label: pick(o, ["Provision"]), n: Number(pick(o, ["#", "Clause instance number"])) || 0,
+                                       text: pick(o, ["Clause text"]), link: pick(o, ["PDF link"]) });
       });
+      Object.keys(by).forEach(function (k) {
+        by[k].sort(function (a, b) { return abc(a.label, b.label) || a.n - b.n; });
+      });
+      return by;
+    });
   }
   function drawPage(me, focusTop) {
     var n = R.rows.length, pages = Math.max(1, Math.ceil(n / R.per));
     if (R.page > pages) R.page = pages;
     var slice = R.rows.slice((R.page - 1) * R.per, R.page * R.per);
-    showCount(n); $("dlb").hidden = n === 0 || !!(R.panel && R.grouped && Y.shown); document.querySelector(".sortby").hidden = n === 0 || !sortShown();
-    if (!n) {
-      var l = $("list"), box = el("div", "noresults"); l.textContent = ""; l.removeAttribute("aria-busy");
-      box.appendChild(el("p", "nr1", L.none)); box.appendChild(el("p", "", L.noTip)); l.appendChild(box);
-      $("pg").hidden = true; say(L.none + " " + L.noTip); R.drawn = true; return Promise.resolve();
-    }
+    heading(n);
+    if (!n) { noResults(); return Promise.resolve(); }
     skeleton();
     return provsFor(slice.map(function (a) { return a.id; })).then(function (by) {
       if (me !== R.seq) return;
-      var list = $("list"); list.textContent = ""; list.removeAttribute("aria-busy");
-      var ul = el("ul", "agree"); ul.setAttribute("aria-label", L.results);
-      slice.forEach(function (a) { var li = el("li"); li.appendChild(card(a, by[a.id] || [])); ul.appendChild(li); });
-      list.appendChild(ul); R.drawn = true;
-      pager(pages);
-      fitPage();
-      if (focusTop) { var h = $("rh"); h.tabIndex = -1; h.focus(); window.scrollTo(0, 0); }
-      say(L.showing(n) + " " + L.pageOf(R.page, pages));
+      cards(slice, by, pages, focusTop);
+    });
+  }
+  function heading(n) {
+    showCount(n); $("dlb").hidden = n === 0 || !!(R.panel && R.grouped && Y.shown); document.querySelector(".sortby").hidden = n === 0 || !sortShown();
+  }
+  function noResults() {
+    var l = $("list"), box = el("div", "noresults"); l.textContent = ""; l.removeAttribute("aria-busy");
+    box.appendChild(el("p", "nr1", L.none)); box.appendChild(el("p", "", L.noTip)); l.appendChild(box);
+    $("pg").hidden = true; say(L.none + " " + L.noTip); R.drawn = true;
+  }
+  function cards(slice, by, pages, focusTop) {
+    var list = $("list"); list.textContent = ""; list.removeAttribute("aria-busy");
+    var ul = el("ul", "agree"); ul.setAttribute("aria-label", L.results);
+    slice.forEach(function (a) { var li = el("li"); li.appendChild(card(a, by[a.id] || [])); ul.appendChild(li); });
+    list.appendChild(ul); R.drawn = true;
+    pager(pages);
+    fitPage();
+    if (focusTop) { var h = $("rh"); h.tabIndex = -1; h.focus(); window.scrollTo(0, 0); }
+    say(L.showing(R.rows.length) + " " + L.pageOf(R.page, pages));
+  }
+
+  // ---------- Steady results (setting steady = "1")
+  // While Tableau works on a change, the count, download button, list and page numbers stay as they are, with a thin
+  // moving line above them after a moment. The new agreements and their first page are read on the side, then
+  // everything is replaced in one go. The provisions of the next page are read ahead, so Next opens at once.
+  // A "view" is one state of the search: its agreements and the provisions read so far. Everything read for a
+  // view is dropped when a newer one starts (view.me is no longer R.seq), so two searches never mix.
+  var lineOn = null, line2 = null, queue = Promise.resolve();
+  function working(on) {
+    if (on && lineOn) return;
+    clearTimeout(lineOn); clearTimeout(line2); lineOn = line2 = null;
+    if (!on) { $("res").classList.remove("working"); $("list").removeAttribute("aria-busy"); return; }
+    $("list").setAttribute("aria-busy", "true");
+    lineOn = setTimeout(function () { $("res").classList.add("working"); }, 300);
+    line2 = setTimeout(function () { say(L.loading); }, 1200);
+  }
+  function pageRows(view, page) { return view.rows.slice((page - 1) * R.per, page * R.per); }
+  function has(view, page) { return pageRows(view, page).every(function (a) { return view.provs[a.id]; }); }
+  // Provisions come from one sheet, filtered to the agreements asked for, so requests go one after the other
+  function fetchPages(view, pages) {
+    function go() {
+      if (view.me !== R.seq) return null;
+      var ids = [];
+      pages.forEach(function (p) { pageRows(view, p).forEach(function (a) { if (!view.provs[a.id]) ids.push(a.id); }); });
+      return ids.length ? provsFor(ids).then(function (by) { ids.forEach(function (id) { view.provs[id] = by[id] || []; }); }) : null;
+    }
+    var p = queue.then(go); queue = p.catch(function () {}); return p;
+  }
+  function showPage(view, page, focusTop) {
+    var pages = Math.max(1, Math.ceil(view.rows.length / R.per)); R.page = page;
+    cards(pageRows(view, page), view.provs, pages, focusTop);
+    if (page < pages && !has(view, page + 1)) setTimeout(function () {
+      if (view.me === R.seq && !R.pending) fetchPages(view, [page + 1]).catch(function () {});
+    }, 200);
+  }
+  function turnPage(page, focusTop) {
+    var view = R.view, turn = R.turn = (R.turn || 0) + 1;
+    if (has(view, page)) { if (!R.pending) working(false); R.turning = false; showPage(view, page, focusTop); return Promise.resolve(); }
+    if (R.pending) return Promise.resolve();   // new results are on their way and start at page 1
+    R.turning = true; R.turnTo = [page, focusTop]; working(true);
+    return fetchPages(view, [page, page + 1]).then(function () {
+      if (turn !== R.turn || view.me !== R.seq) return;
+      R.turning = false; if (!R.pending) working(false); showPage(view, page, focusTop);
+    }, function (e) {   // keep the page that is there; the person can click again
+      if (window.console) console.warn("Page not read", e);
+      if (turn === R.turn) { R.turning = false; if (!R.pending) working(false); }
+    });
+  }
+  function loadSteady(changed, tries) {
+    var view = { me: ++R.seq, provs: {} }, asks = R.asks, warm = null;
+    if (R.drawn) working(true);
+    else {
+      skeleton(); $("cnt").textContent = L.loading;
+      // the workbook opens with the provisions of the usual first page: use them if they are the right ones
+      if (!changed) warm = queue = readProvs().catch(function () { return {}; });
+    }
+    return readSheet(R.agreeSheet).then(function (rows) {
+      if (view.me !== R.seq) return null;
+      var got = agreements(rows), sig = signature(got);
+      // Tableau also reports a data change when the page opens and after a change already read: nothing new to show
+      if (changed && R.drawn && sig === R.sig && asks === R.asked) {
+        R.view.me = view.me; R.pending = false;
+        if (R.turning) turnPage(R.turnTo[0], R.turnTo[1]); else working(false);
+        return null;
+      }
+      sortRows(got); view.rows = got;
+      return Promise.resolve(warm).then(function (by) {
+        if (by) got.slice(0, 2 * R.per).forEach(function (a) { if (by[a.id]) view.provs[a.id] = by[a.id]; });
+        return has(view, 1) ? null : fetchPages(view, [1, 2]);
+      }).then(function () {
+        if (view.me !== R.seq) return;
+        R.view = view; R.rows = got; R.sig = sig; R.asked = asks; R.open = {}; R.page = 1; R.turning = false;
+        R.epoch = (R.epoch || 0) + 1; R.pending = false;
+        working(false);
+        if (R.byYear) drawYears();
+        heading(got.length);
+        if (got.length) showPage(view, 1); else noResults();
+      });
+    }).catch(function (e) {
+      if (view.me !== R.seq) return null;
+      if (window.console) console.warn("Results not read", e);
+      if (!tries) return new Promise(function (ok) { setTimeout(ok, 1000); }).then(function () { return view.me === R.seq ? loadSteady(changed, 1) : null; });
+      R.pending = R.turning = false; R.sig = null; working(false); $("cnt").textContent = L.dlFail; $("list").textContent = ""; $("pg").hidden = true;
     });
   }
   // Fill the zone: the dashboard has a fixed height, so each page shows as many provisions per agreement as fit
@@ -1127,7 +1243,7 @@
       if (opts && opts.label) b.setAttribute("aria-label", opts.label);
       if (page === R.page && opts && opts.cls === "num") b.setAttribute("aria-current", "page");
       if (page < 1 || page > pages || (opts && opts.dis)) b.disabled = true;
-      b.addEventListener("click", function () { if (page === R.page) return; R.page = page; drawPage(R.seq, true); });
+      b.addEventListener("click", function () { if (page === R.page) return; if (R.steady) { turnPage(page, true); return; } R.page = page; drawPage(R.seq, true); });
       nav.appendChild(b);
     }
     var run = parseInt(setting("pageNumbers", "0"), 10) || 0;
@@ -1258,7 +1374,39 @@
   function again(f) { var x = el("a"); x.href = f.url; x.download = f.name; document.body.appendChild(x); x.click(); x.remove(); }
   function paintFile(f, doneRows) {
     if (!f.info) return;
+    if (R.steady && f.url && document.body.classList.contains("narrow")) {   // narrow: a tick, so the line keeps its height
+      f.info.textContent = L.dlSize(sizeText(f.size)) + " "; var tick = el("span", "", "\u2713"); tick.setAttribute("aria-hidden", "true");
+      f.info.appendChild(tick); f.info.appendChild(el("span", "sr-only", L.dlDoneWord)); return;
+    }
     f.info.textContent = doneRows != null ? L.dlRow(Math.min(doneRows, f.n), f.n) : f.url ? L.dlSaved(sizeText(f.size)) : L.dlSize(sizeText(f.n * (parseInt(setting("bytesPerRow", "760"), 10) || 760)));
+  }
+  // Setting downloadOwnFilters = "1": the workbook's "Download data" sheet does not follow the filters on the page. It
+  // is filtered by File ID (one agreement has one year, employer, union, industry and sector) and by three parameters
+  // of its own for what can differ inside an agreement: category, subcategory and the provision searched for. They are
+  // set once, when a download starts, so people can go on filtering and searching while it runs. Between its requests
+  // the download lets the page go first, and it asks for smaller pieces so that nothing waits long behind it.
+  var OWN = ["Download category", "Download subcategory", "Download provision"];
+  function searchState() {
+    return Promise.all([R.agreeSheet.getFiltersAsync(), param(setting("provParam", "Provision search"))]).then(function (r) {
+      function one(name) {
+        var f = r[0].filter(function (x) { return x.fieldName === name; })[0], v = !f || f.isAllSelected ? [] : f.appliedValues || [];
+        if (f && !f.isAllSelected && (f.isExcludeMode || v.length > 1)) throw new Error("Download filter not supported: " + name);
+        return v.length ? String(v[0].formattedValue) : "";
+      }
+      return [one(setting("catField", "Provision category")), one(setting("subField", "Provision subcategory")), pval(r[1])];
+    });
+  }
+  // start(make): waits for the results on screen to be complete, then downloads the files make() returns
+  function start(make, tries) {
+    if (setting("downloadOwnFilters", "0") !== "1") { settled().then(function () { var job = make(); if (job) download(job); }); return; }
+    if (!tries) { setBusyDl(true); $("dlp").textContent = L.dlPrep; $("dlp").hidden = false; say(L.dlPrep); }
+    var epoch;
+    function stop() { $("dlp").hidden = true; $("dlp").textContent = ""; setBusyDl(false); }
+    settled().then(function () { epoch = R.epoch; return searchState(); }).then(function (q) {
+      if ((R.pending || R.epoch !== epoch) && (tries || 0) < 20) { start(make, (tries || 0) + 1); return; }
+      var job = make(); stop();
+      if (job) { job.search = q; download(job); }
+    }).catch(function (e) { if (window.console) console.error(e); stop(); say(L.dlFail); $("cnt").textContent = L.showing(R.rows.length) + " " + L.dlFail; });
   }
   // a click while new results are still loading waits for them, so a file never mixes two searches
   function settled() {
@@ -1285,12 +1433,12 @@
   function initYears(b) {
     function all() {
       if (busyDl()) return;
-      settled().then(function () {
-        if (!R.rows.length) return;
-        if (Y.total <= partLimit()) { download({ files: [{ name: setting("fileName", L.file) + "_" + ymd(new Date()) + ".csv", rows: R.rows, n: Y.total }], whole: true }); return; }
+      start(function () {
+        if (!R.rows.length) return null;
+        if (Y.total <= partLimit()) return { files: [{ name: setting("fileName", L.file) + "_" + ymd(new Date()) + ".csv", rows: R.rows, n: Y.total }], whole: true };
         Y.files.forEach(function (f) { if (f.url) again(f); });   // already made: save again, nothing to read
         var left = Y.files.filter(function (f) { return !f.url; });
-        if (left.length) download({ files: left });
+        return left.length ? { files: left } : null;
       });
     }
     if (R.panel) {
@@ -1335,7 +1483,7 @@
         b.addEventListener("click", function () {
           if (f.url) { again(f); return; }
           if (busyDl()) return;
-          settled().then(function () { if (Y.files.indexOf(f) >= 0 && !f.url) download({ files: [f] }); });
+          start(function () { return Y.files.indexOf(f) >= 0 && !f.url ? { files: [f] } : null; });
         });
         row.appendChild(b); row.appendChild(f.info); ul.appendChild(row);
       });
@@ -1348,7 +1496,7 @@
   // job (by effective year only): { files: [{ name, rows, n }], whole: true when they are all the results }.
   // Each file is read and saved on its own. Without a job everything goes into numbered parts, as described above.
   function download(job) {
-    var files = job && job.files, src = R.rows, epoch = R.epoch;
+    var files = job && job.files, src = R.rows, epoch = R.epoch, own = job && job.search;
     if (files) { src = []; files.forEach(function (f, i) { f.rows.forEach(function (a) { src.push({ id: a.id, n: a.n, f: i }); }); }); }
     if (busyDl()) return;
     if (!R.dlSheet) return downloadOld();
@@ -1364,13 +1512,14 @@
     // Download data sheet is filtered to one slice's File IDs at a time, so Tableau never has to prepare
     // millions of rows at once (that is what set off "Request Count Exceeded").
     var sliceAt = parseInt(setting("downloadSliceAt", "100000"), 10) || 100000;
-    var batchRows = parseInt(setting("downloadBatchRows", "100000"), 10) || 100000;
+    var batchRows = parseInt(setting("downloadBatchRows", own ? "50000" : "100000"), 10) || 100000;
     var batchIds = parseInt(setting("downloadBatchIds", "5000"), 10) || 5000;
     var batchPause = parseInt(setting("downloadBatchPause", "0"), 10) || 0;
     // Slices adapt: one that Tableau prepares quickly makes the next one bigger (fewer, cheaper round trips),
     // up to downloadBatchMax; a refusal halves the slice and turns on pauses for the rest of the download.
     var batchMax = parseInt(setting("downloadBatchMax", "200000"), 10) || 200000;
-    var batchMin = parseInt(setting("downloadBatchMin", "25000"), 10) || 25000;
+    var batchMin = parseInt(setting("downloadBatchMin", own ? "10000" : "25000"), 10) || 25000;
+    var slicePrep = parseInt(setting("downloadSliceMs", "4000"), 10) || 4000;   // own filters: how long Tableau may take to prepare one slice
     var fastSlice = parseInt(setting("downloadFastSliceMs", "15000"), 10) || 15000;
     var slowed = false, refusals = 0, t0 = Date.now();
     var idField = setting("downloadIdField", "File ID");
@@ -1400,7 +1549,7 @@
     }
     if (files) partRows = Infinity;   // the files are already cut to size
     var matching = src.reduce(function (t, a) { return t + (a.n || 0); }, 0);
-    var sliced = (files && !job.whole) || (matching > sliceAt && src.length > 1);
+    var sliced = !!own || (files && !job.whole) || (matching > sliceAt && src.length > 1);
     // The next slice: whole agreements, in list order, up to about batchRows provisions (batchRows changes as
     // the download goes). null when every agreement has been read.
     var pos = 0, slices = 0, curFile = 0, fileEnds = true;   // a slice never covers two files
@@ -1420,20 +1569,36 @@
     }
     function narrow(ids) {
       if (!sliced) return Promise.resolve();
-      return retry(function () { return R.dlSheet.applyFilterAsync(idField, ids, tableau.FilterUpdateType.Replace); });
+      return calm().then(function () { return retry(function () { return R.dlSheet.applyFilterAsync(idField, ids, tableau.FilterUpdateType.Replace); }); });
+    }
+    // own filters: whoever uses the page goes first; the download asks Tableau for more once their results are in
+    function calm() {
+      if (!own) return Promise.resolve();
+      var end = Date.now() + 60000;
+      return new Promise(function (ok) { (function look() { if (!(R.pending || R.turning) || Date.now() > end) ok(); else setTimeout(look, 100); })(); });
+    }
+    function setOwn() {
+      if (!own) return Promise.resolve();
+      return OWN.reduce(function (before, name, i) {
+        return before.then(function () { return param(setting(["downloadCatParam", "downloadSubParam", "downloadProvParam"][i], name)); }).then(function (p) {
+          if (!p) throw new Error("Missing parameter: " + name);
+          return pval(p) === own[i] ? null : retry(function () { return p.changeValueAsync(own[i]); });
+        });
+      }, Promise.resolve());
     }
     var firstIds = nextBatch();
-    if (files) { $("dlm").textContent = ""; files.forEach(function (f) { paintFile(f, 0); }); } else clearParts();
+    if (files) { $("dlm").textContent = ""; if (!own) files.forEach(function (f) { paintFile(f, 0); }); } else clearParts();
     // By effective year: stop if the search or filters change meanwhile, instead of saving a file that mixes two searches
     function same() {
-      if (!files) return Promise.resolve();
+      if (!files || own) return Promise.resolve();
       return settled().then(function () { if (R.epoch !== epoch) { var e = new Error("Results changed during download"); e.changed = true; throw e; } });
     }
     setBusyDl(true); say(L.dlPrep);
+    if (own) { prog.hidden = false; prog.textContent = lastText = L.dlPrep; }
     var reader = null, gate = null, upd = null;
     // Narrow the sheet to the first slice BEFORE switching it on: the Download data sheet returns no rows
     // unless the hidden parameter "Download active" is 1, so it is never computed for the whole dataset.
-    narrow(firstIds).then(function () {
+    narrow(firstIds).then(setOwn).then(function () {
       return param(setting("downloadParam", "Download active"));
     }).then(function (p) {
       gate = p;
@@ -1501,11 +1666,14 @@
           f.size = blob.size; f.url = save([blob], f.name); partNo++; savedCount = partNo; parts = null; inPart = 0; fileFrom = done;
           if (!f.info) (function (u) { setTimeout(function () { URL.revokeObjectURL(u); }, 60000); })(f.url);   // "all results" in one file: not kept
           paintFile(f);
+          // the results changed meanwhile and this file is no longer listed: free it once the browser has saved it
+          if (f.info && Y.files.indexOf(f) < 0) (function (u) { setTimeout(function () { URL.revokeObjectURL(u); }, 60000); })(f.url);
         });
       }
       function showProg() {
-        if (files) paintFile(files[curFile], done - fileFrom);
-        if (files && files.length === 1 && files[0].info) return;   // the line of that file says it
+        // own filters: progress stays on the line under the heading, because a longer text beside a file can wrap and move the page
+        if (files && !own) paintFile(files[curFile], done - fileFrom);
+        if (files && !own && files.length === 1 && files[0].info) return;   // the line of that file says it
         prog.hidden = false;
         prog.textContent = lastText = L.dlProg(Math.min(done, total), total) + (partNo ? " " + L.dlPartsDone(partNo) : "");
       }
@@ -1527,7 +1695,7 @@
         }
         function page(i) {
           if (i >= rd.pageCount) return Promise.resolve();
-          return getPage(i).then(function (t) {
+          return calm().then(function () { return getPage(i); }).then(function (t) {
             if (!idx) idx = dlIndex(t.columns);
             t.data.forEach(function (row) {
               var v = idx.map(function (k, j) { return k < 0 ? "" : dlValue(row[k], dates[j]); });
@@ -1548,7 +1716,7 @@
         if (!ids) return Promise.resolve();
         var start = Date.now(), before = refusals, prepMs = 0, rows0 = done;
         slices++;
-        return (slices > 1 ? sleep(batchPause).then(function () { return narrow(ids); }) : Promise.resolve())
+        return (slices > 1 ? sleep(batchPause).then(calm).then(function () { start = Date.now(); return narrow(ids); }) : calm())
           .then(openReader).then(function (rd) {
             reader = rd; prepMs = Date.now() - start;
             if (!tier) { if (!sliced) total = rd.totalRowCount; setTier(total); }
@@ -1559,7 +1727,10 @@
             if (window.console) console.info("Download slice " + slices + ": " + (done - rows0) + " rows from " + ids.length +
               " agreements, prepared in " + prepMs + " ms, read in " + (ms - prepMs) + " ms");
             // quick and no refusal: ask for a bigger slice next time
-            if (sliced && refusals === before && prepMs < fastSlice) batchRows = Math.min(batchMax, Math.round(batchRows * 1.5));
+            if (own) {
+              if (prepMs > slicePrep * 1.5) batchRows = Math.max(batchMin, Math.round(batchRows * 0.6));
+              else if (refusals === before && prepMs < slicePrep * 0.75) batchRows = Math.min(batchMax, Math.round(batchRows * 1.5));
+            } else if (sliced && refusals === before && prepMs < fastSlice) batchRows = Math.min(batchMax, Math.round(batchRows * 1.5));
             return slice(nextBatch());
           });
       }
@@ -1579,9 +1750,10 @@
       say(m); if (files && !$("dlx").hidden) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
     }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
+      // (own filters: the slice filter stays, because clearing it late could undo the start of the next download)
       // switch the sheet off first, then drop the slice filter, so the whole dataset is never computed
       var off = gate ? gate.changeValueAsync(0).catch(function () {}) : Promise.resolve();
-      if (sliced) off.then(function () { return R.dlSheet.clearFilterAsync(idField).catch(function () {}); });
+      if (sliced && !own) off.then(function () { return R.dlSheet.clearFilterAsync(idField).catch(function () {}); });
       if (files) files.forEach(function (f) { paintFile(f); });
       prog.hidden = true; prog.textContent = "";
       setBusyDl(false);
