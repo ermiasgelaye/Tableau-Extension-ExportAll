@@ -57,7 +57,7 @@
           dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
           dlStopped: function (n) { return "The download stopped because Tableau is limiting requests. " + (n ? n.toLocaleString("en-CA") + " file(s) were saved. " : "") + "Please wait a few minutes, then try again."; },
           many: "Multiple", autoHint: "Results update each time you change a filter.",
-          dlHead: "Download your results", dlClose: "Close", dlIntro: "Download all matching provisions or select specific files by effective year.",
+          dlHead: "Download your results", dlIntro: "Download all matching provisions or select specific files by effective year.",
           dlAll: "Download all results (CSV)", dlAllow: ["Your browser may ask you to allow multiple downloads. If prompted, select ", "Allow", "."],
           dlYears: "Download by effective year", dlYearsHint: "Files are grouped by agreement effective year.", dlNoYear: "No effective year",
           dlCount: function (n) { return " (" + n.toLocaleString("en-CA") + (n === 1 ? " provision)" : " provisions)"); },
@@ -115,7 +115,7 @@
           dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
           dlStopped: function (n) { return "Le téléchargement s’est arrêté, car Tableau limite les requêtes. " + (n ? n.toLocaleString("fr-CA") + " fichier(s) ont été enregistrés. " : "") + "Attendez quelques minutes, puis réessayez."; },
           many: "Plusieurs", autoHint: "Les résultats sont mis à jour chaque fois que vous modifiez un filtre.",
-          dlHead: "Télécharger vos résultats", dlClose: "Fermer", dlIntro: "Téléchargez toutes les dispositions correspondantes ou choisissez des fichiers par année d’entrée en vigueur.",
+          dlHead: "Télécharger vos résultats", dlIntro: "Téléchargez toutes les dispositions correspondantes ou choisissez des fichiers par année d’entrée en vigueur.",
           dlAll: "Télécharger tous les résultats (CSV)", dlAllow: ["Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Dans ce cas, sélectionnez ", "Autoriser", "."],
           dlYears: "Télécharger par année d’entrée en vigueur", dlYearsHint: "Les fichiers sont regroupés par année d’entrée en vigueur de la convention.", dlNoYear: "Sans année d’entrée en vigueur",
           dlCount: function (n) { return " (" + n.toLocaleString("fr-CA") + (n <= 1 ? " disposition)" : " dispositions)"); },
@@ -988,7 +988,7 @@
     var n = R.rows.length, pages = Math.max(1, Math.ceil(n / R.per));
     if (R.page > pages) R.page = pages;
     var slice = R.rows.slice((R.page - 1) * R.per, R.page * R.per);
-    showCount(n); $("dlb").hidden = n === 0; document.querySelector(".sortby").hidden = n === 0 || !sortShown();
+    showCount(n); $("dlb").hidden = n === 0 || (R.panel && R.grouped); document.querySelector(".sortby").hidden = n === 0 || !sortShown();
     if (!n) {
       var l = $("list"), box = el("div", "noresults"); l.textContent = ""; l.removeAttribute("aria-busy");
       box.appendChild(el("p", "nr1", L.none)); box.appendChild(el("p", "", L.noTip)); l.appendChild(box);
@@ -1235,9 +1235,9 @@
   // estimate (bytesPerRow, the average of the full dataset) until the file is made; then the real size is shown.
   // "Download all results" gives one file when everything fits in 200,000 provisions, otherwise every year file.
   // yearsFirst (3) years are listed; the others are behind "Show all years".
-  // downloadByYear = "panel": the page looks as without the setting. The years only show after a click on the
-  // download button, and go away again with that button, Close or Escape.
-  var Y = { groups: [], files: [], open: false, shown: false };
+  // downloadByYear = "panel": results that fit in one file keep the plain download button and get no years. Only when
+  // there are more, that button makes way for "Download all results" and the years.
+  var Y = { groups: [], files: [], open: false };
   function part2(n) { return (n < 10 ? "0" : "") + n; }
   function sizeText(b) {
     var m = b >= 1048576; b = b / (m ? 1048576 : 1024);
@@ -1264,37 +1264,26 @@
     var end = Date.now() + 60000;
     return new Promise(function (ok) { (function look() { if (!R.pending || Date.now() > end) ok(); else setTimeout(look, 150); })(); });
   }
-  // the button that starts "all results"; it is also the lock while a download runs
-  function dlButton() { return $(R.panel ? "dla" : "dlb"); }
-  function showPanel(on, focus) {
-    Y.shown = on; $("dlx").hidden = !on || !Y.files.length;
-    $("dlb").setAttribute("aria-expanded", String(on));
-    fitPage();
-    if (focus) (on ? $("dlh") : $("dlb")).focus();
-  }
+  function busyDl() { return $("dlb").getAttribute("aria-disabled") === "true"; }
+  function setBusyDl(on) { $("dlb").setAttribute("aria-disabled", String(on)); $("dla").setAttribute("aria-disabled", String(on)); }
+  function partLimit() { return parseInt(setting("downloadPartRows", "200000"), 10) || 200000; }
   function initYears(b) {
-    if (R.panel) {
-      var t = b, c = $("dlc"); b = $("dla"); b.hidden = false; c.hidden = false; c.textContent = L.dlClose;
-      t.setAttribute("aria-expanded", "false"); t.setAttribute("aria-controls", "dlx"); $("dlh").tabIndex = -1;
-      t.addEventListener("click", function () { showPanel(!Y.shown, !Y.shown); });
-      c.addEventListener("click", function () { showPanel(false, true); });
-      $("dlx").addEventListener("keydown", function (e) { if (e.key === "Escape") showPanel(false, true); });
-    }
-    b.textContent = ""; b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(R.panel ? L.dlAll : setting("downloadLabel", L.dlAll)));
-    $("dlh").textContent = L.dlHead; $("dli").textContent = L.dlIntro; $("dlyh").textContent = L.dlYears; $("dlyp").textContent = L.dlYearsHint;
-    var w = $("dlw"); w.appendChild(document.createTextNode(L.dlAllow[0])); w.appendChild(el("b", "", L.dlAllow[1])); w.appendChild(document.createTextNode(L.dlAllow[2]));
-    $("dlbox").insertBefore(b, w); if (!R.panel) $("dlbox").appendChild($("dlp"));   // panel: progress stays under the count, seen with the panel closed too
-    b.addEventListener("click", function () {
-      if (b.getAttribute("aria-disabled") === "true") return;
+    function all() {
+      if (busyDl()) return;
       settled().then(function () {
         if (!R.rows.length) return;
-        var total = Y.files.reduce(function (t, f) { return t + f.n; }, 0), limit = parseInt(setting("downloadPartRows", "200000"), 10) || 200000;
-        if (total <= limit) { download({ files: [{ name: setting("fileName", L.file) + "_" + ymd(new Date()) + ".csv", rows: R.rows, n: total }], whole: true }); return; }
+        if (Y.total <= partLimit()) { download({ files: [{ name: setting("fileName", L.file) + "_" + ymd(new Date()) + ".csv", rows: R.rows, n: Y.total }], whole: true }); return; }
         Y.files.forEach(function (f) { if (f.url) again(f); });   // already made: save again, nothing to read
         var left = Y.files.filter(function (f) { return !f.url; });
         if (left.length) download({ files: left });
       });
-    });
+    }
+    if (R.panel) { b.addEventListener("click", all); b = $("dla"); b.hidden = false; }
+    b.textContent = ""; b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(R.panel ? L.dlAll : setting("downloadLabel", L.dlAll)));
+    $("dlh").textContent = L.dlHead; $("dli").textContent = L.dlIntro; $("dlyh").textContent = L.dlYears; $("dlyp").textContent = L.dlYearsHint;
+    var w = $("dlw"); w.appendChild(document.createTextNode(L.dlAllow[0])); w.appendChild(el("b", "", L.dlAllow[1])); w.appendChild(document.createTextNode(L.dlAllow[2]));
+    $("dlbox").insertBefore(b, w); if (!R.panel) $("dlbox").appendChild($("dlp"));   // panel: progress stays under the count, used by both buttons
+    b.addEventListener("click", all);
     $("dlmore").addEventListener("click", function () { Y.open = !Y.open; showYears(); fitPage(); });
   }
   function showYears() {
@@ -1309,7 +1298,9 @@
     if (old.length) setTimeout(function () { old.forEach(function (u) { URL.revokeObjectURL(u); }); }, 60000);
     Y.groups = planYears(R.rows.filter(function (a) { return a.n > 0; }));
     Y.files = Y.groups.reduce(function (t, g) { return t.concat(g.files); }, []);
-    $("dlx").hidden = !Y.files.length || (R.panel && !Y.shown); $("dlm").textContent = "";
+    Y.total = Y.files.reduce(function (t, f) { return t + f.n; }, 0);
+    R.grouped = Y.files.length > 0 && (!R.panel || Y.total > partLimit());
+    $("dlx").hidden = !R.grouped; $("dlm").textContent = "";
     var box = $("dlyl"); box.textContent = "";
     Y.groups.forEach(function (g) {
       var li = el("li", "yr"), h = el("h4"), ul = el("ul");
@@ -1320,7 +1311,7 @@
         f.info = el("span", "sz"); paintFile(f);
         b.addEventListener("click", function () {
           if (f.url) { again(f); return; }
-          if (dlButton().getAttribute("aria-disabled") === "true") return;
+          if (busyDl()) return;
           settled().then(function () { if (Y.files.indexOf(f) >= 0 && !f.url) download({ files: [f] }); });
         });
         row.appendChild(b); row.appendChild(f.info); ul.appendChild(row);
@@ -1336,7 +1327,7 @@
   function download(job) {
     var files = job && job.files, src = R.rows, epoch = R.epoch;
     if (files) { src = []; files.forEach(function (f, i) { f.rows.forEach(function (a) { src.push({ id: a.id, n: a.n, f: i }); }); }); }
-    var b = dlButton(); if (b.getAttribute("aria-disabled") === "true") return;
+    if (busyDl()) return;
     if (!R.dlSheet) return downloadOld();
     // Merging is off by default: every provision is its own row. Set downloadMax / downloadTier3At to turn the
     // tiered merging back on (tier 2 above downloadMax, tier 3 above downloadTier3At).
@@ -1415,7 +1406,7 @@
       if (!files) return Promise.resolve();
       return settled().then(function () { if (R.epoch !== epoch) { var e = new Error("Results changed during download"); e.changed = true; throw e; } });
     }
-    b.setAttribute("aria-disabled", "true"); say(L.dlPrep);
+    setBusyDl(true); say(L.dlPrep);
     var reader = null, gate = null, upd = null;
     // Narrow the sheet to the first slice BEFORE switching it on: the Download data sheet returns no rows
     // unless the hidden parameter "Download active" is 1, so it is never computed for the whole dataset.
@@ -1562,7 +1553,7 @@
     }).catch(function (e) {
       if (window.console) console.error(e);
       var m = e && e.changed ? L.dlChanged : e && e.rateLimited ? L.dlStopped(savedCount) : L.dlFail;
-      say(m); if (files) { $("dlm").textContent = m; if (R.panel && !Y.shown) showPanel(true); } else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
+      say(m); if (files && R.grouped) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
     }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
       // switch the sheet off first, then drop the slice filter, so the whole dataset is never computed
@@ -1570,7 +1561,7 @@
       if (sliced) off.then(function () { return R.dlSheet.clearFilterAsync(idField).catch(function () {}); });
       if (files) files.forEach(function (f) { paintFile(f); });
       prog.hidden = true; prog.textContent = "";
-      b.setAttribute("aria-disabled", "false");
+      setBusyDl(false);
     });
   }
   // Fallback when the workbook has no "Download data" sheet: the earlier, smaller download built from the
