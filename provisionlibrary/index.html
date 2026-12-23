@@ -224,6 +224,9 @@
   .pager button[aria-current=page] { background: var(--blue); color: #fff; cursor: default; }
   .pager button[disabled] { border-color: #ccc; color: #757575; cursor: default; }
   .pager .gap { padding: 0 4px; }
+  .pager .nums { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .pager.stack .nums { flex: 0 0 100%; min-width: 0; gap: 6px; overflow: hidden; padding: 6px 0; margin: -6px 0; justify-content: safe center; }
+  .pager.stack .nums button { flex: none; padding: 0 4px; } .pager.stack .gap { padding: 0; }
   .empty { background: var(--grey); border-radius: 4px; padding: 16px; margin: 0; }
   .noresults { padding: 24px 0; max-width: 60em; }
   .noresults p { margin: 0; line-height: 1.5; }
