@@ -1452,8 +1452,11 @@
     b.hidden = !R.rows.length;
     // both names lie on top of each other, so the button keeps its size and place when the name changes
     if (!b.querySelector(".two")) {
-      b.textContent = ""; b.appendChild(el("span", "two"));
-      [setting("downloadLabel", L.dl), L.dlAll].forEach(function (t) { var x = el("span"); x.innerHTML = ICON.dl; x.appendChild(document.createTextNode(t)); b.firstChild.appendChild(x); });
+      b.textContent = ""; b.appendChild(el("span", "two")); b.firstChild.style.display = "inline-grid";   // styled here: a browser can hold an older style sheet for a while
+      [setting("downloadLabel", L.dl), L.dlAll].forEach(function (t) {
+        var x = el("span"); x.style.cssText = "grid-area:1/1;display:inline-flex;align-items:center;justify-content:center;gap:8px";
+        x.innerHTML = ICON.dl; x.appendChild(document.createTextNode(t)); b.firstChild.appendChild(x);
+      });
     }
     b.firstChild.children[0].style.visibility = big ? "hidden" : ""; b.firstChild.children[1].style.visibility = big ? "" : "hidden";
     if (opens) { b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "dlx"); }
@@ -1478,7 +1481,7 @@
     if (R.panel) {
       b.addEventListener("click", function () { if (!R.grouped) all(); else if (!Y.shown) showYearPanel(true); else if (Date.now() - Y.at > 700) all(); });   // a double click only opens the years
       b = $("dla"); $("dlh").tabIndex = -1;
-      $("dlmore").parentNode.insertBefore(el("div", "dlend"), $("dlmore")); $("dlx").querySelector(".dlend").appendChild($("dlmore")); $("dlx").querySelector(".dlend").appendChild($("dlc"));
+      $("dlmore").parentNode.insertBefore(el("div", "dlend"), $("dlmore")); $("dlx").querySelector(".dlend").style.cssText = "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;margin:12px 0 0"; $("dlmore").style.margin = "0"; $("dlc").style.cssText = "float:none;margin-left:auto"; $("dlx").querySelector(".dlend").appendChild($("dlmore")); $("dlx").querySelector(".dlend").appendChild($("dlc"));
       $("dlc").textContent = L.dlClose; $("dlc").hidden = false;
       $("dlc").addEventListener("click", function () { showYearPanel(false); });
       $("dlx").addEventListener("keydown", function (e) { if (e.key === "Escape") showYearPanel(false); });
