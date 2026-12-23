@@ -336,6 +336,7 @@
       }
       return { v: out, bad: bad };
     }
+    var primed = false;
     function apply(vals, filt) {
       busy = true;
       var jobs = [];
@@ -346,6 +347,10 @@
           was[field] = k;
         }
         jobs.push((list && list.length ? S.applyFilterAsync(field, list, tableau.FilterUpdateType.Replace) : S.clearFilterAsync(field)).catch(function () {}));
+      }
+      if (auto && !primed) {   // see prime(): one filter that is clear and stays clear goes first
+        var stay = [[F.sec, filt.sec], [F.sub, filt.sub], [F.cat, filt.cat], [F.ind, filt.ind]].filter(function (x) { return was[x[0]] === "" && !(x[1] && x[1].length); })[0];
+        primed = true; if (stay) jobs.push(S.clearFilterAsync(stay[0]).catch(function () {}));
       }
       setF(F.cat, filt.cat ? [filt.cat] : []); setF(F.sub, filt.sub ? [filt.sub] : []); setF(F.ind, filt.ind); setF(F.sec, filt.sec);
       Object.keys(vals).forEach(function (k) {
@@ -889,7 +894,10 @@
       R.pending = true; if (R.steady) working(true);
       clearTimeout(t); t = setTimeout(function () { (R.steady ? loadSteady : load)(true); }, R.steady ? 150 : 250);
     }
-    function asked() { R.asks++; soon(); }
+    function asked(e) {
+      if (R.primeField && e && e.fieldName === R.primeField && Date.now() < R.primeEnd) { R.primeField = null; return; }   // our own request: nothing changed
+      R.asks++; soon();
+    }
     if (R.steady) { $("res").classList.add("steady"); R.agreeSheet.addEventListener(E.FilterChanged, asked); }
     if (E.SummaryDataChanged) R.agreeSheet.addEventListener(E.SummaryDataChanged, soon);
     else R.agreeSheet.addEventListener(E.FilterChanged, soon);
@@ -1099,6 +1107,19 @@
       if (turn === R.turn) { R.turning = false; if (!R.pending) working(false); }
     });
   }
+  // Tableau redraws the whole dashboard (a white flash, and every panel loads again) when the first request of a visit
+  // is a filter that changes all its sheets. A small request that changes nothing, sent first, prevents that: clear a
+  // filter that is already clear.
+  function prime() {
+    if (R.primed) return; R.primed = true;
+    R.agreeSheet.getFiltersAsync().then(function (fs) {
+      var f = fs.filter(function (x) { return x.filterType === "categorical" && x.isAllSelected && !x.isExcludeMode; })
+        .sort(function (a, b) { return /^sector/i.test(b.fieldName) - /^sector/i.test(a.fieldName); })[0];   // sector: the one changed least
+      if (!f || R.pending) return null;
+      R.primeField = f.fieldName; R.primeEnd = Date.now() + 3000;
+      return R.agreeSheet.clearFilterAsync(f.fieldName);
+    }).catch(function () {});
+  }
   function loadSteady(changed, tries) {
     var view = { me: ++R.seq, provs: {} }, asks = R.asks;
     if (R.drawn) working(true);
@@ -1121,6 +1142,7 @@
         if (R.byYear) drawYears();
         heading(got.length);
         if (got.length) showPage(view, 1); else noResults();
+        prime();
       });
     }).catch(function (e) {
       if (view.me !== R.seq) return null;
