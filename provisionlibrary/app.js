@@ -27,6 +27,12 @@
           emp: "Employer", empHint: "Search by employer name", union: "Trade union", unionHint: "Search by union name",
           sugN: function (n) { return n === 1 ? "1 suggestion. Use the up and down arrow keys to choose it." : n + " suggestions. Use the up and down arrow keys to choose one."; },
           sugNone: "No suggestions.",
+          empHintM: "Type to search the list, then select one or more employers", unionHintM: "Type a union name or acronym to search the list, then select one or more unions",
+          pickN: function (n, t) { return n + " selected: " + t; }, pickAll: function (q) { return "All names matching \u201c" + q + "\u201d"; },
+          pickDone: "Done", pickLoad: "Loading the list.", pickNone: "No names match.", pickFail: "The list could not be loaded. Type a name, then select Search.",
+          pickMore: function (n, all) { return "Showing " + n + " of " + all.toLocaleString("en-CA") + " names. Type to narrow the list."; },
+          pickCount: function (n) { return n.toLocaleString("en-CA") + (n === 1 ? " name." : " names.") + " Use the up and down arrow keys, and Enter to select."; },
+          pickOn: function (t, n) { return t + " selected. " + n + " selected in total."; }, pickOff: function (t, n) { return t + " removed. " + n + " selected in total."; },
           results: "Results", loading: "Loading results.",
           sortBy: "Sort by", sorted: function (o) { return "Results sorted by: " + o + "."; },
           sorts: { newest: "Effective date (newest first)", oldest: "Effective date (oldest first)", expiry: "Expiry date (latest first)",
@@ -70,6 +76,12 @@
           emp: "Employeur", empHint: "Recherchez par nom d’employeur", union: "Syndicat", unionHint: "Recherchez par nom de syndicat",
           sugN: function (n) { return n === 1 ? "1 suggestion. Utilisez les flèches haut et bas pour la choisir." : n + " suggestions. Utilisez les flèches haut et bas pour en choisir une."; },
           sugNone: "Aucune suggestion.",
+          empHintM: "Tapez pour chercher dans la liste, puis sélectionnez un ou plusieurs employeurs", unionHintM: "Tapez un nom ou un sigle de syndicat pour chercher dans la liste, puis sélectionnez un ou plusieurs syndicats",
+          pickN: function (n, t) { return n + " sélectionnés : " + t; }, pickAll: function (q) { return "Tous les noms correspondant à « " + q + " »"; },
+          pickDone: "Terminé", pickLoad: "Chargement de la liste.", pickNone: "Aucun nom ne correspond.", pickFail: "La liste n’a pas pu être chargée. Tapez un nom, puis sélectionnez Rechercher.",
+          pickMore: function (n, all) { return n + " noms affichés sur " + all.toLocaleString("fr-CA") + ". Tapez pour préciser la liste."; },
+          pickCount: function (n) { return n.toLocaleString("fr-CA") + (n <= 1 ? " nom." : " noms.") + " Utilisez les flèches haut et bas, puis Entrée pour sélectionner."; },
+          pickOn: function (t, n) { return t + " : sélectionné. Total : " + n + "."; }, pickOff: function (t, n) { return t + " : retiré. Total : " + n + "."; },
           results: "Résultats", loading: "Chargement des résultats.",
           sortBy: "Trier par", sorted: function (o) { return "Résultats triés par : " + o + "."; },
           sorts: { newest: "Date d’entrée en vigueur (plus récente d’abord)", oldest: "Date d’entrée en vigueur (plus ancienne d’abord)",
@@ -293,18 +305,27 @@
   }
 
   // ======================================================== mode "search"
+  // Setting multi = "1" (workbook must support it, see pickers below) makes Employer and Trade union dropdowns
+  // that take several values. Without it all three are single text boxes with suggestions.
   function initSearch() {
+    var multi = setting("multi", "0") === "1", picks = [null, null, null];
     var names = [setting("provParam", "Provision search"), setting("empParam", "Employer search"), setting("unionParam", "Trade union search")];
     var boxes = [$("q1"), $("q2"), $("q3")];
     $("sh").textContent = setting("heading", L.search);
     $("l1").textContent = setting("provLabel", L.prov); $("h1").textContent = setting("provHint", L.provHint);
-    $("l2").textContent = setting("empLabel", L.emp); $("h2").textContent = setting("empHint", L.empHint);
-    $("l3").textContent = setting("unionLabel", L.union); $("h3").textContent = setting("unionHint", L.unionHint);
+    $("l2").textContent = setting("empLabel", L.emp); $("h2").textContent = setting("empHint", multi ? L.empHintM : L.empHint);
+    $("l3").textContent = setting("unionLabel", L.union); $("h3").textContent = setting("unionHint", multi ? L.unionHintM : L.unionHint);
     ["o1", "o2", "o3"].forEach(function (i) { $(i).textContent = L.optional; });
     $("go").textContent = setting("buttonLabel", L.search); $("clr").textContent = L.reset;
     $("search").hidden = false;
     var ps = [];
-    function read() { boxes.forEach(function (b, i) { if (document.activeElement !== b) b.value = pval(ps[i]); }); }
+    function read() {
+      boxes.forEach(function (b, i) {
+        if (picks[i]) picks[i].set(pval(ps[i]));
+        else if (document.activeElement !== b) b.value = pval(ps[i]);
+      });
+    }
+    if (multi) [1, 2].forEach(function (i) { picks[i] = picker(boxes[i], $("s" + (i + 1)), i === 2); });
     Promise.all(names.map(param)).then(function (r) { ps = r; read(); });
     onParams(names, function () { Promise.all(names.map(param)).then(function (r) { ps = r; read(); }); });
     function apply(vals) {
@@ -315,13 +336,205 @@
     }
     $("search").addEventListener("submit", function (e) {
       e.preventDefault();
-      apply(boxes.map(function (b) { return b.value.trim(); })).then(function () { say(L.loading); });
+      apply(boxes.map(function (b, i) { return picks[i] ? picks[i].commit() : b.value.trim(); })).then(function () { say(L.loading); });
     });
     $("clr").addEventListener("click", function () {
-      boxes.forEach(function (b) { b.value = ""; });
+      boxes.forEach(function (b, i) { if (picks[i]) picks[i].clear(); else b.value = ""; });
       apply(["", "", ""]).then(function () { boxes[0].focus(); });
     });
-    if (setting("suggest", "1") !== "0") suggestions(boxes);
+    if (setting("suggest", "1") !== "0") suggestions(multi ? boxes.slice(0, 1) : boxes);
+  }
+
+  // ---------- Employer and Trade union as multi-select dropdowns with search (setting multi = "1")
+  // The choices are kept in the same text parameters as the single search, in the form
+  //   |name|name|~words|~words|
+  // A name is matched exactly (ignoring case and repeated spaces); ~words matches every name the single search
+  // would find for those words, so "All names matching CUPE" covers its 1,500 locals in one short value.
+  // The workbook's "Matches search" reads this form when the value starts with "|", and at most MAXWORDS ~words.
+  // Nothing is sent to Tableau until Search. The list is every name in the data (the filter's full domain),
+  // read when the box is first used and kept in the browser, so one choice never hides the others.
+  var MAXWORDS = 5;
+  function clean(v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }
+  function picker(box, ul, isUnion) {
+    var SHOW = parseInt(setting("pickMax", "100"), 10) || 100;
+    var S = sheetNamed(setting("agreementsSheet", "Agreements data"));
+    var field = isUnion ? setting("unionField", "Union") : setting("empField", "Employer name");
+    var names = null, loading = null, failed = false;       // [{ v: name, k: lower case, a: acronyms }]
+    var chosen = [], known = null;                          // [{ v: text, words: true for ~words }]
+    var typed = "", used = false;                           // used: something was ticked with this text, so it was only a list search
+    var rows = [], cur = -1, hush = null;
+    box.parentNode.classList.add("multi"); ul.setAttribute("aria-multiselectable", "true");
+
+    function key(c) { return (c.words ? "~" : "") + c.v.toLowerCase(); }
+    function at(c) { var k = key(c); for (var i = 0; i < chosen.length; i++) if (key(chosen[i]) === k) return i; return -1; }
+    function wordsText(t) { return clean(t.replace(/["|~]/g, " ")); }
+    function wordCount() { return chosen.filter(function (c) { return c.words; }).length; }
+    function parse(v) {
+      if (v.charAt(0) !== "|") { v = wordsText(v); return v ? [{ v: v, words: true }] : []; }
+      return v.split("|").filter(function (x) { return x && x !== "~"; }).map(function (x) {
+        return x.charAt(0) === "~" ? { v: x.slice(1), words: true } : { v: x, words: false };
+      });
+    }
+    function format() {   // names first: the workbook reads the ~words from the end of the value
+      if (!chosen.length) return "";
+      var n = chosen.filter(function (c) { return !c.words; }), w = chosen.filter(function (c) { return c.words; });
+      return "|" + n.map(function (c) { return c.v; }).concat(w.map(function (c) { return "~" + c.v; })).join("|") + "|";
+    }
+    function paint() {
+      var t = chosen.map(function (c) { return c.v; }), on = document.activeElement === box;
+      if (!on && typed) t.push(typed);
+      var s = t.length > 1 ? L.pickN(t.length, t.join("; ")) : (t[0] || "");
+      box.placeholder = s; box.title = s;
+      box.value = on ? typed : s;
+    }
+    function speak(m) { clearTimeout(hush); hush = setTimeout(function () { say(m); }, 500); }
+
+    function build(vs) {
+      var seen = {}, out = [];
+      vs.forEach(function (v) {
+        v = clean(v); var k = v.toLowerCase();
+        if (!v || v === "Null" || v.indexOf("|") >= 0 || v.charAt(0) === "~" || seen[k]) return;
+        seen[k] = 1; out.push({ v: v, k: k, a: isUnion ? "/" + unionAcronym(v) + "/" : "" });
+      });
+      return out.sort(function (a, b) { return abc(a.v, b.v); });
+    }
+    function load() {
+      if (names || loading || failed) return;   // after a failure, tried again on the next focus
+      var hit = kept("names:" + field); if (hit) { names = build(hit); return; }
+      loading = (S ? S.getFiltersAsync() : Promise.reject(new Error("no sheet"))).then(function (fs) {
+        var f = fs.filter(function (x) { return x.fieldName === field; })[0];
+        if (!f) throw new Error("no filter on " + field);
+        return f.getDomainAsync(tableau.FilterDomainType.Database);
+      }).then(function (d) {
+        names = build(d.values.map(function (x) { return x.formattedValue; }));
+        if (names.length) keep("names:" + field, names.map(function (n) { return n.v; }));
+      }).catch(function (e) { failed = true; if (window.console) console.warn("Names not loaded", e); })
+        .then(function () { loading = null; if (!ul.hidden) show(); });
+    }
+    // the names the workbook would find for these words: same rules as the single search
+    function hits(q) {
+      var out = [], short = isUnion && SHORT.test(q);
+      names.forEach(function (n) {
+        var p = n.k.indexOf(q);
+        if (short) {
+          while (p > 0 && !WORDSTART.test(n.k.charAt(p - 1))) p = n.k.indexOf(q, p + 1);
+          if (p < 0 && unionAcronymHit(n, q)) { out.push({ n: n, at: -1, rank: 0 }); return; }
+        }
+        if (p >= 0) out.push({ n: n, at: p, rank: p === 0 ? 0 : WORDSTART.test(n.k.charAt(p - 1)) ? 1 : 2 });
+      });
+      return out.sort(function (a, b) { return a.rank - b.rank; });   // names are already A to Z
+    }
+
+    function close() {
+      ul.hidden = true; ul.textContent = ""; rows = []; cur = -1;
+      box.setAttribute("aria-expanded", "false"); box.removeAttribute("aria-activedescendant");
+    }
+    function place() {
+      var r = box.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+      var up = below < 200 && above > below;
+      ul.classList.toggle("up", up);
+      ul.style.maxHeight = Math.max(120, Math.min(384, up ? above : below)) + "px";
+    }
+    function note(text) { var li = el("li", "note", text); li.setAttribute("role", "presentation"); ul.appendChild(li); }
+    function row(c, fill) {
+      var li = el("li", "opt"), j = rows.length, tx = el("span", "tx"), ck = el("span", "ck");
+      ck.setAttribute("aria-hidden", "true");
+      li.id = ul.id + "-" + j; li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(at(c) >= 0));
+      fill(tx); li.appendChild(ck); li.appendChild(tx);
+      li.addEventListener("click", function () { toggle(j); });
+      ul.appendChild(li); rows.push({ li: li, c: c });
+    }
+    function show(quiet) {
+      var top = ul.scrollTop, q = wordsText(box.value).toLowerCase();
+      load();
+      ul.textContent = ""; rows = []; cur = -1; box.removeAttribute("aria-activedescendant");
+      // what is already chosen comes first while nothing is typed, so it is easy to untick
+      if (!q) chosen.forEach(function (c) { row(c, function (s) { s.textContent = c.words ? L.pickAll(c.v) : c.v; }); });
+      if (!names) note(failed ? L.pickFail : L.pickLoad);
+      else {
+        var found = q ? hits(q) : names.filter(function (n) { return at({ v: n.v }) < 0; }).map(function (n) { return { n: n, at: 0 }; });
+        if (q && found.length > 1) {
+          var all = { v: wordsText(box.value), words: true };
+          if (at(all) >= 0 || wordCount() < MAXWORDS) row(all, function (s) { s.appendChild(el("b", "", L.pickAll(all.v))); s.appendChild(document.createTextNode(" (" + found.length.toLocaleString(lang === "fr" ? "fr-CA" : "en-CA") + ")")); });
+        }
+        found.slice(0, SHOW).forEach(function (x) {
+          row({ v: x.n.v, words: false }, function (s) {
+            if (!q) s.textContent = x.n.v;
+            else if (x.at < 0) { s.appendChild(document.createTextNode(x.n.v + " ")); s.appendChild(el("span", "hl", "(" + q.toUpperCase() + ")")); }
+            else {
+              s.appendChild(document.createTextNode(x.n.v.slice(0, x.at)));
+              s.appendChild(el("span", "hl", x.n.v.slice(x.at, x.at + q.length)));
+              s.appendChild(document.createTextNode(x.n.v.slice(x.at + q.length)));
+            }
+          });
+        });
+        if (!found.length && q) note(L.pickNone);
+        if (found.length > SHOW) note(L.pickMore(SHOW, found.length));
+        if (!quiet) speak(found.length ? L.pickCount(found.length) : L.pickNone);
+      }
+      // Done: for the mouse, since the open list covers the fields below. Keyboard: Escape or Tab.
+      var end = el("li", "end"), b = el("button", "btn primary", L.pickDone); b.type = "button"; b.tabIndex = -1;
+      end.setAttribute("role", "presentation"); end.setAttribute("aria-hidden", "true"); b.addEventListener("click", close);
+      end.appendChild(b); ul.appendChild(end);
+      ul.hidden = false; box.setAttribute("aria-expanded", "true"); place(); ul.scrollTop = quiet ? top : 0;
+    }
+    function move(j) {
+      if (rows[cur]) rows[cur].li.classList.remove("active");
+      cur = j; if (!rows[cur]) { cur = -1; box.removeAttribute("aria-activedescendant"); return; }
+      var li = rows[cur].li; li.classList.add("active"); box.setAttribute("aria-activedescendant", li.id);
+      if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop;
+      else {
+        var room = ul.clientHeight - ul.lastChild.offsetHeight;   // above the Done row
+        if (li.offsetTop + li.offsetHeight > ul.scrollTop + room) ul.scrollTop = li.offsetTop + li.offsetHeight - room;
+      }
+    }
+    function toggle(j) {   // the list stays open and in place, so several can be ticked in a row
+      var c = rows[j].c, i = at(c), on = i < 0;
+      if (on && c.words && wordCount() >= MAXWORDS) return;
+      if (on) chosen.push(c); else chosen.splice(i, 1);
+      used = true;
+      rows[j].li.setAttribute("aria-selected", String(on)); move(j); paint();
+      speak((on ? L.pickOn : L.pickOff)(c.words ? L.pickAll(c.v) : c.v, chosen.length));
+    }
+
+    ul.addEventListener("mousedown", function (e) { e.preventDefault(); });   // keep focus in the box
+    box.addEventListener("focus", function () { paint(); failed = false; load(); });
+    box.addEventListener("click", function (e) {
+      if (ul.hidden) show(); else if (e.clientX > box.getBoundingClientRect().right - 48) close();   // the arrow closes it again
+    });
+    box.addEventListener("input", function () { typed = box.value; used = false; show(); });
+    box.addEventListener("keydown", function (e) {
+      var open = !ul.hidden;
+      if (e.key === "ArrowDown" || e.key === "Down") {
+        e.preventDefault();
+        if (!open) { show(); if (e.altKey) return; }
+        if (rows.length) move(cur + 1 >= rows.length ? 0 : cur + 1);
+      } else if (e.key === "ArrowUp" || e.key === "Up") {
+        if (!open || !rows.length) return; e.preventDefault(); move(cur <= 0 ? rows.length - 1 : cur - 1);
+      } else if (e.key === "Enter") {
+        if (open && cur >= 0) { e.preventDefault(); toggle(cur); } else close();   // no row active: Enter runs the search
+      } else if (e.key === "Escape" || e.key === "Esc") {
+        if (open) { e.preventDefault(); close(); }
+      } else if (e.key === "Tab") close();
+    });
+    box.addEventListener("blur", function () {
+      setTimeout(function () { if (document.activeElement === box) return; close(); if (used) typed = ""; paint(); }, 150);
+    });
+    window.addEventListener("resize", function () { if (!ul.hidden) place(); });
+
+    return {
+      set: function (v) {   // the parameter's value; ticks not searched yet stay unless this value itself changed
+        if (v === known) return;
+        known = v; chosen = parse(v); paint(); if (!ul.hidden) show(true);
+      },
+      commit: function () {   // text typed but not used to tick anything is itself a search ("ONA" + Search)
+        var w = { v: wordsText(typed), words: true };
+        if (w.v && !used && at(w) < 0 && wordCount() < MAXWORDS) chosen.push(w);
+        typed = ""; used = false; close(); paint();
+        return (known = format());
+      },
+      clear: function () { chosen = []; typed = ""; used = false; close(); known = ""; paint(); }
+    };
   }
 
   // Union acronyms. Mirrors the workbook's "Union acronym" field (Calc_UnionAcr) and the union part of
