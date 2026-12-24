@@ -57,7 +57,7 @@
           dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
           dlStopped: function (n) { return "The download stopped because Tableau is limiting requests. " + (n ? n.toLocaleString("en-CA") + " file(s) were saved. " : "") + "Please wait a few minutes, then try again."; },
           many: "Multiple", autoHint: "Results update each time you change a filter.",
-          dlHead: "Download your results", dlClose: "Close", dlIntro: "Download all matching provisions or select specific files by effective year.",
+          dlHead: "Download your results", dlOpen: "Open", dlClose: "Close", dlIntro: "Download all matching provisions or select specific files by effective year.",
           dlAll: "Download all results (CSV)", dlAllow: ["Your browser may ask you to allow multiple downloads. If prompted, select ", "Allow", "."],
           dlYears: "Download by effective year", dlYearsHint: "Files are grouped by agreement effective year.", dlNoYear: "No effective year",
           dlCount: function (n) { return " (" + n.toLocaleString("en-CA") + (n === 1 ? " provision)" : " provisions)"); },
@@ -116,7 +116,7 @@
           dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
           dlStopped: function (n) { return "Le téléchargement s’est arrêté, car Tableau limite les requêtes. " + (n ? n.toLocaleString("fr-CA") + " fichier(s) ont été enregistrés. " : "") + "Attendez quelques minutes, puis réessayez."; },
           many: "Plusieurs", autoHint: "Les résultats sont mis à jour chaque fois que vous modifiez un filtre.",
-          dlHead: "Télécharger vos résultats", dlClose: "Fermer", dlIntro: "Téléchargez toutes les dispositions correspondantes ou choisissez des fichiers par année d’entrée en vigueur.",
+          dlHead: "Télécharger vos résultats", dlOpen: "Ouvrir", dlClose: "Fermer", dlIntro: "Téléchargez toutes les dispositions correspondantes ou choisissez des fichiers par année d’entrée en vigueur.",
           dlAll: "Télécharger tous les résultats (CSV)", dlAllow: ["Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Dans ce cas, sélectionnez ", "Autoriser", "."],
           dlYears: "Télécharger par année d’entrée en vigueur", dlYearsHint: "Les fichiers sont regroupés par année d’entrée en vigueur de la convention.", dlNoYear: "Sans année d’entrée en vigueur",
           dlCount: function (n) { return " (" + n.toLocaleString("fr-CA") + (n <= 1 ? " disposition)" : " dispositions)"); },
@@ -148,6 +148,21 @@
   function say(m) { var s = $("status"); s.textContent = ""; setTimeout(function () { s.textContent = m; }, 60); }
   function fitWidth() { document.body.classList.toggle("narrow", window.innerWidth < 560); }
   window.addEventListener("resize", fitWidth);
+  // Setting edge (px): room at the right when the dashboard is narrower than designed, because a visible scroll bar
+  // covers that part of the page there. Not on phones.
+  function fitEdge() {
+    var w = window.innerWidth;
+    document.body.style.boxSizing = "border-box"; document.body.style.paddingRight = w > 478 && w < 734 ? parseInt(setting("edge", "0"), 10) + "px" : "";
+  }
+  // When someone last used the report, in any of its panels, for quiet() below. The panels tell each other.
+  var used = { act: 0, move: 0 };
+  function watchUse() {
+    var ch = window.BroadcastChannel ? new BroadcastChannel("provision-report-use") : null, sent = { act: 0, move: 0 };
+    if (ch) ch.onmessage = function (e) { if (e.data in used) used[e.data] = Date.now(); };
+    function note(k) { return function () { var t = Date.now(); used[k] = t; if (ch && t - sent[k] > 150) { sent[k] = t; ch.postMessage(k); } }; }
+    ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, note("act"), { passive: true, capture: true }); });
+    window.addEventListener("mousemove", note("move"), { passive: true, capture: true });
+  }
   function param(name) { return dash.findParameterAsync(name).catch(function () { return null; }); }
   function pval(p) { return p ? String(p.currentValue.value == null ? "" : p.currentValue.value) : ""; }
   function onParams(names, fn) {
@@ -1519,10 +1534,28 @@
     if (opens) { b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "dlx"); }
     else { b.removeAttribute("aria-expanded"); b.removeAttribute("aria-controls"); }
   }
+  // "Download your results" works like the Ontario Design System accordion: the heading holds a button that opens and
+  // closes what is below it, with "Open" or "Close" and an arrow at the right. A download goes on while it is closed.
+  function initHead() {
+    var h = $("dlh"), b = el("button"), st = el("style"); b.id = "dlt"; b.type = "button"; h.textContent = "";
+    st.textContent = "#dlt{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}" +
+      "#dlt .go{display:inline-flex;align-items:center;gap:1px;flex:0 0 auto;font-family:'Open Sans',Arial,sans-serif;font-size:16px;font-weight:400;letter-spacing:0;color:var(--blue)}#dlt .go u{text-underline-offset:.12em}" +
+      "#dlt .go svg{width:24px;height:24px}#dlt[aria-expanded=true] .go svg{transform:rotate(180deg)}#dlt:hover .go{color:var(--blue-dark)}#dlt:focus-visible{outline:4px solid var(--focus);outline-offset:2px}" +
+      "#dlx.shut>*:not(#dlh){display:none!important}#dlx.shut #dlh{margin:0 0 24px;padding:8px 0 12px;border-bottom:2px solid var(--line)}@media (pointer:coarse){#dlt{min-height:44px}}";
+    document.head.appendChild(st);
+    b.appendChild(el("span", "", L.dlHead)); b.appendChild(el("span", "go")); h.appendChild(b);
+    b.setAttribute("aria-controls", "dlbox dlyl");
+    b.addEventListener("click", function () { showYearPanel(!Y.shown); });
+  }
+  function paintHead() {
+    var b = $("dlt"), go = b.querySelector(".go");
+    $("dlx").classList.toggle("shut", !Y.shown); b.setAttribute("aria-expanded", String(Y.shown));
+    go.textContent = " "; go.appendChild(el("u", "", Y.shown ? L.dlClose : L.dlOpen)); go.insertAdjacentHTML("beforeend", ICON.chev);
+  }
   function showYearPanel(on) {
-    Y.shown = on; Y.at = Date.now(); $("dlx").hidden = !on; paintButton(); fitPage();
-    $(on ? "dlh" : "dlb").focus();
-    if (on) say(L.dlNow(L.dlAll));   // closing puts the focus on the button, which reads its name
+    Y.shown = on; Y.seen = true; Y.at = Date.now(); $("dlx").hidden = false; paintHead(); paintButton(); fitPage();
+    $("dlt").focus();
+    say(L.dlNow(on ? L.dlAll : setting("downloadLabel", L.dl)));
   }
   function partLimit() { return parseInt(setting("downloadPartRows", "200000"), 10) || 200000; }
   function initYears(b) {
@@ -1538,14 +1571,15 @@
     }
     if (R.panel) {
       b.addEventListener("click", function () { if (!R.grouped) all(); else if (!Y.shown) showYearPanel(true); else if (Date.now() - Y.at > 700) all(); });   // a double click only opens the years
-      b = $("dla"); $("dlh").tabIndex = -1;
+      b = $("dla"); initHead();
       $("dlmore").parentNode.insertBefore(el("div", "dlend"), $("dlmore")); $("dlx").querySelector(".dlend").style.cssText = "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;margin:12px 0 0"; $("dlmore").style.margin = "0"; $("dlc").style.cssText = "float:none;margin-left:auto"; $("dlx").querySelector(".dlend").appendChild($("dlmore")); $("dlx").querySelector(".dlend").appendChild($("dlc"));
       $("dlc").textContent = L.dlClose; $("dlc").hidden = false;
       $("dlc").addEventListener("click", function () { showYearPanel(false); });
-      $("dlx").addEventListener("keydown", function (e) { if (e.key === "Escape") showYearPanel(false); });
+      $("dlx").addEventListener("keydown", function (e) { if (e.key === "Escape" && Y.shown) showYearPanel(false); });
     }
     b.textContent = ""; b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(R.panel ? L.dlAll : setting("downloadLabel", L.dlAll)));
-    $("dlh").textContent = L.dlHead; $("dli").textContent = L.dlIntro; $("dlyh").textContent = L.dlYears; $("dlyp").textContent = L.dlYearsHint;
+    if (!R.panel) $("dlh").textContent = L.dlHead;
+    $("dli").textContent = L.dlIntro; $("dlyh").textContent = L.dlYears; $("dlyp").textContent = L.dlYearsHint;
     var w = $("dlw"); w.appendChild(document.createTextNode(L.dlAllow[0])); w.appendChild(el("b", "", L.dlAllow[1])); w.appendChild(document.createTextNode(L.dlAllow[2]));
     $("dlbox").insertBefore(b, w); if (!R.panel) $("dlbox").appendChild($("dlp"));   // panel: progress stays under the count, used by both buttons
     b.addEventListener("click", all);
@@ -1565,8 +1599,8 @@
     Y.files = Y.groups.reduce(function (t, g) { return t.concat(g.files); }, []);
     Y.total = Y.files.reduce(function (t, f) { return t + f.n; }, 0);
     R.grouped = Y.files.length > 0 && (!R.panel || Y.total > partLimit());
-    if (!R.grouped) Y.shown = false;
-    $("dlx").hidden = !R.grouped || (R.panel && !Y.shown); $("dlm").textContent = "";
+    if (!R.grouped) Y.shown = Y.seen = false;
+    $("dlx").hidden = !R.grouped || (R.panel && !Y.seen); if (R.panel) paintHead(); $("dlm").textContent = "";
     paintButton();
     var box = $("dlyl"); box.textContent = "";
     Y.groups.forEach(function (g) {
@@ -1608,13 +1642,16 @@
     // Download data sheet is filtered to one slice's File IDs at a time, so Tableau never has to prepare
     // millions of rows at once (that is what set off "Request Count Exceeded").
     var sliceAt = parseInt(setting("downloadSliceAt", "100000"), 10) || 100000;
-    var batchRows = parseInt(setting("downloadBatchRows", own ? "50000" : "100000"), 10) || 100000;
+    var batchRows = parseInt(setting("downloadBatchRows", own ? "5000" : "100000"), 10) || 100000;
     var batchIds = parseInt(setting("downloadBatchIds", "5000"), 10) || 5000;
     var batchPause = parseInt(setting("downloadBatchPause", "0"), 10) || 0;
+    // With its own filters (downloadOwnFilters) the slices are small: Tableau covers the whole dashboard, and stops scrolling
+    // and clicks, once it prepares a slice for more than 0.4 s. 50,000 rows took 2 to 3 s, 5,000 about 0.5 s, and a file
+    // is ready as soon.
     // Slices adapt: one that Tableau prepares quickly makes the next one bigger (fewer, cheaper round trips),
     // up to downloadBatchMax; a refusal halves the slice and turns on pauses for the rest of the download.
-    var batchMax = parseInt(setting("downloadBatchMax", "200000"), 10) || 200000;
-    var batchMin = parseInt(setting("downloadBatchMin", own ? "10000" : "25000"), 10) || 25000;
+    var batchMax = parseInt(setting("downloadBatchMax", own ? "5000" : "200000"), 10) || 200000;
+    var batchMin = parseInt(setting("downloadBatchMin", own ? "2000" : "25000"), 10) || 25000;
     var slicePrep = parseInt(setting("downloadSliceMs", "4000"), 10) || 4000;   // own filters: how long Tableau may take to prepare one slice
     var fastSlice = parseInt(setting("downloadFastSliceMs", "15000"), 10) || 15000;
     var slowed = false, refusals = 0, t0 = Date.now();
@@ -1631,7 +1668,9 @@
           if (n >= waits.length) { e.rateLimited = true; throw e; }
           refusals++;
           if (!slowed) { slowed = true; pause = Math.max(pause, 500); batchPause = Math.max(batchPause, 3000); }
-          batchRows = Math.max(batchMin, Math.round(batchRows / 2));
+          // small slices mean many requests: when Tableau refuses, ask less often instead of for less
+          if (own) { batchMax = Math.max(batchMax, 20000); batchRows = 20000; }
+          else batchRows = Math.max(batchMin, Math.round(batchRows / 2));
           var left = Math.round(waits[n] / 1000);
           prog.hidden = false; prog.textContent = L.dlWait(left); say(L.dlWait(left));
           var tick = setInterval(function () { left = Math.max(0, left - 5); prog.textContent = L.dlWait(left); }, 5000);
@@ -1665,13 +1704,24 @@
     }
     function narrow(ids) {
       if (!sliced) return Promise.resolve();
-      return calm().then(function () { return retry(function () { return R.dlSheet.applyFilterAsync(idField, ids, tableau.FilterUpdateType.Replace); }); });
+      return calm().then(quiet).then(function () { return retry(function () { return R.dlSheet.applyFilterAsync(idField, ids, tableau.FilterUpdateType.Replace); }); });
     }
     // own filters: whoever uses the page goes first; the download asks Tableau for more once their results are in
     function calm() {
       if (!own) return Promise.resolve();
       var end = Date.now() + 60000;
       return new Promise(function (ok) { (function look() { if (!(R.pending || R.turning) || Date.now() > end) ok(); else setTimeout(look, 100); })(); });
+    }
+    // ... and waits for a moment when nobody scrolls, clicks, types or moves the mouse, but not for ever
+    function quiet() {
+      if (!own) return Promise.resolve();
+      var from = Date.now();
+      return new Promise(function (ok) {
+        (function look() {
+          var t = Date.now(), w = t - from;
+          if ((t - used.act >= 700 || w > 8000) && (t - used.move >= 400 || w > 2500)) ok(); else setTimeout(look, 100);
+        })();
+      });
     }
     function setOwn() {
       if (!own) return Promise.resolve();
@@ -1843,7 +1893,7 @@
     }).catch(function (e) {
       if (window.console) console.error(e);
       var m = e && e.changed ? L.dlChanged : e && e.rateLimited ? L.dlStopped(savedCount) : L.dlFail;
-      say(m); if (files && !$("dlx").hidden) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
+      say(m); if (files && !$("dlx").hidden && (!R.panel || Y.shown)) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
     }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
       // (own filters: the slice filter stays, because clearing it late could undo the start of the next download)
@@ -1887,6 +1937,10 @@
     var TITLES = { en: { intro: "About", filters: "Filters", search: "Search", input: "Search", results: "Results" },
                    fr: { intro: "À propos", filters: "Filtres", search: "Recherche", input: "Recherche", results: "Résultats" } };
     document.title = (TITLES[lang][mode] || TITLES[lang].results) + (lang === "fr" ? " – Bibliothèque de dispositions" : " – Provision library");
+    if (parseInt(setting("edge", "0"), 10)) {
+      watchUse();
+      if (mode !== "filters") { fitEdge(); window.addEventListener("resize", fitEdge); }
+    }
     if (mode === "intro") initIntro(); else if (mode === "filters") initFilters(); else if (mode === "search") initSearch(); else if (mode === "input") initInput(); else initResults();
   });
 })();
