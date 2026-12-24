@@ -1618,7 +1618,7 @@
       "#dlg .tick{flex:0 0 auto;width:24px;height:24px}#dlg .bar{height:8px;margin:10px 0 0;border-radius:4px;background:#ccc;overflow:hidden}#dlg .bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s}" +
       "#dlg [hidden]{display:none!important}.dlhold #dlg{position:absolute;left:0;top:0;right:0;height:100%;display:flex;flex-direction:column;justify-content:center}.dlhold #dlg[hidden]{display:none}" +
       ".dlhold #dlg .pr{white-space:nowrap}.dlhold #dlg .bar{margin:6px 0 0}.dlhold #dlg .ring,.dlhold #dlg .m{display:none}" +
-      "#dlone{margin:16px 0 0}#dlone[hidden]{display:none}#dlslot #dlg,#dlone #dlg{max-width:480px}" +
+      "#dlone{margin:16px 0 0}#dlone[hidden]{display:none}#dlslot #dlg,#dlone #dlg{width:max-content;min-width:min(480px,100%);max-width:100%;box-sizing:border-box}#dlslot #dlg .pr,#dlone #dlg .pr{gap:0 24px}#dlg button{flex:0 0 auto;white-space:nowrap}" +
       "@media (max-width:340px){#dlg .ring{display:none}body.narrow #dlslot{min-height:78px}}@keyframes dlring{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#dlg .bar i{transition:none}#dlg .ring{animation-duration:6s}}@media (pointer:coarse){#dlg button{min-height:44px;margin:-9px 0 -9px auto}}";
     document.head.appendChild(st);
     hold.className = "dlhold"; b.parentNode.insertBefore(hold, b); hold.appendChild(b);
