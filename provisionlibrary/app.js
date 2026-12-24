@@ -1618,7 +1618,7 @@
       "#dlg .tick{flex:0 0 auto;width:24px;height:24px}#dlg .bar{height:8px;margin:10px 0 0;border-radius:4px;background:#ccc;overflow:hidden}#dlg .bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s}" +
       "#dlg [hidden]{display:none!important}.dlhold #dlg{position:absolute;left:0;top:0;right:0;height:100%;display:flex;flex-direction:column;justify-content:center}.dlhold #dlg[hidden]{display:none}" +
       ".dlhold #dlg .pr{white-space:nowrap}.dlhold #dlg .bar{margin:6px 0 0}.dlhold #dlg .ring,.dlhold #dlg .m{display:none}" +
-      "#dlone{margin:16px 0 0}#dlone[hidden]{display:none}#dlslot #dlg,#dlone #dlg{width:max-content;min-width:min(480px,100%);max-width:100%;box-sizing:border-box}#dlslot #dlg .pr,#dlone #dlg .pr{gap:0 24px}#dlg button{flex:0 0 auto;white-space:nowrap}" +
+      "#dlone{margin:16px 0 0}.rtop{flex-wrap:wrap}.rtop>#dlone{flex:0 0 100%;min-width:0;align-self:stretch;margin:-7px 0 0}body.narrow .rtop>#dlone{flex:0 0 auto;order:1;margin:0}body.narrow .rtop>.dlhold{order:2}body.narrow .rtop{flex-wrap:nowrap}#dlone[hidden]{display:none}#dlslot #dlg,#dlone #dlg{width:max-content;min-width:min(480px,100%);max-width:100%;box-sizing:border-box}#dlslot #dlg .pr,#dlone #dlg .pr{gap:0 24px}#dlg button{flex:0 0 auto;white-space:nowrap}" +
       "@media (max-width:340px){#dlg .ring{display:none}body.narrow #dlslot{min-height:78px}}@keyframes dlring{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#dlg .bar i{transition:none}#dlg .ring{animation-duration:6s}}@media (pointer:coarse){#dlg button{min-height:44px;margin:-9px 0 -9px auto}}";
     document.head.appendChild(st);
     hold.className = "dlhold"; b.parentNode.insertBefore(hold, b); hold.appendChild(b);
@@ -1629,7 +1629,10 @@
     g.appendChild(row); g.appendChild(bar);
     slot.appendChild(g); slot.appendChild($("dlw")); $("dlbox").insertBefore(slot, $("dlm"));
     // one file: its progress goes under "Showing ... agreement(s)", the button stays where it is
-    var one = el("div"); one.id = "dlone"; $("cnt").parentNode.insertBefore(one, $("cnt").nextSibling);
+    // the single-file progress gets a row of its own across the top of the results, under "Showing ... agreement(s)":
+    // beside the Download button it would only have the space left of the button, and its text would wrap
+    var one = el("div"), top = $("cnt").closest(".rtop"); one.id = "dlone";
+    if (top && $("cnt").parentNode.parentNode === top) top.appendChild(one); else $("cnt").parentNode.insertBefore(one, $("cnt").nextSibling);
     c.addEventListener("click", function () { if (Date.now() - (Y.began || 0) > 700) cancel(); });   // the second click of a double click is not a cancel
   }
   // A quick download just saves: the progress shows only once a download has run for downloadShowAfterMs
