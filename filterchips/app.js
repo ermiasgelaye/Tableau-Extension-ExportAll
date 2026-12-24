@@ -19,7 +19,7 @@
           remove: function (t) { return "Remove filter: " + t; },
           removed: function (t, n) { return "Filter removed: " + t + ". " + n + (n === 1 ? " filter" : " filters") + " applied."; },
           cleared: "All filters removed.",
-          more: function (n) { return "+" + n + " more"; }, moreSr: function (n) { return "Show all filters (" + n + " more)"; },
+          more: function (n) { return "+" + n + " more"; }, moreSr: function (n) { return "Show all filters (" + n + " more)"; }, moreIn: function (n) { return "+" + n + " more, show all filters"; },
           fewer: "Show fewer", shownAll: "All filters shown.", shownFew: "Showing fewer filters.",
           inline: function (n) { return n + (n === 1 ? " more filter is" : " more filters are") + " shown above the search results."; } },
     fr: { head: function (n) { return "Filtres appliqués (" + n + ")"; }, reset: "Réinitialiser les filtres",
@@ -30,7 +30,7 @@
           remove: function (t) { return "Retirer le filtre : " + t; },
           removed: function (t, n) { return "Filtre retiré : " + t + ". " + n + (n <= 1 ? " filtre appliqué." : " filtres appliqués."); },
           cleared: "Tous les filtres ont été retirés.",
-          more: function (n) { return "+" + n + " de plus"; }, moreSr: function (n) { return "Afficher tous les filtres (" + n + " de plus)"; },
+          more: function (n) { return "+" + n + " de plus"; }, moreSr: function (n) { return "Afficher tous les filtres (" + n + " de plus)"; }, moreIn: function (n) { return "+" + n + " de plus, afficher tous les filtres"; },
           fewer: "Afficher moins", shownAll: "Tous les filtres sont affichés.", shownFew: "Moins de filtres affichés.",
           inline: function (n) { return n + (n === 1 ? " autre filtre est affiché" : " autres filtres sont affichés") + " au-dessus des résultats de recherche."; } }
   };
@@ -166,6 +166,7 @@
   var X_ODS = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4z"/></svg>';
   var ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7.965 10a.4.4 0 0 0-.37.247.4.4 0 0 0 .087.436l4.035 4.035a.4.4 0 0 0 .566 0l4.035-4.035a.4.4 0 0 0 .087-.436.4.4 0 0 0-.37-.247h-8.07z"/></svg>';
   var ods = false;
+  var small = false;   // setting small = "1": fits 320px wide screens, and the name of "+N more" starts with the words on it
   var drawn = null;
   function draw(c) {
     chips = c;
@@ -265,7 +266,7 @@
     var hidden = [];
     function label() {
       if (expanded) { b.textContent = L.fewer; b.removeAttribute("aria-label"); }
-      else { b.textContent = L.more(hidden.length); b.setAttribute("aria-label", L.moreSr(hidden.length)); }
+      else { b.textContent = L.more(hidden.length); b.setAttribute("aria-label", (small ? L.moreIn : L.moreSr)(hidden.length)); }
       if (ods) b.insertAdjacentHTML("beforeend", ARROW);
     }
     for (var i = items.length - 1; i >= 0; i--) {
@@ -367,6 +368,7 @@
     lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang];
     document.title = lang === "fr" ? "Filtres appliqués" : "Applied filters";
     ods = setting("look", "") === "ods"; document.body.classList.toggle("ods", ods); if (ods) CHIP = 52;
+    small = setting("small", "") === "1"; document.body.classList.toggle("small", small);
     // room on the right of the heading row for a button that sits over it (setting headRoom = "width,height" in px)
     var hr = String(setting("headRoom", "")).split(","), hw = parseInt(hr[0], 10), hh = parseInt(hr[1], 10);
     if (hw > 0) { head.style.paddingRight = hw + "px"; if (hh > 0) { head.style.minHeight = hh + "px"; head.style.alignItems = "center"; head.style.alignContent = "center"; } }

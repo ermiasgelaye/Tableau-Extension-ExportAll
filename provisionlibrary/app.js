@@ -33,7 +33,7 @@
           pickDone: "Done", pickLoad: "Loading the list.", pickNone: "No names match.", pickFail: "The list could not be loaded. Close it and open it again.",
           pickCount: function (n) { return n.toLocaleString("en-CA") + (n === 1 ? " name." : " names.") + " Use the up and down arrow keys, and Enter to select."; },
           pickOn: function (t, n) { return t + " selected. " + n + " selected in total."; }, pickOff: function (t, n) { return t + " removed. " + n + " selected in total."; },
-          results: "Results", loading: "Loading results.",
+          results: "Results", loading: "Loading results.", loadWord: "Loading", loadMore: "Still loading results. A search over many agreements can take longer.",
           sortBy: "Sort by", sorted: function (o) { return "Results sorted by: " + o + "."; },
           sorts: { newest: "Effective date (newest first)", oldest: "Effective date (oldest first)", expiry: "Expiry date (latest first)",
                    emp: "Employer (A to Z)", union: "Union (A to Z)" },
@@ -45,7 +45,7 @@
           showAll: function (n) { return "Show all (" + n.toLocaleString("en-CA") + ")"; }, fewer: "Show fewer",
           open: "Open collective agreement", newTab: " (opens in a new tab)", pages: "Results pages",
           prev: "Previous", next: "Next", pageOf: function (a, b) { return "Page " + a + " of " + b; },
-          dl: "Download results (CSV)", dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
+          dl: "Download results (CSV)", dlNow: function (t) { return "The download button now reads: " + t + "."; }, dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
           dlFail: "The download could not be completed. Please try again.", dlBig: "Too many provisions to download at once. Narrow your search, then try again.",
           dlTooBig: function (n, m) { return "Your search has " + n.toLocaleString("en-CA") + " provisions. You can download up to " + m.toLocaleString("en-CA") + " at a time. Narrow your search or add a filter, then try again."; },
           dlTier: { 2: "To keep this file within download limits, clauses of the same provision type on the same page of an agreement are combined in one cell.",
@@ -92,7 +92,7 @@
           pickDone: "Terminé", pickLoad: "Chargement de la liste.", pickNone: "Aucun nom ne correspond.", pickFail: "La liste n’a pas pu être chargée. Fermez-la et ouvrez-la de nouveau.",
           pickCount: function (n) { return n.toLocaleString("fr-CA") + (n <= 1 ? " nom." : " noms.") + " Utilisez les flèches haut et bas, puis Entrée pour sélectionner."; },
           pickOn: function (t, n) { return t + " : sélectionné. Total : " + n + "."; }, pickOff: function (t, n) { return t + " : retiré. Total : " + n + "."; },
-          results: "Résultats", loading: "Chargement des résultats.",
+          results: "Résultats", loading: "Chargement des résultats.", loadWord: "Chargement", loadMore: "Les résultats sont toujours en cours de chargement. Une recherche dans de nombreuses conventions peut prendre plus de temps.",
           sortBy: "Trier par", sorted: function (o) { return "Résultats triés par : " + o + "."; },
           sorts: { newest: "Date d’entrée en vigueur (plus récente d’abord)", oldest: "Date d’entrée en vigueur (plus ancienne d’abord)",
                    expiry: "Date d’expiration (plus tardive d’abord)", emp: "Employeur (A à Z)", union: "Syndicat (A à Z)" },
@@ -104,7 +104,7 @@
           showAll: function (n) { return "Tout afficher (" + n.toLocaleString("fr-CA") + ")"; }, fewer: "Afficher moins",
           open: "Ouvrir la convention collective", newTab: " (s’ouvre dans un nouvel onglet)", pages: "Pages de résultats",
           prev: "Précédent", next: "Suivant", pageOf: function (a, b) { return "Page " + a + " de " + b; },
-          dl: "Télécharger les résultats (CSV)", dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
+          dl: "Télécharger les résultats (CSV)", dlNow: function (t) { return "Le bouton de téléchargement indique maintenant : " + t + "."; }, dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
           dlFail: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", dlBig: "Trop de dispositions à télécharger. Précisez votre recherche.",
           dlTooBig: function (n, m) { return "Votre recherche compte " + n.toLocaleString("fr-CA") + " dispositions. Vous pouvez en télécharger jusqu’à " + m.toLocaleString("fr-CA") + " à la fois. Précisez votre recherche ou ajoutez un filtre, puis réessayez."; },
           dlTier: { 2: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition sur une même page d’une convention sont regroupées dans une seule cellule.",
@@ -407,6 +407,35 @@
   // Setting filterBoxes = "1" leaves an empty 48px space for Employer and Trade union instead, for filterselect
   // extensions placed over it in the dashboard. Those work on the workbook's filters (empField, unionField on
   // agreementsSheet) and apply by themselves; here only Reset search touches them.
+  // Setting boxAt keeps those spaces where the dashboard's boxes are when the zone gets narrower and a hint wraps, or
+  // wider. "660:337,483;770:414,585" = in a zone 660px high the first space starts at 337px and the second at 483px; in
+  // one 770px high at 414 and 585. The distances between the lines above a space give or take the difference.
+  function placeBoxes(at) {
+    var sets = at.split(";").map(function (t) { var k = t.split(":"); return { h: +k[0], y: k[1].split(",").map(Number) }; });
+    var spaces = Array.prototype.slice.call(document.querySelectorAll("#search .cbx:empty"));
+    var hr = document.querySelector("#search .hr"), flds = spaces.map(function (x) { return x.closest(".fld"); });
+    function give(els, d) {   // els: [element, side, smallest]; d > 0 adds to the first one, d < 0 takes from each in proportion
+      var have = els.map(function (e) { return parseFloat(getComputedStyle(e[0])[e[1]]) || 0; });
+      var room = have.reduce(function (n, v, i) { return n + Math.max(0, v - els[i][2]); }, 0);
+      els.forEach(function (e, i) {
+        var v = d > 0 ? (i ? 0 : d) : room ? Math.max(d, -room) * Math.max(0, have[i] - e[2]) / room : 0;
+        if (v) e[0].style[e[1]] = have[i] + v + "px";
+      });
+    }
+    function place() {
+      var all = document.querySelectorAll("#search .hr, #search h2, #search .fld, #search .h5, #search .hint");
+      Array.prototype.forEach.call(all, function (e) { e.style.marginTop = e.style.marginBottom = ""; e.style.minHeight = "0"; });
+      var set = sets.reduce(function (a, b) { return Math.abs(b.h - window.innerHeight) < Math.abs(a.h - window.innerHeight) ? b : a; });
+      spaces.forEach(function (x, i) {
+        var d = set.y[i] - x.getBoundingClientRect().top - window.pageYOffset, f = flds[i], prev = f.previousElementSibling;
+        if (Math.abs(d) < 1) return;
+        var own = [[prev, "marginBottom", 8], [f.querySelector(".h5"), "marginBottom", 4], [f.querySelector(".hint"), "marginBottom", 4]];
+        give(i ? own : [[hr, "marginBottom", 8], [$("sh"), "marginBottom", 12]].concat(d < 0 ? own : []), d);
+      });
+    }
+    place(); window.addEventListener("resize", place);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
+  }
   function initSearch() {
     var filterBoxes = setting("filterBoxes", "0") === "1", multi = !filterBoxes && setting("multi", "0") === "1", picks = [null, null, null];
     var names = [setting("provParam", "Provision search"), setting("empParam", "Employer search"), setting("unionParam", "Trade union search")];
@@ -427,6 +456,7 @@
       names.splice(1);
     }
     $("search").hidden = false;
+    if (filterBoxes && setting("boxAt", "")) placeBoxes(setting("boxAt", ""));
     var ps = [];
     function read() {
       boxes.forEach(function (b, i) {
@@ -1053,10 +1083,31 @@
   // everything is replaced in one go. The provisions of the next page are read ahead, so Next opens at once.
   // A "view" is one state of the search: its agreements and the provisions read so far. Everything read for a
   // view is dropped when a newer one starts (view.me is no longer R.seq), so two searches never mix.
-  var lineOn = null, line2 = null, queue = Promise.resolve();
+  var lineOn = null, line2 = null, queue = Promise.resolve(), line3 = null, lineSay = null;
+  // The loading state of the design: under the heading only a ring and "Loading". Shown when the page opens, and later
+  // only when an answer takes longer than loadingAfter (4000 ms); until then the results on screen stay. An open list of
+  // years, its button and a running download stay in any case. The styles are here so that an older saved style sheet
+  // can't break it.
+  function loading(on) {
+    var box = $("ldg"); R.loading = on; $("res").classList.toggle("loading", on);
+    clearTimeout(lineSay); if (on) { say(L.loading); lineSay = setTimeout(function () { say(L.loadMore); }, 8000); }
+    if (!on || box) return;
+    var st = el("style"); st.textContent =
+      "#ldg{display:none;height:600px;box-sizing:border-box;border:1px solid #ccc;flex-direction:column;align-items:center;justify-content:center;gap:12px;margin:0 0 24px}" +
+      "body.narrow #ldg{height:400px}.res.loading #ldg{display:flex}.res.loading #list,.res.loading #pg,.res.loading .sortby{display:none!important}" +
+      ".res.loading #cnt{visibility:hidden}.res.loading.nolist #dlb{visibility:hidden}.res.steady.loading::before{opacity:0}" +
+      "#ldg i{width:48px;height:48px;box-sizing:border-box;border:5px solid #4d4d4d;border-right-color:transparent;border-radius:50%;transform:rotate(45deg);animation:ldg 1s linear infinite}" +
+      "#ldg b{font-family:var(--raleway);font-weight:700;font-size:16px;line-height:24px;letter-spacing:.4px;color:#4d4d4d}" +
+      "@keyframes ldg{from{transform:rotate(45deg)}to{transform:rotate(405deg)}}@media (prefers-reduced-motion:reduce){#ldg i{animation:none}}";
+    document.head.appendChild(st);
+    box = el("div"); box.id = "ldg"; box.setAttribute("aria-hidden", "true"); box.appendChild(el("i")); box.appendChild(el("b", "", L.loadWord));
+    $("list").parentNode.insertBefore(box, $("list"));
+  }
   function working(on) {
     if (on && lineOn) return;
-    clearTimeout(lineOn); clearTimeout(line2); lineOn = line2 = null;
+    clearTimeout(lineOn); clearTimeout(line2); clearTimeout(line3); lineOn = line2 = line3 = null;
+    if (on) line3 = setTimeout(function () { $("res").classList.toggle("nolist", !Y.shown); loading(true); }, parseInt(setting("loadingAfter", "4000"), 10) || 4000);
+    else loading(false);
     if (!on) { $("res").classList.remove("working"); $("list").removeAttribute("aria-busy"); return; }
     $("list").setAttribute("aria-busy", "true");
     lineOn = setTimeout(function () { $("res").classList.add("working"); }, 300);
@@ -1123,7 +1174,7 @@
   function loadSteady(changed, tries) {
     var view = { me: ++R.seq, provs: {} }, asks = R.asks;
     if (R.drawn) working(true);
-    else { skeleton(); $("cnt").textContent = L.loading; }
+    else { $("res").classList.add("nolist"); loading(true); $("list").setAttribute("aria-busy", "true"); }
     return readSheet(R.agreeSheet).then(function (rows) {
       if (view.me !== R.seq) return null;
       var got = agreements(rows), sig = signature(got);
@@ -1155,6 +1206,7 @@
   // in it, no more (no scrolling) and no fewer (no empty space under the pager). Provisions that don't fit stay
   // behind each card's "Show all". Set fit to 0 to always show "preview" provisions per agreement.
   function fitPage() {
+    if (R.loading) return;   // the cards are out of sight and have no height
     var all = Array.prototype.filter.call(document.querySelectorAll("#list .card"), function (c) { return c.fit; });
     // nothing to fit, or someone opened "Show all": leave the page as they have it
     if (!all.length || all.some(function (c) { return c.fit.open(); }) || setting("fit", "1") === "0") return;
@@ -1443,7 +1495,12 @@
     return new Promise(function (ok) { (function look() { if (!R.pending || Date.now() > end) ok(); else setTimeout(look, 150); })(); });
   }
   function busyDl() { return Y.busy; }
-  function setBusyDl(on) { Y.busy = on; $("dla").setAttribute("aria-disabled", String(on)); paintButton(); }
+  var tell = null;
+  function setBusyDl(on) {
+    clearInterval(tell);   // how far a long download is, for people who can't see it
+    if (on && R.panel) tell = setInterval(function () { var t = $("dlp"); if (!t.hidden && t.textContent) say(t.textContent); }, 20000);
+    Y.busy = on; $("dla").setAttribute("aria-disabled", String(on)); paintButton();
+  }
   // the button beside the heading: while it only opens the years, a running download doesn't switch it off
   function paintButton() {
     var b = $("dlb"), big = !!(R.panel && R.grouped), opens = big && !Y.shown;
@@ -1465,6 +1522,7 @@
   function showYearPanel(on) {
     Y.shown = on; Y.at = Date.now(); $("dlx").hidden = !on; paintButton(); fitPage();
     $(on ? "dlh" : "dlb").focus();
+    if (on) say(L.dlNow(L.dlAll));   // closing puts the focus on the button, which reads its name
   }
   function partLimit() { return parseInt(setting("downloadPartRows", "200000"), 10) || 200000; }
   function initYears(b) {
