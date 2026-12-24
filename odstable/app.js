@@ -140,6 +140,62 @@
 
   // ---------- data ----------
   var loadSeq = 0;
+  // ---------- table first ----------
+  // Tableau answers extension requests one at a time for the whole dashboard. The filter boxes on the same page
+  // (filterselect, yearinput, filterchips) ask on this channel whether a table is loading and hold their own
+  // first requests until it has rows on screen (2.5 s at most), so the table is answered first.
+  var tch = null, tId = Math.random().toString(36).slice(2), tReady = false;
+  try { tch = window.BroadcastChannel ? new BroadcastChannel("ods-table:" + (document.referrer || "")) : null; } catch (e) { tch = null; }
+  if (tch) {
+    tch.onmessage = function (e) { if (e.data && e.data.op === "ask") tch.postMessage({ op: tReady ? "done" : "busy", id: tId }); };
+    tch.postMessage({ op: "busy", id: tId });
+  }
+  function tableShown() { if (tReady) return; tReady = true; if (tch) tch.postMessage({ op: "done", id: tId }); }
+  // rows shown before every row has arrived: remembered from the last visit (cached) or the first page (partial)
+  var FIRST_ROWS = 100, everLoaded = false, cacheTried = false, cached = false, partial = false, emptyDt = null;
+  // ---------- remembered rows (IndexedDB, this browser only; 7 days) ----------
+  var CACHE_DAYS = 7, idb = null;
+  function db() {
+    if (idb) return idb;
+    idb = new Promise(function (ok) {
+      try {
+        var q = indexedDB.open("odstable-cache", 1);
+        q.onupgradeneeded = function () { q.result.createObjectStore("t"); };
+        q.onsuccess = function () { ok(q.result); }; q.onerror = function () { ok(null); }; q.onblocked = function () { ok(null); };
+      } catch (e) { ok(null); }
+    });
+    return idb;
+  }
+  function cacheKey(st) {
+    var h = 0, src = JSON.stringify(st.cols.map(function (c) { return [c["field-id"], c["is-hidden"], c["column-index"]]; }));
+    for (var i = 0; i < src.length; i++) h = (h * 31 + src.charCodeAt(i)) | 0;
+    return "v1:" + (ws && ws.name) + ":" + lang + ":" + (deck ? "d" : "t") + ":" + h;
+  }
+  function cacheGet(k) {
+    return db().then(function (d) {
+      if (!d) return null;
+      return new Promise(function (ok) {
+        try {
+          var q = d.transaction("t").objectStore("t").get(k);
+          q.onsuccess = function () { var v = q.result; ok(v && Date.now() - v.ts < CACHE_DAYS * 864e5 ? v.dt : null); };
+          q.onerror = function () { ok(null); };
+        } catch (e) { ok(null); }
+      });
+    }, function () { return null; });
+  }
+  function cachePut(k, dt) {
+    // keep only what the table reads; the mark ids belong to one session, so they are not kept
+    var slim = {
+      columns: dt.columns.map(function (c) { return { fieldId: c.fieldId, fieldName: c.fieldName, dataType: c.dataType }; }),
+      data: dt.data.map(function (r) { return r.map(function (v) { return { formattedValue: v.formattedValue, value: v.value, nativeValue: v.nativeValue }; }); })
+    };
+    setTimeout(function () {
+      db().then(function (d) {
+        if (!d) return;
+        try { d.transaction("t", "readwrite").objectStore("t").put({ ts: Date.now(), dt: slim }, k); } catch (e) {}
+      });
+    }, 1500);
+  }
   function load() {
     $("msg").hidden = true;
     var my = ++loadSeq;   // only the newest load may draw: an older, slower one is dropped
@@ -151,10 +207,49 @@
     $("hs").setAttribute("aria-label", L.scroll); $("pager").setAttribute("aria-label", deck ? L.navTop : L.nav);
     $("pager2").setAttribute("aria-label", L.navBottom);
     document.body.classList.toggle("deck", deck); if (deck) { showSearch = cardSearch; $("searchBox").hidden = !cardSearch; $("q").placeholder = L.searchCards; }
-    return ws.getSummaryDataReaderAsync(undefined, { ignoreSelection: true }).then(function (reader) {
-      return reader.getAllPagesAsync().then(function (dt) { return reader.releaseAsync().then(function () { return dt; }, function () { return dt; }); });
+    var opts = { ignoreSelection: true }, ckey = cacheKey(st);
+    function rel(reader, dt) { return reader.releaseAsync().then(function () { return dt; }, function () { return dt; }); }
+    // First visit of this page in this frame: draw the rows remembered from the last visit at once, while Tableau
+    // is still busy answering the other extensions; the fresh rows replace them as soon as they arrive.
+    if (!everLoaded && !cacheTried) {
+      cacheTried = true;
+      cacheGet(ckey).then(function (dt) {
+        if (!dt || everLoaded || my !== loadSeq) return;
+        try { show(dt, my, st); cached = true; loading(false); updating(true); tableShown(); } catch (e) { if (window.console) console.error(e); }
+      });
+    }
+    // Ask for a small first page, draw it, then read every row. A big listing shows its first rows in well under a
+    // second instead of waiting for all of them; a small one is complete after the first page.
+    return ws.getSummaryDataReaderAsync(FIRST_ROWS, opts).then(function (reader) {
+      var total = reader.totalRowCount, pages = reader.pageCount;
+      return reader.getPageAsync(0).then(function (dt0) {
+        return rel(reader, dt0).then(function () {
+          if (!(pages > 1 || (total != null && total > dt0.data.length))) return dt0;
+          if (my !== loadSeq) return dt0;
+          if (!cached && dt0.data.length) { partial = true; show(dt0, my, st); loading(false); updating(true); tableShown(); }
+          return ws.getSummaryDataReaderAsync(undefined, opts).then(function (r2) {
+            return r2.getAllPagesAsync().then(function (dt) { return rel(r2, dt); });
+          });
+        });
+      });
     }).then(function (dt) {
       if (my !== loadSeq) return;
+      // while the report is still opening Tableau can hand over no rows: keep the remembered rows and ask again
+      if (cached && !dt.data.length && !settled) { emptyDt = dt; return; }
+      cached = false; partial = false; emptyDt = null; show(dt, my, st); tableShown();
+      if (!everLoaded) { everLoaded = true; cachePut(ckey, dt); }
+    }).catch(function (e) {
+      if (window.console) console.error(e);
+      if (my !== loadSeq) return;
+      if (partial) { partial = false; apply(false); }
+      if (cached || rows.length) return;   // the rows on screen stay; the next change asks again
+      // cards: Tableau has no rows to hand over when the filters match nothing; show the no-results message
+      // in place of the cards (never under the old ones)
+      if (deck) { rows = []; deckFit = null; apply(true); return; }
+      $("msg").hidden = false; $("msg").textContent = L.err;
+    });
+  }
+  function show(dt, my, st) {
       var byId = {};
       st.cols.forEach(function (c) { byId[key(c["field-id"])] = c; });
       var list = []; hiddenIdx = [];
@@ -217,14 +312,6 @@
       $("fhint").textContent = L.fhint;
       // a dashboard filter changes the row count: go back to page 1; a refresh with the same rows keeps the page
       apply(rows.length !== before);
-    }).catch(function (e) {
-      if (window.console) console.error(e);
-      if (my !== loadSeq) return;
-      // cards: Tableau has no rows to hand over when the filters match nothing; show the no-results message
-      // in place of the cards (never under the old ones)
-      if (deck) { rows = []; deckFit = null; apply(true); return; }
-      $("msg").hidden = false; $("msg").textContent = L.err;
-    });
   }
 
   // ---------- column filter: plain text, a picked value, or a formula (= <> != > < >= <= and * wildcards) ----------
@@ -394,7 +481,7 @@
     }
     box.appendChild(frag);
     var shown = Math.min(n, shownCards);
-    $("count").textContent = L.shown(shown, n); $("cap").textContent = L.shown(shown, n);
+    $("count").textContent = partial ? L.loading : L.shown(shown, n); $("cap").textContent = L.shown(shown, n);
   }
   // ---------- "cards" layout: one card per record, paged like the tables ----------
   function iso(t) {
@@ -473,7 +560,7 @@
         slice.forEach(function (r, k) { ul.appendChild(deckCard(r, start + k)); }); box.appendChild(ul);
       }
       var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + perPage);
-      $("count").textContent = L.showing(a, z, n); $("cap").textContent = L.showing(a, z, n);
+      $("count").textContent = partial ? L.loading : L.showing(a, z, n); $("cap").textContent = L.showing(a, z, n);
       // screen readers hear the no-results message once, when the results go from some to none
       var was = document.body.classList.contains("nores");
       document.body.classList.toggle("nores", !n);
@@ -589,7 +676,7 @@
       }
     }
     var n = view.length, a = n ? start + 1 : 0, z = Math.min(n, start + slice.length);
-    $("count").textContent = L.showing(a, z, n);
+    $("count").textContent = partial ? L.loading : L.showing(a, z, n);
     $("cap").textContent = L.showing(a, z, n);
   }
   function btn(label, aria, on, cur, dis, cls) {
@@ -743,7 +830,7 @@
     if (busy) { again = true; return Promise.resolve(); }
     busy = true;
     return load().then(done, done);
-    function done() { busy = false; if (again) { again = false; reloadSoon(); } else { updating(false); settle(); } }
+    function done() { busy = false; if (again) { again = false; reloadSoon(); } else { updating(false); settle(); } if (settled) tableShown(); }
   }
   function updating(on) { document.body.classList.toggle("updating", on); $("cards").setAttribute("aria-busy", on ? "true" : "false"); }
   function reloadSoon() { if (rows.length) updating(true); else loading(true); clearTimeout(rt2); rt2 = setTimeout(loadOnce, 250); }
@@ -759,9 +846,11 @@
   }
   function settle() {
     clearTimeout(rt3);
-    if (rows.length || !$("msg").hidden) { settled = true; loading(false); return; }
-    if (!settled && tries < 4) { tries++; loading(true); rt3 = setTimeout(loadOnce, 1500); return; }
-    settled = true; loading(false);
+    if ((rows.length && !cached) || !$("msg").hidden) { settled = true; loading(false); return; }
+    if (!settled && tries < 4) { tries++; if (!cached) loading(true); rt3 = setTimeout(loadOnce, 1500); return; }
+    settled = true;
+    if (cached && emptyDt) { var e0 = emptyDt; emptyDt = null; cached = false; show(e0, loadSeq, readSettings()); }
+    loading(false);
   }
   // ---------- the rest of the applied filters, sent by the Applied filters zone when "+N more" is pressed.
   // It keeps the filters; a chip pressed here is passed back to it. Messages come only from this same site.
@@ -861,6 +950,7 @@
   tableau.extensions.initializeAsync().then(function () {
     // a sheet with an "odsbars" setting is a paired bar chart: hand it to ../odsbars/bars.js instead of the table
     if (tableau.extensions.settings.getAll().odsbars) {
+      tableShown();
       $("wrap").hidden = true; $("wrap").style.display = "none";
       return new Promise(function (ok, no) {
         var s = document.createElement("script"); s.src = "../odsbars/bars.js?v=20261216";
@@ -872,13 +962,18 @@
     var E = tableau.TableauEventType;
     ws.addEventListener(E.SummaryDataChanged, reloadSoon);
     try { ws.addEventListener(E.FilterChanged, reloadSoon); } catch (e) {}
-    if (ws.getParametersAsync) {
+    tableau.extensions.settings.addEventListener && tableau.extensions.settings.addEventListener(E.SettingsChanged, reloadSoon);
+    // the rows are asked for first; the parameter lookup waits until they are in, so Tableau answers the table
+    // before it answers this
+    var first = loadOnce();
+    function listen() {
+      if (!ws.getParametersAsync) return;
       ws.getParametersAsync().then(function (ps) {
         ps.forEach(function (p) { try { p.addEventListener(E.ParameterChanged, reloadSoon); } catch (e) {} });
       }).catch(function () {});
     }
-    tableau.extensions.settings.addEventListener && tableau.extensions.settings.addEventListener(E.SettingsChanged, reloadSoon);
-    return loadOnce();
-  }).catch(function (e) { document.body.classList.remove("loading"); $("msg").hidden = false; $("msg").textContent = T.en.err + " / " + T.fr.err; if (window.console) console.error(e); });
+    first.then(listen, listen);
+    return first;
+  }).catch(function (e) { tableShown(); document.body.classList.remove("loading"); $("msg").hidden = false; $("msg").textContent = T.en.err + " / " + T.fr.err; if (window.console) console.error(e); });
   window.__odsTable = { fit: fit, panel: panel, state: function () { return { perPage: perPage, page: page, view: view.length, cols: cols.map(function (c) { return c.name; }) }; } };
 })();
