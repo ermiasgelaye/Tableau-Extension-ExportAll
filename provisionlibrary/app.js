@@ -59,7 +59,7 @@
           dlYearFile: function (y, p) { return "Preparing " + y + ", part " + p; }, dlPct: function (n) { return " (" + n + "%)"; },
           dlOf: function (a, b) { return a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
           dlFiles: function (n) { return n === 1 ? "1 file saved." : n.toLocaleString("en-CA") + " files saved."; },
-          dlCancel: ["Cancel", " download"], dlCancelled: "Download cancelled.", dlComplete: "Download complete.",
+          dlCancel: ["Cancel", " download"], dlCancelled: "Download cancelled.", dlComplete: "Download complete.", dlAlready: "Your download is already being prepared.",
           dlBusy: "Waiting for Tableau", dlBusyMore: "Your download continues by itself.", dlPick: "Your results changed. Choose a file to download.", dlAgain: "Your results changed. The download is starting again.",
           dlStopped: function (n) { return "The download stopped because Tableau is limiting requests. " + (n ? n.toLocaleString("en-CA") + " file(s) were saved. " : "") + "Please wait a few minutes, then try again."; },
           many: "Multiple", autoHint: "Results update each time you change a filter.",
@@ -124,7 +124,7 @@
           dlYearFile: function (y, p) { return "Préparation : " + y + ", partie " + p; }, dlPct: function (n) { return " (" + n + " %)"; },
           dlOf: function (a, b) { return a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
           dlFiles: function (n) { return n < 2 ? n + " fichier enregistré." : n.toLocaleString("fr-CA") + " fichiers enregistrés."; },
-          dlCancel: ["Annuler", " le téléchargement"], dlCancelled: "Téléchargement annulé.", dlComplete: "Téléchargement terminé.",
+          dlCancel: ["Annuler", " le téléchargement"], dlCancelled: "Téléchargement annulé.", dlComplete: "Téléchargement terminé.", dlAlready: "Votre téléchargement est déjà en préparation.",
           dlBusy: "En attente de Tableau", dlBusyMore: "Le téléchargement continue tout seul.", dlPick: "Vos résultats ont changé. Choisissez un fichier.", dlAgain: "Vos résultats ont changé. Le téléchargement recommence.",
           dlStopped: function (n) { return "Le téléchargement s’est arrêté, car Tableau limite les requêtes. " + (n ? n.toLocaleString("fr-CA") + " fichier(s) ont été enregistrés. " : "") + "Attendez quelques minutes, puis réessayez."; },
           many: "Plusieurs", autoHint: "Les résultats sont mis à jour chaque fois que vous modifiez un filtre.",
@@ -1548,7 +1548,7 @@
     var b = $("dlb"), opens = !!(R.panel && R.grouped);
     b.setAttribute("aria-disabled", String(Y.busy && !opens));
     if (!R.panel) return;
-    b.hidden = !R.rows.length; b.parentNode.classList.toggle("gone", Y.shown); b.style.visibility = Y.prog && !Y.shown ? "hidden" : "";
+    b.hidden = !R.rows.length; b.classList.toggle("gone", Y.shown);
     if (opens) { b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "dlx"); }
     else { b.removeAttribute("aria-expanded"); b.removeAttribute("aria-controls"); }
   }
@@ -1567,37 +1567,37 @@
     b.addEventListener("click", function () { openYears(Y.shut); });
   }
   // ---------- Progress of a download (panel). In the section it is under "Download all results (CSV)", in a space that is
-  // kept free for it, so the years below never move. With one file there is no section: it takes the place of the button
-  // beside the heading, which could not be used meanwhile anyway. The ring with a short text is the small loading
+  // kept free for it, so the years below never move. With one file there is no section: it gets a row of its own below the heading,
+  // which moves the cards once when it comes and once when it goes. The buttons stay, in grey, and do nothing meanwhile. The ring with a short text is the small loading
   // indicator of the Ontario Design System; the bar shows how far all files together are.
   // progress({ text, more, part (0 to 1), live (running, can be cancelled), done, err }); null: nothing, and
   // the note about allowing several downloads is back. While it runs, "more" is for screen readers only: text and bar say enough
   function initProgress(b) {
-    var st = el("style"), hold = el("span"), slot = el("div"), g = el("div"), row = el("div", "pr"), c = el("button", "lnk"), bar = el("div", "bar");
-    st.textContent = ".dlhold{position:relative;flex:0 0 auto;display:inline-block}.dlhold.gone{visibility:hidden}body.narrow .dlhold.gone,.dlhold:has(>#dlb[hidden]){display:none}" +
+    var st = el("style"), one = el("div"), slot = el("div"), g = el("div"), row = el("div", "pr"), c = el("button", "lnk"), bar = el("div", "bar");
+    st.textContent = "#dlb.gone{visibility:hidden}body.narrow #dlb.gone{display:none}#dlone>#dlg{min-height:44px;margin:0 0 24px}" +
+      "#dlb[aria-disabled=true],#dla[aria-disabled=true]{background:#f2f2f2;color:#4d4d4d;border-color:#666;cursor:not-allowed}" +
       "#dlx{padding-top:8px}#dlslot{align-self:stretch;display:grid;min-height:44px}#dlslot>*{grid-area:1/1;min-width:0}#dlx .dlbox{padding-bottom:16px}" +
-      "#dlg .pr{display:flex;align-items:center;gap:0 8px;min-height:26px;font-size:16px;line-height:25.6px}#dlg b{font-weight:700}#dlgt:focus{outline:none}#dlg button{margin-left:auto}#dlg.err b{color:var(--err)}" +
+      "#dlg .pr{display:flex;align-items:center;gap:0 8px;min-height:26px;font-size:16px;line-height:25.6px}#dlg b{font-weight:700}#dlg button{margin-left:auto}#dlg.err b{color:var(--err)}" +
       "#dlg .ring{flex:0 0 auto;width:24px;height:24px;overflow:visible;animation:dlring 1.5s linear infinite}#dlg .ring circle{stroke:#4d4d4d;stroke-dasharray:80,200;stroke-linecap:round}" +
       "#dlg .tick{flex:0 0 auto;width:24px;height:24px}#dlg .bar{height:8px;margin:10px 0 0;border-radius:4px;background:#ccc;overflow:hidden}#dlg .bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s}" +
-      "#dlg [hidden]{display:none!important}.dlhold #dlg{position:absolute;left:0;top:0;right:0;height:100%;display:flex;flex-direction:column;justify-content:center}.dlhold #dlg[hidden]{display:none}" +
-      ".dlhold #dlg .pr{white-space:nowrap}.dlhold #dlg .bar{margin:6px 0 0}.dlhold #dlg .ring,.dlhold #dlg .m{display:none}" +
+      "#dlg [hidden]{display:none!important}" +
       "@media (max-width:340px){#dlg .ring{display:none}}@keyframes dlring{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#dlg .bar i{transition:none}#dlg .ring{animation-duration:6s}}@media (pointer:coarse){#dlg button{min-height:44px;margin:-9px 0 -9px auto}}";
     document.head.appendChild(st);
-    hold.className = "dlhold"; b.parentNode.insertBefore(hold, b); hold.appendChild(b);
+    one.id = "dlone"; $("dlx").parentNode.insertBefore(one, $("dlx"));
     slot.id = "dlslot"; g.id = "dlg"; g.hidden = true; c.id = "dlstop"; c.type = "button";
     row.innerHTML = '<svg class="ring" viewBox="25 25 50 50" aria-hidden="true"><circle cx="50" cy="50" r="20" fill="none" stroke-width="4"/></svg>' +
       '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#118847" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    row.appendChild(el("b")); row.lastChild.id = "dlgt"; row.lastChild.tabIndex = -1; row.appendChild(el("span", "m")); row.appendChild(c); c.appendChild(el("span", "", L.dlCancel[0])); c.appendChild(el("span", "", L.dlCancel[1]));
+    row.appendChild(el("b")); row.lastChild.id = "dlgt"; row.appendChild(el("span", "m")); row.appendChild(c); c.appendChild(el("span", "", L.dlCancel[0])); c.appendChild(el("span", "", L.dlCancel[1]));
     bar.appendChild(el("i")); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-labelledby", "dlgt");
     g.appendChild(row); g.appendChild(bar);
     slot.appendChild(g); slot.appendChild($("dlw")); $("dlbox").insertBefore(slot, $("dlm"));
-    c.addEventListener("click", function () { if (Date.now() - (Y.began || 0) > 700) cancel(); });   // the second click of a double click is not a cancel
+    c.addEventListener("click", function () { cancel(); });
   }
   function progress(s) {
-    var g = $("dlg"), inside = g.contains(document.activeElement), from = document.activeElement === $("dlb"), big = Y.shown;
+    var g = $("dlg"), inside = g.contains(document.activeElement), big = Y.shown, row = !big && !!s !== !g.hidden;
     clearTimeout(Y.gone);
     Y.prog = s; g.hidden = !s; $("dlw").style.visibility = s ? "hidden" : "";   // it keeps its height: note and progress share one space
-    var home = big ? $("dlslot") : $("dlb").parentNode;
+    var home = $(big ? "dlslot" : "dlone");
     if (g.parentNode !== home) home.insertBefore(g, big ? $("dlw") : null);
     if (s) {
       var pct = s.part == null ? 0 : Math.min(100, Math.floor(s.part * 100)), t = s.text + (s.part == null ? "" : L.dlPct(pct)), bar = g.querySelector(".bar"), m = g.querySelector(".m");
@@ -1608,9 +1608,8 @@
       m.textContent = s.more || ""; m.hidden = !s.more || !!s.live;
     }
     paintButton();
-    // the keyboard stays where the person was: on the button, or on what stands in its place
-    if (from && !big && s && s.live) $("dlstop").focus();
-    else if (inside && !(s && s.live)) $(big ? "dla" : s ? "dlgt" : "dlb").focus();
+    if (inside && !(s && s.live)) $(big ? "dla" : "dlb").focus();   // "Cancel download" is gone
+    if (row) fitPage();
     if (s && s.done && !big) Y.gone = setTimeout(function () { if (Y.prog === s) progress(null); }, 5000);
   }
   // the line of the running download goes
@@ -1671,7 +1670,7 @@
   function partLimit() { return parseInt(setting("downloadPartRows", "200000"), 10) || 200000; }
   function initYears(b) {
     function all() {
-      if (busyDl()) return;
+      if (busyDl()) { if (R.panel) say(L.dlAlready); return; }
       start(function () {
         if (!R.rows.length) return null;
         if (Y.total <= partLimit()) return { files: [{ name: setting("fileName", L.file) + "_" + ymd(new Date()) + ".csv", rows: R.rows, n: Y.total }], whole: true };
@@ -1682,7 +1681,7 @@
     }
     Y.all = all;
     if (R.panel) {
-      b.addEventListener("click", function () { if (R.grouped) showSection(); else { Y.began = Date.now(); all(); } });
+      b.addEventListener("click", function () { if (R.grouped) showSection(); else all(); });
       initProgress(b); b = $("dla"); b.hidden = false; $("dlh").tabIndex = -1; initYearsHead();
       $("dlx").addEventListener("keydown", function (e) { if (e.key === "Escape" && !Y.shut) openYears(false); });
     }
