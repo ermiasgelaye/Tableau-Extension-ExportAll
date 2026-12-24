@@ -364,6 +364,21 @@
     wrap.appendChild(setupBtn);
   }
 
+  // Setting edge (px), used by Provision library: room at the right when the dashboard is narrower than designed, where a
+  // visible scroll bar covers the page, and word to the results panel that someone is using the report, so that a
+  // download waits a moment. Not on phones.
+  function initEdge(full) {
+    var px = parseInt(setting("edge", "0"), 10); if (!px || edgeOn) return;
+    edgeOn = true;
+    function fit() { var w = window.innerWidth; document.body.style.boxSizing = "border-box"; document.body.style.paddingRight = w > 478 && w < full ? px + "px" : ""; }
+    fit(); window.addEventListener("resize", fit);
+    if (!window.BroadcastChannel) return;
+    var ch = new BroadcastChannel("provision-report-use"), sent = {};
+    function note(k) { return function () { var t = Date.now(); if (!(t - sent[k] <= 150)) { sent[k] = t; ch.postMessage(k); } }; }
+    ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, note("act"), { passive: true, capture: true }); });
+    window.addEventListener("mousemove", note("move"), { passive: true, capture: true });
+  }
+  var edgeOn = false;
   function begin() { return Promise.resolve().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en"; L = T[lang];
     document.title = lang === "fr" ? "Filtres appliqués" : "Applied filters";
@@ -372,7 +387,7 @@
     // room on the right of the heading row for a button that sits over it (setting headRoom = "width,height" in px)
     var hr = String(setting("headRoom", "")).split(","), hw = parseInt(hr[0], 10), hh = parseInt(hr[1], 10);
     if (hw > 0) { head.style.paddingRight = hw + "px"; if (hh > 0) { head.style.minHeight = hh + "px"; head.style.alignItems = "center"; head.style.alignContent = "center"; } }
-    document.documentElement.lang = lang;
+    document.documentElement.lang = lang; initEdge(734);
     reset.textContent = L.reset; none.textContent = L.none; h.textContent = L.head(0);
     try { defs = JSON.parse(setting("filters", "[]")); } catch (e) { defs = []; }
     if (!Array.isArray(defs)) defs = [];

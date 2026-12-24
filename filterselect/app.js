@@ -375,6 +375,21 @@
     return start();
   }
 
+  // Setting edge (px), used by Provision library: room at the right when the dashboard is narrower than designed, where a
+  // visible scroll bar covers the page, and word to the results panel that someone is using the report, so that a
+  // download waits a moment. Not on phones.
+  function initEdge(full) {
+    var px = parseInt(setting("edge", "0"), 10); if (!px || edgeOn) return;
+    edgeOn = true;
+    function fit() { var w = window.innerWidth; document.body.style.boxSizing = "border-box"; document.body.style.paddingRight = w > 478 && w < full ? px + "px" : ""; }
+    fit(); window.addEventListener("resize", fit);
+    if (!window.BroadcastChannel) return;
+    var ch = new BroadcastChannel("provision-report-use"), sent = {};
+    function note(k) { return function () { var t = Date.now(); if (!(t - sent[k] <= 150)) { sent[k] = t; ch.postMessage(k); } }; }
+    ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, note("act"), { passive: true, capture: true }); });
+    window.addEventListener("mousemove", note("move"), { passive: true, capture: true });
+  }
+  var edgeOn = false;
   // ---------- init
   var setup = false;   // a new box with no settings yet, while authoring: the box itself opens Configure
   function begin() {
@@ -391,7 +406,7 @@
     valuesFrom = mode === "param" && multi ? setting("valuesFrom", "") : "";
     parentField = setting("parentField", ""); parentParam = setting("parentParam", "");
     try { var mp = setting("parentMap", ""); depMap = mp ? JSON.parse(mp) : null; } catch (e) { depMap = null; }
-    myId = tableau.extensions.dashboardObjectId;
+    myId = tableau.extensions.dashboardObjectId; initEdge(726);
     if (myId == null) myId = parseInt(setting("zoneId", ""), 10);
     q.placeholder = L().search; $("qlbl").textContent = L().search + " – " + label;
     list.setAttribute("aria-label", label); if (multi) list.setAttribute("aria-multiselectable", "true");
