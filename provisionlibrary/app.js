@@ -1584,8 +1584,7 @@
     document.head.appendChild(st);
     hold.className = "dlhold"; b.parentNode.insertBefore(hold, b); hold.appendChild(b);
     slot.id = "dlslot"; g.id = "dlg"; g.hidden = true; c.id = "dlstop"; c.type = "button";
-    row.innerHTML = '<svg class="ring" viewBox="25 25 50 50" aria-hidden="true"><circle cx="50" cy="50" r="20" fill="none" stroke-width="4"/></svg>' +
-      '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#118847" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    row.innerHTML = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#118847" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     row.appendChild(el("b")); row.lastChild.id = "dlgt"; row.lastChild.tabIndex = -1; row.appendChild(el("span", "m")); row.appendChild(c); c.appendChild(el("span", "", L.dlCancel[0])); c.appendChild(el("span", "", L.dlCancel[1]));
     bar.appendChild(el("i")); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-labelledby", "dlgt");
     g.appendChild(row); g.appendChild(bar);
@@ -1629,8 +1628,8 @@
     if (s) {
       var pct = s.part == null ? 0 : Math.min(100, Math.floor(s.part * 100)), t = s.text + (s.part == null ? "" : L.dlPct(pct, s.n)), bar = g.querySelector(".bar"), m = g.querySelector(".m");
       s.words = t + (s.more ? ". " + s.more : "."); g.classList.toggle("err", !!s.err);
-      $("dlgt").textContent = t; $("dlstop").hidden = !s.live; $("dlstop").lastChild.className = big && !document.body.classList.contains("narrow") ? "" : "sr-only";
-      g.querySelector(".ring").toggleAttribute("hidden", !s.live); g.querySelector(".tick").toggleAttribute("hidden", !s.done);
+      $("dlgt").textContent = t; $("dlstop").hidden = !s.live; 
+      g.querySelector(".tick").toggleAttribute("hidden", !s.done);
       bar.hidden = !s.live; bar.setAttribute("aria-valuenow", String(pct)); bar.firstChild.style.width = pct + "%";
       m.textContent = s.more || ""; m.hidden = !s.more || !!s.live;
     }
