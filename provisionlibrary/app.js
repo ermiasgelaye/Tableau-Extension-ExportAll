@@ -1596,8 +1596,33 @@
     var one = el("div"); one.id = "dlone"; $("cnt").parentNode.insertBefore(one, $("cnt").nextSibling);
     c.addEventListener("click", function () { if (Date.now() - (Y.began || 0) > 700) cancel(); });   // the second click of a double click is not a cancel
   }
+  // A quick download just saves: the progress shows only once a download has run for downloadShowAfterMs
+  // (2 s), and once shown it stays at least downloadMinShowMs (1.5 s), so it never flashes on and off.
+  // A finished download that never showed progress says nothing on the page; errors and a cancel still show.
   function progress(s) {
-    var g = $("dlg"), inside = g.contains(document.activeElement), from = document.activeElement === $("dlb"), big = Y.shown;
+    var now = Date.now(), wait = parseInt(setting("downloadShowAfterMs", "2000"), 10), hold = parseInt(setting("downloadMinShowMs", "1500"), 10);
+    if (isNaN(wait)) wait = 2000; if (isNaN(hold)) hold = 1500;
+    clearTimeout(Y.pendT); Y.pend = null;
+    if (s && s.live) {
+      if (!Y.on) {
+        if (!Y.wait) Y.wait = now;
+        if (now - Y.wait < wait) {
+          Y.pend = s;
+          Y.pendT = setTimeout(function () { var q = Y.pend; Y.pend = null; if (q) { Y.on = true; Y.onAt = Date.now(); paint(q); } }, wait - (now - Y.wait));
+          return;
+        }
+        Y.on = true; Y.onAt = now;
+      }
+      paint(s); return;
+    }
+    Y.wait = 0;
+    if (!Y.on) { paint(s && s.done ? null : s); return; }
+    var left = (Y.onAt || 0) + hold - now;
+    if (left > 0) { Y.pendT = setTimeout(function () { Y.on = false; paint(s); }, left); return; }
+    Y.on = false; paint(s);
+  }
+  function paint(s) {
+    var g = $("dlg"), inside = g.contains(document.activeElement), big = Y.shown;
     clearTimeout(Y.gone);
     Y.prog = s; g.hidden = !s; $("dlw").hidden = !!s;
     $("dlone").hidden = big || !s;
@@ -1612,9 +1637,8 @@
       m.textContent = s.more || ""; m.hidden = !s.more || !!s.live;
     }
     paintButton();
-    // the keyboard stays where the person was: on the button, or on what stands in its place
-    if (from && !big && s && s.live) $("dlstop").focus();
-    else if (inside && !(s && s.live)) $(big ? "dla" : s ? "dlgt" : "dlb").focus();
+    // the keyboard stays where the person was (the button stays in place while its file is prepared)
+    if (inside && !(s && s.live)) $(big ? "dla" : s ? "dlgt" : "dlb").focus();
     if (s && s.done && !big) Y.gone = setTimeout(function () { if (Y.prog === s) progress(null); }, 5000);
   }
   // the line of the running download goes
