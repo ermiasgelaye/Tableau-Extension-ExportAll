@@ -1380,8 +1380,8 @@
   // "Download all results" gives one file when everything fits in 200,000 provisions, otherwise every year file.
   // yearsFirst (3) years are listed; the others are behind "Show all years".
   // downloadByYear = "panel": the page looks as without the setting. Results that fit in one file keep the plain
-  // download button. When there are more, that button turns into "Download all results" and a click on it opens the
-  // years; it stays where it is, and the next click on it saves every file. "Show fewer years" and "Close" stand at the
+  // download button. When there are more, a click on that button opens the years; while they are open it stays where
+  // it is, is named "Download all results", and the next click on it saves every file. "Show fewer years" and "Close" stand at the
   // end of the years. Close, Escape or a smaller result puts the years away.
   var Y = { groups: [], files: [], open: false, shown: false, busy: false };
   function part2(n) { return (n < 10 ? "0" : "") + n; }
@@ -1458,7 +1458,7 @@
         x.innerHTML = ICON.dl; x.appendChild(document.createTextNode(t)); b.firstChild.appendChild(x);
       });
     }
-    b.firstChild.children[0].style.visibility = big ? "hidden" : ""; b.firstChild.children[1].style.visibility = big ? "" : "hidden";
+    b.firstChild.children[0].style.visibility = Y.shown ? "hidden" : ""; b.firstChild.children[1].style.visibility = Y.shown ? "" : "hidden";
     if (opens) { b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "dlx"); }
     else { b.removeAttribute("aria-expanded"); b.removeAttribute("aria-controls"); }
   }
