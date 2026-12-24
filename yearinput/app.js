@@ -184,6 +184,24 @@
     });
   }
 
+  // A table (odstable) on the same dashboard says on this channel while it is loading. Tableau answers extension
+  // requests one at a time, so this box holds its first requests until the table has rows on screen, or 2.5 s at
+  // most. With no table nothing answers, and the box goes on after 150 ms.
+  function tableFirst() {
+    if (!window.BroadcastChannel) return Promise.resolve();
+    return new Promise(function (ok) {
+      var ch, busy = {}, t1, t2, over = false;
+      try { ch = new BroadcastChannel("ods-table:" + (document.referrer || "")); } catch (e) { ok(); return; }
+      function go() { if (over) return; over = true; clearTimeout(t1); clearTimeout(t2); try { ch.close(); } catch (e) {} ok(); }
+      ch.onmessage = function (e) {
+        var d = e.data || {};
+        if (d.op === "busy") { busy[d.id] = 1; clearTimeout(t1); }
+        else if (d.op === "done") { delete busy[d.id]; if (!Object.keys(busy).length) go(); }
+      };
+      ch.postMessage({ op: "ask" });
+      t1 = setTimeout(go, 150); t2 = setTimeout(go, 2500);
+    });
+  }
   function begin() { return Promise.resolve().then(function () {
     lang = setting("lang", "en") === "fr" ? "fr" : "en";
     document.documentElement.lang = lang;
@@ -195,7 +213,7 @@
     blank = setting("blank", "");
     var byFilter = setting("mode", "param") === "filter"; if (byFilter) name = setting("field", "");
     var setup = !name && authoring(); showSetup(setup); if (setup) return;
-    return (byFilter ? filterSource(name, setting("sheet", ""), setting("part", "from")) : tableau.extensions.dashboardContent.dashboard.findParameterAsync(name)).then(function (p) {
+    return tableFirst().then(function () { return byFilter ? filterSource(name, setting("sheet", ""), setting("part", "from")) : tableau.extensions.dashboardContent.dashboard.findParameterAsync(name); }).then(function (p) {
       if (!p) { say(T[lang].missing); return; }
       param = p;
       var av = p.allowableValues;

@@ -493,9 +493,27 @@
   // Tableau answers extension requests one at a time, about 60 to 100 ms each, for all panels together. On the Provision
   // library the results are what people wait for, so the other panels hold their first requests until the results panel says
   // it has its own answers, or for 2.5 seconds at most. Other reports have no "Provisions data" sheet: nothing waits there.
+  // A table (odstable) on the same dashboard says on this channel while it is loading. Tableau answers extension
+  // requests one at a time, so this box holds its first requests until the table has rows on screen, or 2.5 s at
+  // most. With no table nothing answers, and the box goes on after 150 ms.
+  function tableFirst() {
+    if (!window.BroadcastChannel) return Promise.resolve();
+    return new Promise(function (ok) {
+      var ch, busy = {}, t1, t2, over = false;
+      try { ch = new BroadcastChannel("ods-table:" + (document.referrer || "")); } catch (e) { ok(); return; }
+      function go() { if (over) return; over = true; clearTimeout(t1); clearTimeout(t2); try { ch.close(); } catch (e) {} ok(); }
+      ch.onmessage = function (e) {
+        var d = e.data || {};
+        if (d.op === "busy") { busy[d.id] = 1; clearTimeout(t1); }
+        else if (d.op === "done") { delete busy[d.id]; if (!Object.keys(busy).length) go(); }
+      };
+      ch.postMessage({ op: "ask" });
+      t1 = setTimeout(go, 150); t2 = setTimeout(go, 2500);
+    });
+  }
   function afterResults() {
     var sheets = tableau.extensions.dashboardContent.dashboard.worksheets;
-    if (!window.BroadcastChannel || !sheets.some(function (w) { return w.name === "Provisions data"; })) return Promise.resolve();
+    if (!window.BroadcastChannel || !sheets.some(function (w) { return w.name === "Provisions data"; })) return tableFirst();
     return new Promise(function (ok) {
       var ch = new BroadcastChannel("provision-report-first"), t = setTimeout(go, 2500);
       function go() { clearTimeout(t); ch.close(); ok(); }
