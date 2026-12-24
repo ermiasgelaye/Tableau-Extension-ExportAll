@@ -44,7 +44,7 @@
     b.textContent = t; return b;
   }
   var ws = null, cols = [], rows = [], view = [], page = 0, perPage = 10, sortCol = -1, sortDir = 1, term = "";
-  var hiddenIdx = [], urlIdx = null, userSort = false, docFirst = true, cardFilters = [], pick = {}, cardSearch = false;
+  var hiddenIdx = [], urlIdx = null, userSort = false, docFirst = true, rowOrder = [], orderBy = [], cardFilters = [], pick = {}, cardSearch = false;
   var showSearch = true, showFilters = false, filterMode = "startswith", filters = {}, hiddenCols = {}, orderOverride = null, store = "";
 
   // ---------- settings written by Tableau's own Table extension (kept as-is) ----------
@@ -67,6 +67,11 @@
     dlSet(all.downloadLabel || "", all.downloadName || "");
     // rows that have a document (a working PDF link) are listed first unless docFirst = false
     docFirst = String(all.docFirst || "").toLowerCase() !== "false";
+    // starting row order (setting rowOrder): field names separated by |, "-" in front = descending, "@document" = rows
+    // with a document first. The fields may be hidden. Tableau hands the rows over in no guaranteed order, so a report
+    // that needs one has to name it here. Without the setting nothing changes; choosing a column heading replaces it.
+    rowOrder = String(all.rowOrder || "").split("|").map(function (n) { n = n.trim(); var d = n.charAt(0) === "-"; return { name: norm(d ? n.slice(1).trim() : n), dir: d ? -1 : 1 }; })
+      .filter(function (o) { return o.name; });
     // dropdown filters for the named fields, e.g. cardFilter = "Document type" (several: separate with |)
     // keyword search box above the cards (setting cardSearch = true): matches any shown field
     cardSearch = String(all.cardSearch || "").toLowerCase() === "true";
@@ -308,6 +313,15 @@
         var href = urlIdx != null ? String(r.cells[urlIdx].formattedValue || "") : "";
         r.doc = /^https?:\/\//i.test(href) && !(pc && pc.na.test(cell(r, pc).trim())) ? 0 : 1;
       });
+      orderBy = rowOrder.map(function (o) {
+        if (o.name === "@document") return { doc: true, dir: o.dir };
+        for (var i = 0; i < dt.columns.length; i++) {
+          var f = dt.columns[i].fieldName, s = byId[key(dt.columns[i].fieldId)];
+          if (norm(f) === o.name || norm(f.replace(/^(ATTR|AGG|SUM|MIN|MAX|AVG)\((.*)\)$/, "$2")) === o.name || (s && norm(s["column-header"]) === o.name)) return { i: i, dir: o.dir };
+        }
+        if (window.console) console.warn("rowOrder: no field named " + o.name);
+        return null;
+      }).filter(Boolean);
       buildPicks();
       $("fhint").textContent = L.fhint;
       // a dashboard filter changes the row count: go back to page 1; a refresh with the same rows keeps the page
@@ -348,6 +362,23 @@
   }
 
   // ---------- search + sort ----------
+  // compares two rows by the rowOrder fields; empty values go last in either direction
+  function byOrder(a, b) {
+    for (var k = 0; k < orderBy.length; k++) {
+      var o = orderBy[k], d;
+      if (o.doc) d = (a.doc - b.doc) * o.dir;
+      else {
+        var x = a.cells[o.i], y = b.cells[o.i], vx = x.nativeValue != null ? x.nativeValue : x.value, vy = y.nativeValue != null ? y.nativeValue : y.value;
+        var ex = vx == null || vx === "" || vx === "%null%", ey = vy == null || vy === "" || vy === "%null%";
+        if (ex || ey) d = ex - ey;
+        else if (typeof vx === "number" && typeof vy === "number" || vx instanceof Date && vy instanceof Date) d = (vx - vy) * o.dir;
+        else d = orderText.compare(String(x.formattedValue), String(y.formattedValue)) * o.dir;
+      }
+      if (d) return d;
+    }
+    return 0;
+  }
+  var orderText = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   function apply(resetPage, keepHead) {
     var t = norm(term.trim());
     var fs = Object.keys(filters).filter(function (k) { return filters[k]; }).map(function (k) {
@@ -376,6 +407,7 @@
         return String(x.formattedValue).localeCompare(String(y.formattedValue), lang, { numeric: true, sensitivity: "base" }) * sortDir;
       });
     }
+    else if (orderBy.length) view.sort(byOrder);
     else if (byDoc) view.sort(function (a, b) { return a.doc - b.doc; });   // stable: keeps the report order within each group
     if (resetPage) page = 0;
     if (!keepHead) buildHead(); fit();
