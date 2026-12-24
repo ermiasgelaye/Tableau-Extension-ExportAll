@@ -265,15 +265,28 @@
     var old = list.querySelector("li.mo"), refocus = old && old.contains(document.activeElement); if (old) list.removeChild(old);
     Array.prototype.forEach.call(list.children, function (li) { li.classList.remove("gone"); });
     if (list.hidden && expanded) expanded = false;
-    if (document.body.classList.contains("strip") || list.hidden) { panel(null); return; }
+    if (document.body.classList.contains("strip") || list.hidden) { panel(null); grow(0); return; }
     var cs = getComputedStyle(list), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     var gap = parseFloat(cs.rowGap) || 8, avail = list.clientHeight;
     var k = Math.max(1, Math.floor((avail - pad + gap) / (CHIP + gap)));
+    if (grown || growing) k = homeRows; else homeRows = k;   // a zone made taller for "+N more": the rows it holds when closed
     list.style.flex = "0 0 auto"; list.style.height = (k * CHIP + (k - 1) * gap) + "px";   // content box: the padding comes on top
     var items = Array.prototype.slice.call(list.querySelectorAll("li:not(.r)"));
-    if (!items.length) { panel(null); return; }
+    if (!items.length) { panel(null); grow(0); return; }
     var mo = document.createElement("li"), b = document.createElement("button");
     mo.className = "mo"; b.type = "button"; b.className = "more"; mo.appendChild(b);
+    if (expanded && tall) {   // every chip, in a zone as tall as they need
+      if (rowOf(items[items.length - 1], cs) < k) { expanded = false; grow(0); return; }
+      b.textContent = L.fewer; b.setAttribute("aria-expanded", "true"); b.insertAdjacentHTML("beforeend", ARROW);
+      b.addEventListener("click", function () { setExpanded(false); });
+      list.appendChild(mo); if (refocus) b.focus({ preventScroll: true });
+      var n = rowOf(mo, cs) + 1;
+      list.style.height = (n * CHIP + (n - 1) * gap) + "px"; list.style.overflowY = "hidden";
+      // at least down to the bottom of the last row (on phones the heading can leave less than a whole row when closed)
+      grow(Math.max((n - k) * (CHIP + gap), Math.ceil(list.getBoundingClientRect().bottom - home.me.h)));
+      return;
+    }
+    list.style.overflowY = ""; grow(0);
     if (expanded && !inline) {   // fallback: every chip in this zone, scrolling
       b.textContent = L.fewer; b.setAttribute("aria-expanded", "true");
       b.addEventListener("click", function () { setExpanded(false); });
@@ -300,9 +313,66 @@
     label(); if (refocus) b.focus();
     panel(expanded ? hidden : null);
   }
-  // ---------- "+N more": the rest of the chips open at the top of the search results (the cards list just
-  // below this zone gets that much less room), not in a pop-up. Tableau doesn't let a viewer's extension
-  // make its own zone taller, so the cards extension draws them; this zone keeps doing the work (removing
+  // ---------- "+N more" in look "ods" (Provision library): this zone gets taller and the zones below it move down by
+  // the same amount; the last one (the results) gives up that height, so the dashboard keeps its size. Positions go
+  // back on "Show fewer". Not while authoring, where a changed layout would be saved with the workbook.
+  // tall: this way is used; grown: px added now; growing: a change is on its way; home: y and height of the zones when closed.
+  var tall = false, grown = 0, growing = false, wanted = 0, home = null, homeRows = 1;
+  function objs() { return dash.objects || []; }
+  function objOf(id) { return objs().filter(function (o) { return o.id === id; })[0]; }
+  function readHome() {
+    var os = objs(), id = tableau.extensions.dashboardObjectId;
+    if (id == null) id = parseInt(setting("zoneId", ""), 10);
+    var me = objOf(id);
+    if (!me) {   // older Tableau gives no id: the one extension zone with the size of this frame
+      var same = os.filter(function (o) { return o.type === "extension" && Math.abs(o.size.width - window.innerWidth) < 3 && Math.abs(o.size.height - window.innerHeight) < 3; });
+      if (same.length === 1) me = same[0];
+    }
+    if (!me || !me.isFloating) return null;
+    var x = me.position.x, w = me.size.width, end = me.position.y + me.size.height;
+    var below = os.filter(function (o) {
+      return o !== me && o.isFloating && o.isVisible !== false && o.position.y >= end - 4 && o.position.x < x + w - 4 && o.position.x + o.size.width > x + 4;
+    });
+    // the results: the lowest tall zone, with room to give up some height
+    var last = below.filter(function (o) { return o.size.height > 900; }).sort(function (a, b) { return b.position.y - a.position.y; })[0];
+    if (!last) return null;
+    function keep(o) { return { id: o.id, y: o.position.y, h: o.size.height }; }
+    return { me: keep(me), last: keep(last), mid: below.filter(function (o) { return o !== last && o.position.y < last.position.y; }).map(keep) };
+  }
+  function layout(px) {   // where every zone belongs with this one px taller
+    return [{ id: home.me.id, y: home.me.y, h: home.me.h + px }, { id: home.last.id, y: home.last.y + px, h: home.last.h - px }]
+      .concat(home.mid.map(function (z) { return { id: z.id, y: z.y + px, h: z.h }; }));
+  }
+  // an open dropdown (filterselect) has made its own zone taller and puts it back when it closes: wait for that first
+  function calm(px, tries) {
+    var ok = layout(px).every(function (z) { var o = objOf(z.id); return !o || Math.abs(o.position.y - z.y) < 2 && Math.abs(o.size.height - z.h) < 2; });
+    return ok || !tries ? Promise.resolve(ok) : new Promise(function (res) { setTimeout(res, 100); }).then(function () { return calm(px, tries - 1); });
+  }
+  function grow(px, again) {
+    wanted = px;
+    if (!tall || growing || (px === grown && !again)) return;
+    growing = true;
+    calm(grown, again ? 0 : 8).then(function (ok) {
+      if (!ok && !grown) home = readHome() || home;   // the report was laid out again since it opened
+      px = wanted;
+      return dash.moveAndResizeDashboardObjectsAsync(layout(px).map(function (z) {
+        var o = objOf(z.id); return { dashboardObjectID: z.id, x: o.position.x, y: z.y, width: o.size.width, height: z.h };
+      }));
+    }).then(function () { grown = px; growing = false; if (wanted !== grown) grow(wanted); }, function () {
+      growing = false; tall = false;   // Tableau refused: the way below
+      if (expanded) { inline = true; fitRows(); }
+    });
+  }
+  // read when the report opens, while no dropdown is open
+  function learnHome() { if (grown || growing) return; try { home = readHome(); } catch (e) { home = null; } }
+  function canGrow() {
+    if (!ods || authoring() || !dash || !dash.moveAndResizeDashboardObjectsAsync) return false;
+    if (!home) learnHome();
+    return !!home;
+  }
+  // ---------- "+N more" elsewhere: the rest of the chips open at the top of the search results (the cards list just
+  // below this zone gets that much less room), not in a pop-up. The zones themselves stay where they are:
+  // the cards extension draws them; this zone keeps doing the work (removing
   // a chip there is passed back here). Where the cards list doesn't answer, the chips scroll in this zone.
   var expanded = false, inline = false, cardsWin = null, shown = null, waitAck = null;
   function frames(w, out) {   // every frame under w (the cards list is a sibling frame somewhere in it)
@@ -336,9 +406,11 @@
     else if (d.op === "fewer") { setExpanded(false); var t = list.querySelector(".more"); if (t) t.focus(); }
   });
   function setExpanded(on) {
-    expanded = on; inline = on;
+    if (on) tall = canGrow();
+    expanded = on; inline = on && !tall;
     fitRows();
-    var t = list.querySelector(".more"); if (t) t.focus();
+    var t = list.querySelector(".more"); if (t) t.focus({ preventScroll: true });
+    if (on && tall) { say(L.shownAll); return; }
     var n = list.querySelectorAll("li.gone").length;
     say(on ? L.inline(n) : L.shownFew);
   }
@@ -350,6 +422,11 @@
     fitRows();
   }
   window.addEventListener("resize", placeReset);
+  var lastW = window.innerWidth, wTimer = null;   // another width: Tableau lays the zones out again, so put them where they belong
+  window.addEventListener("resize", function () {
+    if (window.innerWidth === lastW) return; lastW = window.innerWidth;
+    clearTimeout(wTimer); wTimer = setTimeout(function () { if (grown) grow(wanted, true); else learnHome(); }, 300);
+  });
   // ---------- Configure (box menu > Configure..., in authoring only: Tableau never offers it to readers)
   // The screen (configure.html) hands back only the settings that were changed; the others stay as they are.
   var offs = [], gen = 0, configuring = false;
@@ -437,7 +514,8 @@
     // what was just read is what is drawn; a change meanwhile comes in through the listeners and reads again
     var stamp = changes;
     return held.then(function () { return Promise.all([first].concat(fdefs.map(function (d) { return findSheet(d).catch(function () { return null; }); }))); })
-      .then(function () { full = true; if (stamp !== changes) return readAll().then(draw); draw(chipsFrom(P, function (d) { return d.fs; })); });
+      .then(function () { full = true; return stamp === changes ? chipsFrom(P, function (d) { return d.fs; }) : readAll(); })
+      .then(function (c) { draw(c); if (ods) learnHome(); });
   }).catch(function () { wrap.classList.add("shown"); }); }
   tableau.extensions.initializeAsync({ configure: configure }).then(begin, function () { wrap.classList.add("shown"); });
 })();
