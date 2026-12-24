@@ -51,7 +51,7 @@
           dlTier: { 2: "To keep this file within download limits, clauses of the same provision type on the same page of an agreement are combined in one cell.",
                     3: "To keep this file within download limits, clauses of the same provision type in an agreement are combined in one cell, with all their page numbers and a link to the first page." },
           dlToday: function (t, u) { return "Today is " + t + "." + (u ? " This data was last updated on " + u + "." : ""); },
-          dlProg: function (a, b) { return "Preparing your file" + this.dlPct(b ? Math.min(100, Math.floor(a * 100 / b)) : 0, b) + "."; },
+          dlProg: function (a, b) { return "Preparing your file" + this.dlPct(b ? Math.min(100, Math.floor(a * 100 / b)) : 0, a) + "."; },
           dlMulti: "Your browser may ask you to allow multiple downloads. Allow them to download all files, or use the links below.",
           dlPartsDone: function (n) { return n.toLocaleString("en-CA") + " file(s) saved so far."; },
           dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
@@ -115,7 +115,7 @@
           dlTier: { 2: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition sur une même page d’une convention sont regroupées dans une seule cellule.",
                     3: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition dans une convention sont regroupées dans une seule cellule, avec tous leurs numéros de page et un lien vers la première page." },
           dlToday: function (t, u) { return "Nous sommes le " + t + "." + (u ? " Ces données ont été mises à jour le " + u + "." : ""); },
-          dlProg: function (a, b) { return "Préparation de votre fichier" + this.dlPct(b ? Math.min(100, Math.floor(a * 100 / b)) : 0, b) + "."; },
+          dlProg: function (a, b) { return "Préparation de votre fichier" + this.dlPct(b ? Math.min(100, Math.floor(a * 100 / b)) : 0, a) + "."; },
           dlMulti: "Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Autorisez-les pour télécharger tous les fichiers, ou utilisez les liens ci-dessous.",
           dlPartsDone: function (n) { return n.toLocaleString("fr-CA") + " fichier(s) enregistré(s) jusqu’ici."; },
           dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
@@ -1981,7 +1981,7 @@
         if (files && !own) paintFile(files[curFile], done - fileFrom);
         if (files && !own && files.length === 1 && files[0].info) return;   // the line of that file says it
         if (R.panel) {
-          var f = files[Math.min(curFile, files.length - 1)], many = files.length > 1; part = total ? done / total : 0; count = total;
+          var f = files[Math.min(curFile, files.length - 1)], many = files.length > 1; part = total ? done / total : 0; count = Math.min(done, total);
           back = function () {
             status(many ? L.dlFileOf(curFile + 1, files.length) : f.info ? L.dlYearFile(f.year || L.dlNoYear, f.part) : L.dlOne, (partNo ? L.dlFiles(partNo) : ""));
           };
