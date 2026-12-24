@@ -1548,7 +1548,7 @@
     var b = $("dlb"), opens = !!(R.panel && R.grouped);
     b.setAttribute("aria-disabled", String(Y.busy && !opens));
     if (!R.panel) return;
-    b.hidden = !R.rows.length; b.parentNode.classList.toggle("gone", Y.shown); b.style.visibility = Y.prog && !Y.shown ? "hidden" : "";
+    b.hidden = !R.rows.length; b.parentNode.classList.toggle("gone", Y.shown); b.style.visibility = "";
     if (opens) { b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "dlx"); }
     else { b.removeAttribute("aria-expanded"); b.removeAttribute("aria-controls"); }
   }
@@ -1581,6 +1581,7 @@
       "#dlg .tick{flex:0 0 auto;width:24px;height:24px}#dlg .bar{height:8px;margin:10px 0 0;border-radius:4px;background:#ccc;overflow:hidden}#dlg .bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s}" +
       "#dlg [hidden]{display:none!important}.dlhold #dlg{position:absolute;left:0;top:0;right:0;height:100%;display:flex;flex-direction:column;justify-content:center}.dlhold #dlg[hidden]{display:none}" +
       ".dlhold #dlg .pr{white-space:nowrap}.dlhold #dlg .bar{margin:6px 0 0}.dlhold #dlg .ring,.dlhold #dlg .m{display:none}" +
+      "#dlone{margin:16px 0 0}#dlone[hidden]{display:none}#dlslot #dlg,#dlone #dlg{max-width:480px}" +
       "@media (max-width:340px){#dlg .ring{display:none}body.narrow #dlslot{min-height:78px}}@keyframes dlring{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#dlg .bar i{transition:none}#dlg .ring{animation-duration:6s}}@media (pointer:coarse){#dlg button{min-height:44px;margin:-9px 0 -9px auto}}";
     document.head.appendChild(st);
     hold.className = "dlhold"; b.parentNode.insertBefore(hold, b); hold.appendChild(b);
@@ -1591,13 +1592,16 @@
     bar.appendChild(el("i")); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-labelledby", "dlgt");
     g.appendChild(row); g.appendChild(bar);
     slot.appendChild(g); slot.appendChild($("dlw")); $("dlbox").insertBefore(slot, $("dlm"));
+    // one file: its progress goes under "Showing ... agreement(s)", the button stays where it is
+    var one = el("div"); one.id = "dlone"; $("cnt").parentNode.insertBefore(one, $("cnt").nextSibling);
     c.addEventListener("click", function () { if (Date.now() - (Y.began || 0) > 700) cancel(); });   // the second click of a double click is not a cancel
   }
   function progress(s) {
     var g = $("dlg"), inside = g.contains(document.activeElement), from = document.activeElement === $("dlb"), big = Y.shown;
     clearTimeout(Y.gone);
     Y.prog = s; g.hidden = !s; $("dlw").hidden = !!s;
-    var home = big ? $("dlslot") : $("dlb").parentNode;
+    $("dlone").hidden = big || !s;
+    var home = big ? $("dlslot") : $("dlone");
     if (g.parentNode !== home) home.insertBefore(g, big ? $("dlw") : null);
     if (s) {
       var pct = s.part == null ? 0 : Math.min(100, Math.floor(s.part * 100)), t = s.text + (s.part == null ? "" : L.dlPct(pct)), bar = g.querySelector(".bar"), m = g.querySelector(".m");
