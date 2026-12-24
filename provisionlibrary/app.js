@@ -45,7 +45,7 @@
           showAll: function (n) { return "Show all (" + n.toLocaleString("en-CA") + ")"; }, fewer: "Show fewer",
           open: "Open collective agreement", newTab: " (opens in a new tab)", pages: "Results pages",
           prev: "Previous", next: "Next", pageOf: function (a, b) { return "Page " + a + " of " + b; },
-          dl: "Download results (CSV)", dlNow: function (t) { return "The download button now reads: " + t + "."; }, dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
+          dl: "Download results (CSV)", dlPrep: "Preparing your file.", dlDone: "Your file has started downloading.",
           dlFail: "The download could not be completed. Please try again.", dlBig: "Too many provisions to download at once. Narrow your search, then try again.",
           dlTooBig: function (n, m) { return "Your search has " + n.toLocaleString("en-CA") + " provisions. You can download up to " + m.toLocaleString("en-CA") + " at a time. Narrow your search or add a filter, then try again."; },
           dlTier: { 2: "To keep this file within download limits, clauses of the same provision type on the same page of an agreement are combined in one cell.",
@@ -104,7 +104,7 @@
           showAll: function (n) { return "Tout afficher (" + n.toLocaleString("fr-CA") + ")"; }, fewer: "Afficher moins",
           open: "Ouvrir la convention collective", newTab: " (s’ouvre dans un nouvel onglet)", pages: "Pages de résultats",
           prev: "Précédent", next: "Suivant", pageOf: function (a, b) { return "Page " + a + " de " + b; },
-          dl: "Télécharger les résultats (CSV)", dlNow: function (t) { return "Le bouton de téléchargement indique maintenant : " + t + "."; }, dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
+          dl: "Télécharger les résultats (CSV)", dlPrep: "Préparation de votre fichier.", dlDone: "Le téléchargement de votre fichier a commencé.",
           dlFail: "Le téléchargement n’a pas pu être effectué. Veuillez réessayer.", dlBig: "Trop de dispositions à télécharger. Précisez votre recherche.",
           dlTooBig: function (n, m) { return "Votre recherche compte " + n.toLocaleString("fr-CA") + " dispositions. Vous pouvez en télécharger jusqu’à " + m.toLocaleString("fr-CA") + " à la fois. Précisez votre recherche ou ajoutez un filtre, puis réessayez."; },
           dlTier: { 2: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition sur une même page d’une convention sont regroupées dans une seule cellule.",
@@ -1450,7 +1450,7 @@
   // download button. When there are more, a click on that button opens the years; while they are open it stays where
   // it is, is named "Download all results", and the next click on it saves every file. "Show fewer years" and "Close" stand at the
   // end of the years. Close, Escape or a smaller result puts the years away.
-  var Y = { groups: [], files: [], open: false, shown: false, busy: false };
+  var Y = { groups: [], files: [], open: false, shown: false, shut: false, busy: false };
   function part2(n) { return (n < 10 ? "0" : "") + n; }
   function sizeText(b) {
     var m = b >= 1048576; b = b / (m ? 1048576 : 1024);
@@ -1516,46 +1516,40 @@
     if (on && R.panel) tell = setInterval(function () { var t = $("dlp"); if (!t.hidden && t.textContent) say(t.textContent); }, 20000);
     Y.busy = on; $("dla").setAttribute("aria-disabled", String(on)); paintButton();
   }
-  // the button beside the heading: while it only opens the years, a running download doesn't switch it off
+  // The button beside the heading downloads the one file, or shows the download section when there are more. While the
+  // section shows, the button is not there, but its place beside the heading stays empty
+  // so that nothing moves; on phones, where it has a line of its own, the section takes that line.
   function paintButton() {
-    var b = $("dlb"), big = !!(R.panel && R.grouped), opens = big && !Y.shown;
+    var b = $("dlb"), opens = !!(R.panel && R.grouped);
     b.setAttribute("aria-disabled", String(Y.busy && !opens));
     if (!R.panel) return;
-    b.hidden = !R.rows.length;
-    // both names lie on top of each other, so the button keeps its size and place when the name changes
-    if (!b.querySelector(".two")) {
-      b.textContent = ""; b.appendChild(el("span", "two")); b.firstChild.style.display = "inline-grid";   // styled here: a browser can hold an older style sheet for a while
-      [setting("downloadLabel", L.dl), L.dlAll].forEach(function (t) {
-        var x = el("span"); x.style.cssText = "grid-area:1/1;display:inline-flex;align-items:center;justify-content:center;gap:8px";
-        x.innerHTML = ICON.dl; x.appendChild(document.createTextNode(t)); b.firstChild.appendChild(x);
-      });
-    }
-    b.firstChild.children[0].style.visibility = Y.shown ? "hidden" : ""; b.firstChild.children[1].style.visibility = Y.shown ? "" : "hidden";
+    b.hidden = !R.rows.length; b.classList.toggle("gone", Y.shown);
     if (opens) { b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "dlx"); }
     else { b.removeAttribute("aria-expanded"); b.removeAttribute("aria-controls"); }
   }
-  // "Download your results" works like the Ontario Design System accordion: the heading holds a button that opens and
-  // closes what is below it, with "Open" or "Close" and an arrow at the right. A download goes on while it is closed.
-  function initHead() {
-    var h = $("dlh"), b = el("button"), st = el("style"); b.id = "dlt"; b.type = "button"; h.textContent = "";
+  // "Download by effective year" works like the Ontario Design System accordion: the heading holds a button that opens and
+  // closes the years, with "Open" or "Close" and an arrow at the right. A download goes on while they are closed.
+  function initYearsHead() {
+    var h = $("dlyh"), b = el("button"), st = el("style"); b.id = "dlt"; b.type = "button"; h.textContent = "";
+    // styled here: a browser can hold an older style sheet for a while
     st.textContent = "#dlt{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}" +
       "#dlt .go{display:inline-flex;align-items:center;gap:1px;flex:0 0 auto;font-family:'Open Sans',Arial,sans-serif;font-size:16px;font-weight:400;letter-spacing:0;color:var(--blue)}#dlt .go u{text-underline-offset:.12em}" +
       "#dlt .go svg{width:24px;height:24px}#dlt[aria-expanded=true] .go svg{transform:rotate(180deg)}#dlt:hover .go{color:var(--blue-dark)}#dlt:focus-visible{outline:4px solid var(--focus);outline-offset:2px}" +
-      "#dlx.shut>*:not(#dlh){display:none!important}#dlx.shut #dlh{margin:0 0 24px;padding:8px 0 12px;border-bottom:2px solid var(--line)}@media (pointer:coarse){#dlt{min-height:44px}}";
+      "#dlb.gone{visibility:hidden}body.narrow #dlb.gone{display:none}#dlx.shut #dlyp,#dlx.shut #dlyl,#dlx.shut .dlend{display:none!important}@media (pointer:coarse){#dlt{min-height:44px}}";
     document.head.appendChild(st);
-    b.appendChild(el("span", "", L.dlHead)); b.appendChild(el("span", "go")); h.appendChild(b);
-    b.setAttribute("aria-controls", "dlbox dlyl");
-    b.addEventListener("click", function () { showYearPanel(!Y.shown); });
+    b.appendChild(el("span", "", L.dlYears)); b.appendChild(el("span", "go")); h.appendChild(b);
+    b.setAttribute("aria-controls", "dlyl");
+    b.addEventListener("click", function () { openYears(Y.shut); });
   }
-  function paintHead() {
+  function paintYearsHead() {
     var b = $("dlt"), go = b.querySelector(".go");
-    $("dlx").classList.toggle("shut", !Y.shown); b.setAttribute("aria-expanded", String(Y.shown));
-    go.textContent = " "; go.appendChild(el("u", "", Y.shown ? L.dlClose : L.dlOpen)); go.insertAdjacentHTML("beforeend", ICON.chev);
+    $("dlx").classList.toggle("shut", Y.shut); b.setAttribute("aria-expanded", String(!Y.shut));
+    go.textContent = " "; go.appendChild(el("u", "", Y.shut ? L.dlOpen : L.dlClose)); go.insertAdjacentHTML("beforeend", ICON.chev);
   }
-  function showYearPanel(on) {
-    Y.shown = on; Y.seen = true; Y.at = Date.now(); $("dlx").hidden = false; paintHead(); paintButton(); fitPage();
-    $("dlt").focus();
-    say(L.dlNow(on ? L.dlAll : setting("downloadLabel", L.dl)));
+  function openYears(on) { Y.shut = !on; paintYearsHead(); fitPage(); $("dlt").focus(); }
+  function showSection() {
+    Y.shown = true; Y.shut = false; $("dlx").hidden = false; paintYearsHead(); paintButton(); fitPage();
+    $("dlh").focus();   // the button that was clicked is gone
   }
   function partLimit() { return parseInt(setting("downloadPartRows", "200000"), 10) || 200000; }
   function initYears(b) {
@@ -1570,18 +1564,18 @@
       });
     }
     if (R.panel) {
-      b.addEventListener("click", function () { if (!R.grouped) all(); else if (!Y.shown) showYearPanel(true); else if (Date.now() - Y.at > 700) all(); });   // a double click only opens the years
-      b = $("dla"); initHead();
+      b.addEventListener("click", function () { if (R.grouped) showSection(); else all(); });
+      b = $("dla"); b.hidden = false; $("dlh").tabIndex = -1; initYearsHead();
       $("dlmore").parentNode.insertBefore(el("div", "dlend"), $("dlmore")); $("dlx").querySelector(".dlend").style.cssText = "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;margin:12px 0 0"; $("dlmore").style.margin = "0"; $("dlc").style.cssText = "float:none;margin-left:auto"; $("dlx").querySelector(".dlend").appendChild($("dlmore")); $("dlx").querySelector(".dlend").appendChild($("dlc"));
       $("dlc").textContent = L.dlClose; $("dlc").hidden = false;
-      $("dlc").addEventListener("click", function () { showYearPanel(false); });
-      $("dlx").addEventListener("keydown", function (e) { if (e.key === "Escape" && Y.shown) showYearPanel(false); });
+      $("dlc").addEventListener("click", function () { openYears(false); });
+      $("dlx").addEventListener("keydown", function (e) { if (e.key === "Escape" && !Y.shut) openYears(false); });
     }
     b.textContent = ""; b.innerHTML = ICON.dl; b.appendChild(document.createTextNode(R.panel ? L.dlAll : setting("downloadLabel", L.dlAll)));
-    if (!R.panel) $("dlh").textContent = L.dlHead;
-    $("dli").textContent = L.dlIntro; $("dlyh").textContent = L.dlYears; $("dlyp").textContent = L.dlYearsHint;
+    $("dlh").textContent = L.dlHead; if (!R.panel) $("dlyh").textContent = L.dlYears;
+    $("dli").textContent = L.dlIntro; $("dlyp").textContent = L.dlYearsHint;
     var w = $("dlw"); w.appendChild(document.createTextNode(L.dlAllow[0])); w.appendChild(el("b", "", L.dlAllow[1])); w.appendChild(document.createTextNode(L.dlAllow[2]));
-    $("dlbox").insertBefore(b, w); if (!R.panel) $("dlbox").appendChild($("dlp"));   // panel: progress stays under the count, used by both buttons
+    $("dlbox").insertBefore(b, w); if (!R.panel) $("dlbox").appendChild($("dlp"));   // panel: progress stays under the count, for both buttons
     b.addEventListener("click", all);
     $("dlmore").addEventListener("click", function () { Y.open = !Y.open; showYears(); fitPage(); });
   }
@@ -1599,8 +1593,8 @@
     Y.files = Y.groups.reduce(function (t, g) { return t.concat(g.files); }, []);
     Y.total = Y.files.reduce(function (t, f) { return t + f.n; }, 0);
     R.grouped = Y.files.length > 0 && (!R.panel || Y.total > partLimit());
-    if (!R.grouped) Y.shown = Y.seen = false;
-    $("dlx").hidden = !R.grouped || (R.panel && !Y.seen); if (R.panel) paintHead(); $("dlm").textContent = "";
+    if (!R.grouped) Y.shown = false;
+    $("dlx").hidden = !R.grouped || (R.panel && !Y.shown); $("dlm").textContent = "";
     paintButton();
     var box = $("dlyl"); box.textContent = "";
     Y.groups.forEach(function (g) {
@@ -1719,7 +1713,7 @@
       return new Promise(function (ok) {
         (function look() {
           var t = Date.now(), w = t - from;
-          if ((t - used.act >= 700 || w > 8000) && (t - used.move >= 400 || w > 2500)) ok(); else setTimeout(look, 100);
+          if ((t - used.act >= 1500 || w > 15000) && (t - used.move >= 400 || w > 2500)) ok(); else setTimeout(look, 100);
         })();
       });
     }
@@ -1893,7 +1887,7 @@
     }).catch(function (e) {
       if (window.console) console.error(e);
       var m = e && e.changed ? L.dlChanged : e && e.rateLimited ? L.dlStopped(savedCount) : L.dlFail;
-      say(m); if (files && !$("dlx").hidden && (!R.panel || Y.shown)) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
+      say(m); if (files && !$("dlx").hidden) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
     }).then(function () {
       if (reader) reader.releaseAsync().catch(function () {});
       // (own filters: the slice filter stays, because clearing it late could undo the start of the next download)
