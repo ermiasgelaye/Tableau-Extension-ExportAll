@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batch download</title>
+<style>
+  @font-face { font-family: "Open Sans"; font-weight: 400; font-display: swap; src: url("../yearinput/open-sans-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-weight: 600; font-display: swap; src: url("../yearinput/open-sans-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Open Sans"; font-weight: 700; font-display: swap; src: url("../yearinput/open-sans-latin-700-normal.woff2") format("woff2"); }
+  /* Ontario Design System sizes and colours, as in the other extensions of this site */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: #1a1a1a; font: 16px/1.6 "Open Sans", Arial, sans-serif; }
+  body { padding: 0 4px; }
+  [hidden] { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  label { display: block; font-weight: 700; line-height: 24px; margin: 0 0 4px; }
+  .row { display: flex; gap: 12px; }
+  select { flex: 1 1 auto; min-width: 0; height: 48px; padding: 0 44px 0 12px; border: 2px solid #1a1a1a; border-radius: 4px; font: inherit; color: inherit; cursor: pointer; -webkit-appearance: none; appearance: none;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231a1a1a' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E") no-repeat right 12px center / 20px; }
+  .btn { flex: 0 0 auto; min-height: 48px; padding: 0 24px; border: 2px solid #0066cc; border-radius: 4px; background: #fff; color: #0066cc; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: #e0f0ff; color: #00478f; border-color: #00478f; }
+  .btn:active { background: #c2e0ff; color: #002142; border-color: #002142; }
+  .btn[aria-disabled=true] { cursor: progress; border-color: #4d4d4d; color: #4d4d4d; background: #f2f2f2; }
+  .lnk { flex: 0 0 auto; border: 0; background: none; padding: 0; color: #0066cc; font: inherit; text-decoration: underline; cursor: pointer; }
+  select:focus-visible, .btn:focus-visible, .lnk:focus-visible { outline: 4px solid transparent; box-shadow: 0 0 0 4px #009adb; }
+  .line { display: flex; gap: 12px; margin: 4px 0 0; font-size: 15px; line-height: 20px; color: #4d4d4d; }
+  .line.err { color: #cd0000; font-weight: 600; }
+  .bar { height: 6px; margin: 4px 0 0; border-radius: 3px; background: #ccc; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #0066cc; }
+  @media (max-width: 480px) { .row { flex-direction: column; gap: 8px; } select { flex: 0 0 48px; } }
+  @media (forced-colors: active) { select:focus-visible, .btn:focus-visible, .lnk:focus-visible { outline-color: Highlight; } .bar { border: 1px solid CanvasText; } .bar i { background: Highlight; } }
+</style>
+</head>
+<body>
+  <label for="what" id="lab"></label>
+  <div class="row">
+    <select id="what" aria-describedby="msg"></select>
+    <button type="button" class="btn" id="go"></button>
+  </div>
+  <div class="line" id="line"><span id="msg"></span><button type="button" class="lnk" id="stop" hidden></button></div>
+  <div class="bar" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="lab" hidden><i></i></div>
+  <span id="status" class="sr" role="status" aria-live="polite"></span>
+<script src="../filterselect/tableau.extensions.1.17.0.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
