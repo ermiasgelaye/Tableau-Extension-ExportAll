@@ -1575,13 +1575,13 @@
   function initProgress(b) {
     var st = el("style"), hold = el("span"), slot = el("div"), g = el("div"), row = el("div", "pr"), c = el("button", "lnk"), bar = el("div", "bar");
     st.textContent = ".dlhold{position:relative;flex:0 0 auto;display:inline-block}.dlhold.gone{visibility:hidden}body.narrow .dlhold.gone,.dlhold:has(>#dlb[hidden]){display:none}" +
-      "#dlx{padding-top:8px}#dlslot{align-self:stretch;min-height:44px}body.narrow #dlslot{min-height:52px}#dlx .dlbox{padding-bottom:16px}" +
+      "#dlx{padding-top:8px}#dlslot{align-self:stretch;display:grid;min-height:44px}#dlslot>*{grid-area:1/1;min-width:0}#dlx .dlbox{padding-bottom:16px}" +
       "#dlg .pr{display:flex;align-items:center;gap:0 8px;min-height:26px;font-size:16px;line-height:25.6px}#dlg b{font-weight:700}#dlgt:focus{outline:none}#dlg button{margin-left:auto}#dlg.err b{color:var(--err)}" +
       "#dlg .ring{flex:0 0 auto;width:24px;height:24px;overflow:visible;animation:dlring 1.5s linear infinite}#dlg .ring circle{stroke:#4d4d4d;stroke-dasharray:80,200;stroke-linecap:round}" +
       "#dlg .tick{flex:0 0 auto;width:24px;height:24px}#dlg .bar{height:8px;margin:10px 0 0;border-radius:4px;background:#ccc;overflow:hidden}#dlg .bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s}" +
       "#dlg [hidden]{display:none!important}.dlhold #dlg{position:absolute;left:0;top:0;right:0;height:100%;display:flex;flex-direction:column;justify-content:center}.dlhold #dlg[hidden]{display:none}" +
       ".dlhold #dlg .pr{white-space:nowrap}.dlhold #dlg .bar{margin:6px 0 0}.dlhold #dlg .ring,.dlhold #dlg .m{display:none}" +
-      "@media (max-width:340px){#dlg .ring{display:none}body.narrow #dlslot{min-height:78px}}@keyframes dlring{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#dlg .bar i{transition:none}#dlg .ring{animation-duration:6s}}@media (pointer:coarse){#dlg button{min-height:44px;margin:-9px 0 -9px auto}}";
+      "@media (max-width:340px){#dlg .ring{display:none}}@keyframes dlring{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#dlg .bar i{transition:none}#dlg .ring{animation-duration:6s}}@media (pointer:coarse){#dlg button{min-height:44px;margin:-9px 0 -9px auto}}";
     document.head.appendChild(st);
     hold.className = "dlhold"; b.parentNode.insertBefore(hold, b); hold.appendChild(b);
     slot.id = "dlslot"; g.id = "dlg"; g.hidden = true; c.id = "dlstop"; c.type = "button";
@@ -1596,7 +1596,7 @@
   function progress(s) {
     var g = $("dlg"), inside = g.contains(document.activeElement), from = document.activeElement === $("dlb"), big = Y.shown;
     clearTimeout(Y.gone);
-    Y.prog = s; g.hidden = !s; $("dlw").hidden = !!s;
+    Y.prog = s; g.hidden = !s; $("dlw").style.visibility = s ? "hidden" : "";   // it keeps its height: note and progress share one space
     var home = big ? $("dlslot") : $("dlb").parentNode;
     if (g.parentNode !== home) home.insertBefore(g, big ? $("dlw") : null);
     if (s) {
