@@ -177,7 +177,34 @@
     ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, note("act"), { passive: true, capture: true }); });
     window.addEventListener("mousemove", note("move"), { passive: true, capture: true });
   }
-  function param(name) { return dash.findParameterAsync(name).catch(function () { return null; }); }
+  // All parameters in one request. Everything asked for in the same moment shares it; later calls read again.
+  var asking = null;
+  function allParams() {
+    if (!asking) asking = Promise.resolve().then(function () { asking = null; return dash.getParametersAsync(); });
+    return asking;
+  }
+  function param(name) {
+    if (!dash.getParametersAsync) return dash.findParameterAsync(name).catch(function () { return null; });
+    return allParams().then(function (ps) { return ps.filter(function (p) { return p.name === name; })[0] || null; }).catch(function () { return null; });
+  }
+  // Tableau answers extension requests one at a time, about 60 to 100 ms each, for all panels together. On the Provision
+  // library the results are what people wait for, so the other panels hold their first requests until the results panel says
+  // it has its own answers, or for 2.5 seconds at most. Other reports have no "Provisions data" sheet: nothing waits there.
+  function afterResults() {
+    var sheets = tableau.extensions.dashboardContent.dashboard.worksheets;
+    if (!window.BroadcastChannel || !sheets.some(function (w) { return w.name === "Provisions data"; })) return Promise.resolve();
+    return new Promise(function (ok) {
+      var ch = new BroadcastChannel("provision-report-first"), t = setTimeout(go, 2500);
+      function go() { clearTimeout(t); ch.close(); ok(); }
+      ch.onmessage = go;
+    });
+  }
+  // The results panel's side of afterResults(). Said a few times, for a panel that opens late.
+  function resultsRead() {
+    if (R.said || !window.BroadcastChannel) return; R.said = true;
+    var ch = new BroadcastChannel("provision-report-first");
+    [0, 300, 700, 1500, 3000].forEach(function (ms) { setTimeout(function () { ch.postMessage("read"); if (ms === 3000) ch.close(); }, ms); });
+  }
   function pval(p) { return p ? String(p.currentValue.value == null ? "" : p.currentValue.value) : ""; }
   function onParams(names, fn) {
     names.forEach(function (n) { param(n).then(function (p) { if (p) p.addEventListener(E.ParameterChanged, fn); }); });
@@ -240,7 +267,7 @@
     if (noSec) $("sct").closest(".sec").hidden = true;
     if (drop) paintInd = indDropdown();
 
-    var pairs = [], params = {}, open = false, doms = null, busy = false;
+    var pairs = [], params = {}, open = false, doms = null, busy = false, filled = false;   // filled: the boxes show what Tableau has
     function opt(sel, values, cur) {
       sel.textContent = "";
       var o = el("option", "", L.select); o.value = ""; sel.appendChild(o);
@@ -330,7 +357,8 @@
           return doms;
         });
         return dp.then(function (dm) {
-          if (auto && (dirty || busy)) return;   // a newer change made here is on its way: keep what the person chose
+          var early = !filled; filled = true;   // something typed before the first answer stays, and is sent after it
+          if (!early && auto && (dirty || busy)) return;   // a newer change made here is on its way: keep what the person chose
           var cat = applied(fs, F.cat)[0] || "", sub = applied(fs, F.sub)[0] || "";
           was = {}; [F.cat, F.sub, F.ind, F.sec].forEach(function (f) { was[f] = applied(fs, f).slice().sort().join("\u0001"); });
           same($("cat"), dm.cats, cat); same($("sub"), subsFor(cat), sub);
@@ -339,9 +367,10 @@
           moreBtn();
           if (!auto || $("sct").children.length !== dm.sec.length || picked($("sct")).sort().join("\u0001") !== was[F.sec]) checks($("sct"), "s", dm.sec, applied(fs, F.sec));
           function bad(b) { return auto && b.getAttribute("aria-invalid") === "true"; }   // leave a mistake on screen to be fixed
-          if (document.activeElement !== $("rid") && !bad($("rid"))) $("rid").value = pval(params.rid);
+          function typed(b) { return early && b.value.trim() !== ""; }
+          if (document.activeElement !== $("rid") && !bad($("rid")) && !typed($("rid"))) $("rid").value = pval(params.rid);
           [["ef", 0], ["et", 1], ["xf", 0], ["xt", 1]].forEach(function (k) {
-            var p = params[k[0]], box = $(k[0]); if (!p || document.activeElement === box || bad(box)) return;
+            var p = params[k[0]], box = $(k[0]); if (!p || (document.activeElement === box && !early) || bad(box) || typed(box)) return;
             var v = Number(pval(p)); box.value = v === bounds(p)[k[1]] ? "" : String(v);
           });
         });
@@ -387,9 +416,11 @@
       });
       return Promise.all(jobs).then(function () { busy = false; }, function () { busy = false; });
     }
+    var opened = Date.now();
     // autoApply: send what is valid, show a message for what is not, and never move the person's focus
     function run() {
       wait = null;
+      if (!filled && Date.now() - opened < 15000) { wait = setTimeout(run, 200); return; }   // the other boxes are not known yet
       if (busy) { again = true; return; }
       var v = {}, y = yearVals(), rid = $("rid").value.trim(), ok = !rid || /^\d+$/.test(rid);
       $("eyr").textContent = y.bad ? y.bad.msg : ""; if (!y.bad) v = y.v;
@@ -426,8 +457,10 @@
     var t = null;
     function soon() { if (busy) return; clearTimeout(t); t = setTimeout(function () { read().catch(function () {}); }, 300); }
     S.addEventListener(E.FilterChanged, soon);
-    onParams(Object.keys(P).map(function (k) { return P[k]; }), soon);
-    read().catch(function () {});
+    afterResults().then(function () {
+      onParams(Object.keys(P).map(function (k) { return P[k]; }), soon);
+      read().catch(function () {});
+    });
   }
 
   // ======================================================== mode "search"
@@ -486,17 +519,22 @@
     }
     $("search").hidden = false;
     if (filterBoxes && setting("boxAt", "")) placeBoxes(setting("boxAt", ""));
-    var ps = [];
+    var ps = [], filled = false;
     function read() {
+      var early = !filled; filled = true;   // something typed before the first answer stays
       boxes.forEach(function (b, i) {
         if (picks[i]) picks[i].set(pval(ps[i]));
-        else if (document.activeElement !== b) b.value = pval(ps[i]);
+        else if (document.activeElement !== b && !(early && b.value)) b.value = pval(ps[i]);
       });
     }
     if (multi) [1, 2].forEach(function (i) { picks[i] = picker(boxes[i], i === 2); });
-    Promise.all(names.map(param)).then(function (r) { ps = r; read(); });
-    onParams(names, function () { Promise.all(names.map(param)).then(function (r) { ps = r; read(); }); });
+    var held = afterResults();
+    function readParams() { return Promise.all(names.map(param)).then(function (r) { ps = r; read(); }); }
+    var known = held.then(function () { onParams(names, readParams); return readParams(); });
     function apply(vals) {
+      return known.then(function () { return send(vals); });
+    }
+    function send(vals) {
       return Promise.all(ps.map(function (p, i) {
         if (!p || pval(p) === vals[i]) return null;
         return p.changeValueAsync(vals[i]).catch(function () {});
@@ -517,7 +555,7 @@
       boxes.forEach(function (b, i) { if (picks[i]) picks[i].clear(); else b.value = ""; });
       Promise.all([apply(["", "", ""]), clearBoxes()]).then(function () { boxes[0].focus(); });
     });
-    if (setting("suggest", "1") !== "0") suggestions(multi ? boxes.slice(0, 1) : boxes);
+    if (setting("suggest", "1") !== "0") suggestions(multi ? boxes.slice(0, 1) : boxes, held);
   }
 
   // ---------- Employer and Trade union as multi-select dropdowns with search (setting multi = "1")
@@ -760,7 +798,7 @@
   // names on the Agreements data sheet (one row per agreement, the same query the results use), read once and
   // topped up after the results change, so the lists only grow. A suggestion is shown only if it contains
   // what was typed, the same test (CONTAINS) the dashboard uses, so picking one always finds agreements.
-  function suggestions(boxes) {
+  function suggestions(boxes, held) {   // held: when it may ask Tableau for the list
     var MAX = parseInt(setting("suggestMax", "8"), 10) || 8, MIN = parseInt(setting("suggestMin", "1"), 10) || 1;
     var S = sheetNamed(setting("agreementsSheet", "Agreements data"));
     var lists = [[], [], []], seen = [{}, {}, {}], stale = true, reading = null;
@@ -774,7 +812,7 @@
       if (!S) return;
       var tf = setting("typeField", "Provision type"), hit = kept("types:" + tf);
       if (hit) { hit.forEach(function (v) { add(0, v); }); return; }   // the filter panel already read this list
-      S.getFiltersAsync().then(function (fs) {
+      held.then(function () { return S.getFiltersAsync(); }).then(function (fs) {
         var f = fs.filter(function (x) { return x.fieldName === tf; })[0];
         return f ? f.getDomainAsync(tableau.FilterDomainType.Database) : null;
       }).then(function (d) {
@@ -960,19 +998,20 @@
     if (R.steady) { $("res").classList.add("steady"); R.agreeSheet.addEventListener(E.FilterChanged, asked); }
     if (E.SummaryDataChanged) R.agreeSheet.addEventListener(E.SummaryDataChanged, soon);
     else R.agreeSheet.addEventListener(E.FilterChanged, soon);
-    (dash.getParametersAsync ? dash.getParametersAsync() : Promise.resolve([])).then(function (ps) {
+    function listen() { (dash.getParametersAsync ? allParams() : Promise.resolve([])).then(function (ps) {
       var gate = setting("downloadParam", "Download active");   // the download's own switch: not a search change
       ps.forEach(function (p) {
         if (p.name === gate || own.indexOf(p.name) >= 0) return;
         p.addEventListener(E.ParameterChanged, R.steady ? asked : soon);
       });
-    });
+    }); }
     var by = setting("downloadByYear", "0");
     R.byYear = (by === "1" || by === "panel") && !!R.dlSheet;
     R.panel = R.byYear && by === "panel";
     if (R.byYear) initYears(b); else b.addEventListener("click", function () { download(); });
     initSort();
-    if (R.steady) loadSteady(); else load();
+    // the results first; a parameter can only change once the other panels, which wait for them too, have been filled in
+    (R.steady ? loadSteady() : load()).then(function () { resultsRead(); listen(); });
   }
   function skeleton() {
     var list = $("list"); list.textContent = ""; $("pg").hidden = true; list.setAttribute("aria-busy", "true");
@@ -1564,9 +1603,9 @@
     "#dlx #dlh,#dlt{font-family:var(--raleway);font-weight:700;font-size:24px;line-height:36px;letter-spacing:.5px}#dlx #dlh{margin:0 0 12px}body.narrow #dlx #dlh,body.narrow #dlt{font-size:20px;line-height:30px;letter-spacing:.48px}" +
     "#dlx .dlbox{border:0;margin:0 0 24px;padding:0 0 0 16px}body.narrow #dlx .dlbox{padding:0}#dlx>.hr{display:none}" +
     // progress of a download: a short text, "Cancel download" as a link, and a bar (ODS has none: ours, in its colours and spacing)
-    "#dlslot{align-self:stretch;display:grid;min-height:48px}body.narrow #dlslot{min-height:96px}#dlslot>*{grid-area:1/1;min-width:0}#dlg{max-width:560px}#dlone>#dlg{margin:0 0 24px;min-height:44px}#dlg.al{max-width:none}#dlg [hidden]{display:none!important}" +
-    "#dlg .pr{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:26px;font-size:16px;line-height:25.6px}#dlg b{font-weight:700;font-variant-numeric:tabular-nums}#dlg .m{margin-left:-4px}#dlg .tick{flex:0 0 auto;width:24px;height:24px}" +
-    "#dlstop{margin-left:auto;line-height:25.6px}body.narrow #dlstop{margin-left:0}body.narrow #dlone>#dlg{min-height:96px}#dlg .bar{height:8px;margin:8px 0 0;border-radius:4px;background:#ccc;overflow:hidden}#dlg .bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s}" +
+    "#dlslot{align-self:stretch;display:grid;min-height:48px}body.narrow #dlslot{min-height:96px}#dlslot>*{grid-area:1/1;min-width:0}#dlg{width:max-content;min-width:min(480px,100%);max-width:100%;box-sizing:border-box}body.narrow #dlg{width:auto}#dlone>#dlg{margin:0 0 24px;min-height:44px}#dlg.al{width:auto}#dlg [hidden]{display:none!important}" +
+    "#dlg .pr{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:26px;font-size:16px;line-height:25.6px}body:not(.narrow) #dlg .pr{flex-wrap:nowrap}#dlg b{font-weight:700;font-variant-numeric:tabular-nums}#dlg .m{margin-left:-4px}#dlg .tick{flex:0 0 auto;width:24px;height:24px}" +
+    "#dlstop{flex:0 0 auto;white-space:nowrap;margin-left:auto;line-height:25.6px}body.narrow #dlstop{margin-left:0}body:not(.narrow) #dlg.live #dlgt{margin-right:16px}body.narrow #dlone>#dlg{min-height:96px}#dlg .bar{height:8px;margin:8px 0 0;border-radius:4px;background:#ccc;overflow:hidden}#dlg .bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s}" +
     "@media (prefers-reduced-motion:reduce){#dlg .bar i{transition:none}}@media (pointer:coarse){#dlstop{min-height:44px;margin-top:-9px;margin-bottom:-9px}body.narrow #dlstop{margin:0}body.narrow #dlslot,body.narrow #dlone>#dlg{min-height:112px}}" +
     // page alert
     "#dlal{border-left:4px solid;padding:24px;margin:8px 0}#dlal.error{border-color:#cd0000;background:#fceff0}#dlal.informational{border-color:#1080a6;background:#e2f0f4}#dlal .ah{display:flex}#dlal .ah svg{flex:0 0 auto;width:36px;height:36px;margin-right:15.2px}" +
@@ -1617,9 +1656,6 @@
     slot.appendChild(g); slot.appendChild($("dlw")); $("dlbox").insertBefore(slot, $("dlm"));
     c.addEventListener("click", function () { cancel(); });
   }
-  // A quick download just saves: the progress shows only once a download has run for downloadShowAfterMs
-  // (2 s), and once shown it stays at least downloadMinShowMs (1.5 s), so it never flashes on and off.
-  // A finished download that never showed progress says nothing on the page; errors and a cancel still show.
   function progress(s) {
     var g = $("dlg"), inside = g.contains(document.activeElement), big = Y.shown, before = Y.home, now = Date.now(), live = !!(s && s.live);
     clearTimeout(Y.gone); clearTimeout(Y.late); Y.prog = s;
@@ -1631,7 +1667,7 @@
     g.hidden = !s; $("dlw").style.visibility = s ? "hidden" : "";   // it keeps its height: note and progress share one space
     var home = $(big ? "dlslot" : "dlone"), al = $("dlal"), row = g.firstChild, bar = row.nextSibling;
     if (g.parentNode !== home) home.insertBefore(g, big ? $("dlw") : null);
-    g.classList.toggle("al", !!(s && s.alert)); bar.hidden = !s || !live;
+    g.classList.toggle("live", live); g.classList.toggle("al", !!(s && s.alert)); bar.hidden = !s || !live;
     row.hidden = !s || !!s.alert; al.hidden = !s || !s.alert;
     if (s && s.alert) {
       al.className = s.alert; al.innerHTML = '<div class="ah">' + ICON[s.alert] + "</div>";
@@ -1878,8 +1914,8 @@
     }
     function narrow(ids) {
       if (!sliced) return Promise.resolve();
-      // (the first slice doesn't wait for quiet: the last thing somebody did was to ask for it)
-      return calm().then(slices ? quiet : null).then(function () { return retry(function () { return R.dlSheet.applyFilterAsync(idField, ids, tableau.FilterUpdateType.Replace); }); });
+      // the first slice starts right after the click, without waiting for a quiet moment
+      return calm().then(function () { return slices ? quiet() : null; }).then(function () { return retry(function () { return R.dlSheet.applyFilterAsync(idField, ids, tableau.FilterUpdateType.Replace); }); });
     }
     // own filters: whoever uses the page goes first; the download asks Tableau for more once their results are in
     function calm() {
@@ -1900,12 +1936,14 @@
     }
     function setOwn() {
       if (!own) return Promise.resolve();
-      return OWN.reduce(function (before, name, i) {
-        return before.then(function () { return param(setting(["downloadCatParam", "downloadSubParam", "downloadProvParam"][i], name)); }).then(function (p) {
-          if (!p) throw new Error("Missing parameter: " + name);
-          return pval(p) === own[i] ? null : retry(function () { return p.changeValueAsync(own[i]); });
-        });
-      }, Promise.resolve());
+      return Promise.all(OWN.map(function (name, i) { return param(setting(["downloadCatParam", "downloadSubParam", "downloadProvParam"][i], name)); })).then(function (ps) {
+        return ps.reduce(function (before, p, i) {
+          return before.then(function () {
+            if (!p) throw new Error("Missing parameter: " + OWN[i]);
+            return pval(p) === own[i] ? null : retry(function () { return p.changeValueAsync(own[i]); });
+          });
+        }, Promise.resolve());
+      });
     }
     var firstIds = nextBatch();
     if (files) { $("dlm").textContent = ""; if (!own) files.forEach(function (f) { paintFile(f, 0); }); } else clearParts();
