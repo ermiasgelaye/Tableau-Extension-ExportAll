@@ -421,6 +421,9 @@
     if (g === 1) watchPagination(d);
     setup = !fieldName && authoring();
     if (setup) throw new Error("not set up");
+    return afterResults().then(function () { return connect(d, cached, g); });
+  }
+  function connect(d, cached, g) {
     if (mode === "param") {
       return d.findParameterAsync(fieldName).then(function (p) {
         if (!p) throw new Error("no param");
@@ -485,6 +488,18 @@
       function prefetch() { if (g !== gen) return; if (!domain) loadDomain().catch(function () {}); else if (domainWait && stale && !isOpen) refreshDomain().catch(function () {}); }
       box.addEventListener("pointerenter", prefetch); box.addEventListener("focus", prefetch);
       if (!cached) setTimeout(prefetch, 1500 + ((isFinite(myId) ? myId : 0) % 12) * 250);
+    });
+  }
+  // Tableau answers extension requests one at a time, about 60 to 100 ms each, for all panels together. On the Provision
+  // library the results are what people wait for, so the other panels hold their first requests until the results panel says
+  // it has its own answers, or for 2.5 seconds at most. Other reports have no "Provisions data" sheet: nothing waits there.
+  function afterResults() {
+    var sheets = tableau.extensions.dashboardContent.dashboard.worksheets;
+    if (!window.BroadcastChannel || !sheets.some(function (w) { return w.name === "Provisions data"; })) return Promise.resolve();
+    return new Promise(function (ok) {
+      var ch = new BroadcastChannel("provision-report-first"), t = setTimeout(go, 2500);
+      function go() { clearTimeout(t); ch.close(); ok(); }
+      ch.onmessage = go;
     });
   }
   function start() {

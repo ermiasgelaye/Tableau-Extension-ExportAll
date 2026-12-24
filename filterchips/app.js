@@ -80,6 +80,28 @@
     return [{ text: d.label + L.sep + p.currentValue.formattedValue, clear: clear, all: clear, def: d }];
   }
   var watched = [];
+  // Tableau answers extension requests one at a time, about 60 to 100 ms each, for all panels together. On the Provision
+  // library the results are what people wait for, so the other panels hold their first requests until the results panel says
+  // it has its own answers, or for 2.5 seconds at most. Other reports have no "Provisions data" sheet: nothing waits there.
+  function afterResults() {
+    var sheets = tableau.extensions.dashboardContent.dashboard.worksheets;
+    if (!window.BroadcastChannel || !sheets.some(function (w) { return w.name === "Provisions data"; })) return Promise.resolve();
+    return new Promise(function (ok) {
+      var ch = new BroadcastChannel("provision-report-first"), t = setTimeout(go, 2500);
+      function go() { clearTimeout(t); ch.close(); ok(); }
+      ch.onmessage = go;
+    });
+  }
+  // The filters of a sheet, read once for everything asked for in the same moment
+  var reading = [];
+  function filtersOf(ws) {
+    var r = reading.filter(function (x) { return x.ws === ws; })[0];
+    if (!r) {
+      r = { ws: ws }; reading.push(r);
+      r.p = Promise.resolve().then(function () { reading.splice(reading.indexOf(r), 1); return ws.getFiltersAsync(); });
+    }
+    return r.p;
+  }
   function findSheet(d) {
     if (d.ws) return Promise.resolve(d.ws);
     var sheets = dash.worksheets, own = sheets.filter(function (w) { return d.sheet && w.name === d.sheet; })[0];
@@ -87,9 +109,9 @@
     function next() {
       if (i >= order.length) return null;
       var ws = order[i++];
-      return ws.getFiltersAsync().then(function (fs) {
+      return filtersOf(ws).then(function (fs) {
         if (fs.some(function (x) { return x.fieldName === d.field; })) {
-          d.ws = ws;
+          d.ws = ws; d.fs = fs;
           var rf = fs.filter(function (x) { return x.fieldName === d.field && x.filterType === "range"; })[0];
           if (watched.indexOf(ws) < 0) {   // one listener per sheet
             watched.push(ws);
@@ -142,6 +164,13 @@
     defs.forEach(function (d) { if (d.type === "years") names.push(d.from, d.to); else if (d.type === "param") names.push(d.param); });
     return Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); }));
   }
+  function chipsFrom(P, fsOf) {
+    var out = [];
+    defs.forEach(function (d) {
+      try { out = out.concat(d.type === "years" ? readYears(d, P) : d.type === "param" ? readParam(d, P) : readFilter(d, fsOf(d))); } catch (e) {}
+    });
+    return out;
+  }
   function readAll() {
     var sheets = [];
     defs.forEach(function (d) { if (d.type === "filter" && d.ws && sheets.indexOf(d.ws) < 0) sheets.push(d.ws); });
@@ -149,14 +178,7 @@
       return ws.getFiltersAsync().catch(function () { return []; });
     }))).then(function (res) {
       var P = {}; (res[0] || []).forEach(function (p) { if (p) P[p.name] = p; });
-      var out = [];
-      defs.forEach(function (d) {
-        try {
-          out = out.concat(d.type === "years" ? readYears(d, P) : d.type === "param" ? readParam(d, P)
-                           : readFilter(d, res[1 + sheets.indexOf(d.ws)]));
-        } catch (e) {}
-      });
-      return out;
+      return chipsFrom(P, function (d) { return res[1 + sheets.indexOf(d.ws)]; });
     });
   }
 
@@ -205,7 +227,8 @@
     busy = true;
     readAll().then(draw).catch(function () {}).then(function () { busy = false; if (again) { again = false; refresh(); } });
   }
-  function soon() { clearTimeout(timer); timer = setTimeout(refresh, 200); }
+  var changes = 0;   // counts what the listeners reported
+  function soon() { changes++; clearTimeout(timer); timer = setTimeout(refresh, 200); }
 
   // ---------- act
   // The chip goes at once (the report then takes its time to update); the row is read again afterwards.
@@ -478,18 +501,21 @@
     // filter chips need the sheet's filters, which Tableau only answers once that sheet's query has finished, so
     // they are added when it is ready. They come last in the settings, so the chips already shown don't move.
     var pdefs = defs.filter(function (d) { return d.type !== "filter"; });
-    var found = Promise.all(names.map(function (n) { return dash.findParameterAsync(n).catch(function () { return null; }); }))
-      .then(function (ps) { ps.forEach(function (p) { if (p) on(p, tableau.TableauEventType.ParameterChanged, soon); }); });
-    var first = found.then(function () { return params(); }).then(function (res) {
-      var P = {}; (res || []).forEach(function (p) { if (p) P[p.name] = p; });
+    var P = {}, full = false, held = afterResults();
+    var first = held.then(params).then(function (res) {
+      (res || []).forEach(function (p) {
+        if (!p) return;
+        P[p.name] = p; if (names.indexOf(p.name) >= 0) on(p, tableau.TableauEventType.ParameterChanged, soon);
+      });
       var out = [];
       pdefs.forEach(function (d) { try { out = out.concat(d.type === "years" ? readYears(d, P) : readParam(d, P)); } catch (e) {} });
       if (!full) draw(out);
     }).catch(function () {});
-    var full = false;
-    return Promise.all([found].concat(fdefs.map(function (d) { return findSheet(d).catch(function () { return null; }); })))
-      .then(function () { return readAll(); })
-      .then(function (c) { full = true; return first.then(function () { draw(c); if (ods) learnHome(); }); });
+    // what was just read is what is drawn; a change meanwhile comes in through the listeners and reads again
+    var stamp = changes;
+    return held.then(function () { return Promise.all([first].concat(fdefs.map(function (d) { return findSheet(d).catch(function () { return null; }); }))); })
+      .then(function () { full = true; return stamp === changes ? chipsFrom(P, function (d) { return d.fs; }) : readAll(); })
+      .then(function (c) { draw(c); if (ods) learnHome(); });
   }).catch(function () { wrap.classList.add("shown"); }); }
   tableau.extensions.initializeAsync({ configure: configure }).then(begin, function () { wrap.classList.add("shown"); });
 })();
