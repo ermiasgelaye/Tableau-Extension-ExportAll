@@ -55,6 +55,7 @@
           dlMulti: "Your browser may ask you to allow multiple downloads. Allow them to download all files, or use the links below.",
           dlPartsDone: function (n) { return n.toLocaleString("en-CA") + " file(s) saved so far."; },
           dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
+          dlBusy: "Waiting for Tableau. Your download continues by itself.", dlPick: "Your results changed. Choose a file to download.", dlAgain: "Your results changed. The download is starting again.",
           dlStopped: function (n) { return "The download stopped because Tableau is limiting requests. " + (n ? n.toLocaleString("en-CA") + " file(s) were saved. " : "") + "Please wait a few minutes, then try again."; },
           many: "Multiple", autoHint: "Results update each time you change a filter.",
           dlHead: "Download your results", dlOpen: "Open", dlClose: "Close", dlIntro: "Download all matching provisions or select specific files by effective year.",
@@ -114,6 +115,7 @@
           dlMulti: "Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Autorisez-les pour télécharger tous les fichiers, ou utilisez les liens ci-dessous.",
           dlPartsDone: function (n) { return n.toLocaleString("fr-CA") + " fichier(s) enregistré(s) jusqu’ici."; },
           dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
+          dlBusy: "En attente de Tableau. Le téléchargement continue tout seul.", dlPick: "Vos résultats ont changé. Choisissez un fichier.", dlAgain: "Vos résultats ont changé. Le téléchargement recommence.",
           dlStopped: function (n) { return "Le téléchargement s’est arrêté, car Tableau limite les requêtes. " + (n ? n.toLocaleString("fr-CA") + " fichier(s) ont été enregistrés. " : "") + "Attendez quelques minutes, puis réessayez."; },
           many: "Plusieurs", autoHint: "Les résultats sont mis à jour chaque fois que vous modifiez un filtre.",
           dlHead: "Télécharger vos résultats", dlOpen: "Ouvrir", dlClose: "Fermer", dlIntro: "Téléchargez toutes les dispositions correspondantes ou choisissez des fichiers par année d’entrée en vigueur.",
@@ -1208,6 +1210,7 @@
         if (R.byYear) drawYears();
         heading(got.length);
         if (got.length) showPage(view, 1); else noResults();
+        if (R.panel) newResults();
         prime();
       });
     }).catch(function (e) {
@@ -1495,14 +1498,25 @@
   // start(make): waits for the results on screen to be complete, then downloads the files make() returns
   function start(make, tries) {
     if (setting("downloadOwnFilters", "0") !== "1") { settled().then(function () { var job = make(); if (job) download(job); }); return; }
-    if (!tries) { setBusyDl(true); $("dlp").textContent = L.dlPrep; $("dlp").hidden = false; say(L.dlPrep); }
-    var epoch;
+    var epoch, run;
+    if (!tries) {
+      clearTimeout(Y.timer); Y.again = Y.note = false;
+      run = Y.run = { sig: R.sig }; run.end = new Promise(function (ok) { run.over = ok; });
+      setBusyDl(true); $("dlp").textContent = L.dlPrep; $("dlp").hidden = false; say(L.dlPrep);
+    }
+    run = Y.run;
     function stop() { $("dlp").hidden = true; $("dlp").textContent = ""; setBusyDl(false); }
-    settled().then(function () { epoch = R.epoch; return searchState(); }).then(function (q) {
+    function gone() { if (run.stop) run.over(); return run.stop; }   // stopped by newResults(), which has tidied up
+    Promise.resolve(Y.old).then(settled).then(function () { epoch = R.epoch; return gone() ? null : searchState(); }).then(function (q) {
+      if (gone()) return;
       if ((R.pending || R.epoch !== epoch) && (tries || 0) < 20) { start(make, (tries || 0) + 1); return; }
       var job = make(); stop();
-      if (job) { job.search = q; download(job); }
-    }).catch(function (e) { if (window.console) console.error(e); stop(); say(L.dlFail); $("cnt").textContent = L.showing(R.rows.length) + " " + L.dlFail; });
+      if (job) { job.search = run.search = q; run.sig = R.sig; job.run = run; download(job); } else { Y.run = null; run.over(); }
+    }).catch(function (e) {
+      if (window.console) console.error(e);
+      if (gone()) return;
+      Y.run = null; run.over(); stop(); say(L.dlFail); $("cnt").textContent = L.showing(R.rows.length) + " " + L.dlFail;
+    });
   }
   // a click while new results are still loading waits for them, so a file never mixes two searches
   function settled() {
@@ -1547,9 +1561,43 @@
     go.textContent = " "; go.appendChild(el("u", "", Y.shut ? L.dlOpen : L.dlClose)); go.insertAdjacentHTML("beforeend", ICON.chev);
   }
   function openYears(on) { Y.shut = !on; paintYearsHead(); fitPage(); $("dlt").focus(); }
-  function showSection() {
+  function showSection(byItself) {
     Y.shown = true; Y.shut = false; $("dlx").hidden = false; paintYearsHead(); paintButton(); fitPage();
-    $("dlh").focus();   // the button that was clicked is gone
+    if (!byItself) $("dlh").focus();   // the button that was clicked is gone
+  }
+  // New results while a download runs (own filters): the download stops and its unfinished file is dropped; files already
+  // saved stay. If the new results fit in one file, that file starts by itself once the filters have been left alone for a
+  // moment. If not, the years of the new results show and nothing starts without a click.
+  // Y.run is the download that runs, from the click on. Y.old settles when the stopped one has let go of the sheet.
+  function newResults() {
+    var run = Y.run;
+    if (Y.note) { Y.note = false; $("dlp").hidden = true; $("dlp").textContent = ""; }
+    if (run && run.sig === R.sig) {
+      // the same agreements and counts: only a different search or category makes it another file
+      if (!run.search) return;
+      Y.check = true;
+      searchState().then(function (q) { return q.join("\u0001") === run.search.join("\u0001"); }, function () { return false; }).then(function (alike) {
+        Y.check = false;
+        if (!alike && Y.run === run) { stopRun(run); restart(); }
+      });
+      return;
+    }
+    if (run) stopRun(run);
+    if (run || Y.again) restart();
+  }
+  function stopRun(run) { run.stop = true; Y.old = run.end; Y.run = null; $("dlp").hidden = true; $("dlp").textContent = ""; setBusyDl(false); }
+  function restart() {
+    function line(text, words) { Y.note = true; $("dlp").textContent = text; $("dlp").hidden = false; say(L.showing(R.rows.length) + " " + words); }
+    var quietFor = parseInt(setting("downloadRestartAfter", "1500"), 10) || 1500;
+    Y.again = true; clearTimeout(Y.timer);
+    if (R.grouped) { showSection(true); line(L.dlPick, L.dlPick); }
+    else if (R.rows.length) line(L.dlPrep, L.dlAgain);
+    // more changes on their way: newResults() comes back here with them
+    Y.timer = setTimeout(function look() {
+      if (R.pending) { Y.timer = setTimeout(look, 300); return; }
+      Y.again = false;
+      if (!R.grouped && R.rows.length && R.sig != null) Y.all();
+    }, quietFor);
   }
   function partLimit() { return parseInt(setting("downloadPartRows", "200000"), 10) || 200000; }
   function initYears(b) {
@@ -1563,6 +1611,7 @@
         return left.length ? { files: left } : null;
       });
     }
+    Y.all = all;
     if (R.panel) {
       b.addEventListener("click", function () { if (R.grouped) showSection(); else all(); });
       b = $("dla"); b.hidden = false; $("dlh").tabIndex = -1; initYearsHead();
@@ -1620,7 +1669,7 @@
   // job (by effective year only): { files: [{ name, rows, n }], whole: true when they are all the results }.
   // Each file is read and saved on its own. Without a job everything goes into numbered parts, as described above.
   function download(job) {
-    var files = job && job.files, src = R.rows, epoch = R.epoch, own = job && job.search;
+    var files = job && job.files, src = R.rows, epoch = R.epoch, own = job && job.search, run = job && job.run;
     if (files) { src = []; files.forEach(function (f, i) { f.rows.forEach(function (a) { src.push({ id: a.id, n: a.n, f: i }); }); }); }
     if (busyDl()) return;
     if (!R.dlSheet) return downloadOld();
@@ -1648,23 +1697,40 @@
     var batchMin = parseInt(setting("downloadBatchMin", own ? "2000" : "25000"), 10) || 25000;
     var slicePrep = parseInt(setting("downloadSliceMs", "4000"), 10) || 4000;   // own filters: how long Tableau may take to prepare one slice
     var fastSlice = parseInt(setting("downloadFastSliceMs", "15000"), 10) || 15000;
+    // own filters: every slice costs four or five requests, so they grow to downloadBatchIdle while nobody uses the report
+    var batchIdle = own ? parseInt(setting("downloadBatchIdle", "15000"), 10) || 15000 : 0;
     var slowed = false, refusals = 0, t0 = Date.now();
     var idField = setting("downloadIdField", "File ID");
-    var waits = String(setting("downloadRetryWaits", "15,30,60,120,240")).split(",").map(function (x) { return parseInt(x, 10) * 1000 || 0; });
+    var waits = String(setting("downloadRetryWaits", own ? "3,15,30,60,120,240" : "15,30,60,120,240")).split(",").map(function (x) { return parseInt(x, 10) * 1000 || 0; });
     var prog = $("dlp"), lastText = "", savedCount = 0;
     function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+    // stopped by newResults(): whatever comes next ends here, without a word
+    function alive() { if (run && run.stop) { var e = new Error("Download stopped: the results changed"); e.stopped = true; throw e; } }
+    // a wait that ends early when the download is stopped
+    function rest(ms) {
+      var end = Date.now() + ms;
+      return new Promise(function (ok) { (function look() { if (Date.now() >= end || (run && run.stop)) ok(); else setTimeout(look, Math.min(200, end - Date.now())); })(); });
+    }
+    function slowDown() {
+      if (!slowed) { slowed = true; pause = Math.max(pause, 500); batchPause = Math.max(batchPause, 3000); }
+      // small slices mean many requests: when Tableau refuses, ask less often instead of for less
+      if (own) { batchMax = Math.max(batchMax, 20000); batchRows = 20000; }
+      else batchRows = Math.max(batchMin, Math.round(batchRows / 2));
+    }
     // When Tableau refuses a request (for example "Request Count Exceeded"), wait longer each time and try
     // the same step again, keeping everything read so far. After the last wait, give up.
     function retry(fn, onRetry) {
       function go(n) {
-        return Promise.resolve().then(fn).catch(function (e) {
+        return Promise.resolve().then(alive).then(fn).catch(function (e) {
+          alive();
           if (window.console) console.warn("Download step failed, attempt " + (n + 1), e);
           if (n >= waits.length) { e.rateLimited = true; throw e; }
           refusals++;
-          if (!slowed) { slowed = true; pause = Math.max(pause, 500); batchPause = Math.max(batchPause, 3000); }
-          // small slices mean many requests: when Tableau refuses, ask less often instead of for less
-          if (own) { batchMax = Math.max(batchMax, 20000); batchRows = 20000; }
-          else batchRows = Math.max(batchMin, Math.round(batchRows / 2));
+          if (own) {   // the first, short wait goes unsaid: one step can fail for other reasons
+            if (n) { slowDown(); Y.refused = Date.now(); prog.hidden = false; prog.textContent = L.dlBusy; if (n === 1) say(L.dlBusy); }
+            return rest(waits[n]).then(function () { alive(); prog.textContent = lastText; return onRetry ? onRetry(n) : null; }).then(function () { return go(n + 1); });
+          }
+          slowDown();
           var left = Math.round(waits[n] / 1000);
           prog.hidden = false; prog.textContent = L.dlWait(left); say(L.dlWait(left));
           var tick = setInterval(function () { left = Math.max(0, left - 5); prog.textContent = L.dlWait(left); }, 5000);
@@ -1704,7 +1770,7 @@
     function calm() {
       if (!own) return Promise.resolve();
       var end = Date.now() + 60000;
-      return new Promise(function (ok) { (function look() { if (!(R.pending || R.turning) || Date.now() > end) ok(); else setTimeout(look, 100); })(); });
+      return new Promise(function (ok) { (function look() { if (!(R.pending || R.turning || Y.check) || Date.now() > end || (run && run.stop)) ok(); else setTimeout(look, 100); })(); }).then(alive);
     }
     // ... and waits for a moment when nobody scrolls, clicks, types or moves the mouse, but not for ever
     function quiet() {
@@ -1713,7 +1779,7 @@
       return new Promise(function (ok) {
         (function look() {
           var t = Date.now(), w = t - from;
-          if ((t - used.act >= 1500 || w > 15000) && (t - used.move >= 400 || w > 2500)) ok(); else setTimeout(look, 100);
+          if ((run && run.stop) || (t - used.act >= 1500 || w > 15000) && (t - used.move >= 400 || w > 2500)) ok(); else setTimeout(look, 100);
         })();
       });
     }
@@ -1734,6 +1800,7 @@
       return settled().then(function () { if (R.epoch !== epoch) { var e = new Error("Results changed during download"); e.changed = true; throw e; } });
     }
     setBusyDl(true); say(L.dlPrep);
+    if (own && Date.now() - (Y.refused || 0) < 120000) slowDown();   // refused a moment ago: start gently
     if (own) { prog.hidden = false; prog.textContent = lastText = L.dlPrep; }
     var reader = null, gate = null, upd = null;
     // Narrow the sheet to the first slice BEFORE switching it on: the Download data sheet returns no rows
@@ -1846,7 +1913,7 @@
             });
             done += t.data.length; showProg();
             // a pause between pages so a large download doesn't flood Tableau Cloud with requests
-            return sleep(pause).then(function () { return page(i + 1); });
+            return (own ? rest : sleep)(pause).then(function () { return page(i + 1); });
           });
         }
         return page(0).then(function () { flushGroup(); return rd.releaseAsync().catch(function () {}); })
@@ -1856,7 +1923,7 @@
         if (!ids) return Promise.resolve();
         var start = Date.now(), before = refusals, prepMs = 0, rows0 = done;
         slices++;
-        return (slices > 1 ? sleep(batchPause).then(calm).then(function () { start = Date.now(); return narrow(ids); }) : calm())
+        return (slices > 1 ? (own ? rest : sleep)(batchPause).then(calm).then(function () { start = Date.now(); return narrow(ids); }) : calm())
           .then(openReader).then(function (rd) {
             reader = rd; prepMs = Date.now() - start;
             if (!tier) { if (!sliced) total = rd.totalRowCount; setTier(total); }
@@ -1869,7 +1936,10 @@
             // quick and no refusal: ask for a bigger slice next time
             if (own) {
               if (prepMs > slicePrep * 1.5) batchRows = Math.max(batchMin, Math.round(batchRows * 0.6));
-              else if (refusals === before && prepMs < slicePrep * 0.75) batchRows = Math.min(batchMax, Math.round(batchRows * 1.5));
+              else if (refusals === before && prepMs < slicePrep * 0.75) {
+                var alone = Date.now() - Math.max(used.act, used.move, t0) > 10000;
+                batchRows = Math.min(Math.max(batchMax, alone ? batchIdle : 0), Math.round(batchRows * 1.5));
+              }
             } else if (sliced && refusals === before && prepMs < fastSlice) batchRows = Math.min(batchMax, Math.round(batchRows * 1.5));
             return slice(nextBatch());
           });
@@ -1885,6 +1955,7 @@
         say(partNo > 1 ? L.dlPartsDone(partNo) : L.dlDone);
       });
     }).catch(function (e) {
+      if (e && e.stopped) return;
       if (window.console) console.error(e);
       var m = e && e.changed ? L.dlChanged : e && e.rateLimited ? L.dlStopped(savedCount) : L.dlFail;
       say(m); if (files && !$("dlx").hidden) $("dlm").textContent = m; else $("cnt").textContent = L.showing(R.rows.length) + " " + m;
@@ -1895,6 +1966,9 @@
       var off = gate ? gate.changeValueAsync(0).catch(function () {}) : Promise.resolve();
       if (sliced && !own) off.then(function () { return R.dlSheet.clearFilterAsync(idField).catch(function () {}); });
       if (files) files.forEach(function (f) { paintFile(f); });
+      if (run) off.then(run.over);
+      if (run && run.stop) return;   // the line and buttons already belong to the new results
+      if (run) { Y.run = null; Y.old = run.end; }
       prog.hidden = true; prog.textContent = "";
       setBusyDl(false);
     });
