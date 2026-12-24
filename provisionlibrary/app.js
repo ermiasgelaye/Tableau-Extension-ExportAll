@@ -51,13 +51,12 @@
           dlTier: { 2: "To keep this file within download limits, clauses of the same provision type on the same page of an agreement are combined in one cell.",
                     3: "To keep this file within download limits, clauses of the same provision type in an agreement are combined in one cell, with all their page numbers and a link to the first page." },
           dlToday: function (t, u) { return "Today is " + t + "." + (u ? " This data was last updated on " + u + "." : ""); },
-          dlProg: function (a, b) { return "Preparing your file: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
+          dlProg: function (a, b) { return "Preparing your file (" + (b ? Math.min(100, Math.floor(a * 100 / b)) : 0) + "%)."; },
           dlMulti: "Your browser may ask you to allow multiple downloads. Allow them to download all files, or use the links below.",
           dlPartsDone: function (n) { return n.toLocaleString("en-CA") + " file(s) saved so far."; },
           dlWait: function (s) { return "Tableau is limiting requests right now. Pausing for " + s + " seconds, then continuing where it left off."; },
           dlOne: "Preparing your file", dlSome: "Preparing your files", dlFileOf: function (i, n) { return "Preparing file " + i + " of " + n; },
           dlYearFile: function (y, p) { return "Preparing " + y + ", part " + p; }, dlPct: function (n) { return " (" + n + "%)"; },
-          dlOf: function (a, b) { return a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions."; },
           dlFiles: function (n) { return n === 1 ? "1 file saved." : n.toLocaleString("en-CA") + " files saved."; },
           dlCancel: ["Cancel", " download"], dlCancelled: "Download cancelled.", dlComplete: "Download complete.",
           dlBusy: "Waiting for Tableau", dlBusyMore: "Your download continues by itself.", dlPick: "Your results changed. Choose a file to download.", dlAgain: "Your results changed. The download is starting again.",
@@ -68,7 +67,7 @@
           dlYears: "Download by effective year", dlYearsHint: "Files are grouped by agreement effective year.", dlNoYear: "No effective year",
           dlCount: function (n) { return " (" + n.toLocaleString("en-CA") + (n === 1 ? " provision)" : " provisions)"); },
           dlPart: function (k) { return "Download part " + k; }, dlSize: function (t) { return " (CSV, " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", downloaded)"; },
-          dlRow: function (a, b) { return " (preparing: " + a.toLocaleString("en-CA") + " of " + b.toLocaleString("en-CA") + " provisions)"; },
+          dlRow: function (a, b) { return " (preparing: " + (b ? Math.min(100, Math.floor(a * 100 / b)) : 0) + "%)"; },
           dlDoneWord: "downloaded",
           dlMoreYears: function (n) { return "Show all years (" + n + ")"; }, dlFewYears: "Show fewer years",
           dlChanged: "The download stopped because the search or filters changed. Please start it again.", units: ["KiB", "MiB"],
@@ -116,13 +115,12 @@
           dlTier: { 2: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition sur une même page d’une convention sont regroupées dans une seule cellule.",
                     3: "Pour respecter les limites de téléchargement, les clauses d’un même type de disposition dans une convention sont regroupées dans une seule cellule, avec tous leurs numéros de page et un lien vers la première page." },
           dlToday: function (t, u) { return "Nous sommes le " + t + "." + (u ? " Ces données ont été mises à jour le " + u + "." : ""); },
-          dlProg: function (a, b) { return "Préparation de votre fichier : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
+          dlProg: function (a, b) { return "Préparation de votre fichier (" + (b ? Math.min(100, Math.floor(a * 100 / b)) : 0) + " %)."; },
           dlMulti: "Votre navigateur pourrait vous demander d’autoriser plusieurs téléchargements. Autorisez-les pour télécharger tous les fichiers, ou utilisez les liens ci-dessous.",
           dlPartsDone: function (n) { return n.toLocaleString("fr-CA") + " fichier(s) enregistré(s) jusqu’ici."; },
           dlWait: function (s) { return "Tableau limite les requêtes en ce moment. Pause de " + s + " secondes, puis reprise là où le téléchargement s’est arrêté."; },
           dlOne: "Préparation du fichier", dlSome: "Préparation des fichiers", dlFileOf: function (i, n) { return "Préparation du fichier " + i + " sur " + n; },
           dlYearFile: function (y, p) { return "Préparation : " + y + ", partie " + p; }, dlPct: function (n) { return " (" + n + " %)"; },
-          dlOf: function (a, b) { return a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + "."; },
           dlFiles: function (n) { return n < 2 ? n + " fichier enregistré." : n.toLocaleString("fr-CA") + " fichiers enregistrés."; },
           dlCancel: ["Annuler", " le téléchargement"], dlCancelled: "Téléchargement annulé.", dlComplete: "Téléchargement terminé.",
           dlBusy: "En attente de Tableau", dlBusyMore: "Le téléchargement continue tout seul.", dlPick: "Vos résultats ont changé. Choisissez un fichier.", dlAgain: "Vos résultats ont changé. Le téléchargement recommence.",
@@ -133,7 +131,7 @@
           dlYears: "Télécharger par année d’entrée en vigueur", dlYearsHint: "Les fichiers sont regroupés par année d’entrée en vigueur de la convention.", dlNoYear: "Sans année d’entrée en vigueur",
           dlCount: function (n) { return " (" + n.toLocaleString("fr-CA") + (n <= 1 ? " disposition)" : " dispositions)"); },
           dlPart: function (k) { return "Télécharger la partie " + k; }, dlSize: function (t) { return " (CSV, " + t + ")"; }, dlSaved: function (t) { return " (CSV, " + t + ", téléchargé)"; },
-          dlRow: function (a, b) { return " (préparation : " + a.toLocaleString("fr-CA") + " dispositions sur " + b.toLocaleString("fr-CA") + ")"; },
+          dlRow: function (a, b) { return " (préparation : " + (b ? Math.min(100, Math.floor(a * 100 / b)) : 0) + " %)"; },
           dlDoneWord: "téléchargé",
           dlMoreYears: function (n) { return "Afficher toutes les années (" + n + ")"; }, dlFewYears: "Afficher moins d’années",
           dlChanged: "Le téléchargement s’est arrêté, car la recherche ou les filtres ont changé. Veuillez le relancer.", units: ["Kio", "Mio"],
@@ -1985,7 +1983,7 @@
         if (R.panel) {
           var f = files[Math.min(curFile, files.length - 1)], many = files.length > 1; part = total ? done / total : 0;
           back = function () {
-            status(many ? L.dlFileOf(curFile + 1, files.length) : f.info ? L.dlYearFile(f.year || L.dlNoYear, f.part) : L.dlOne, L.dlOf(Math.min(done, total), total) + (partNo ? " " + L.dlFiles(partNo) : ""));
+            status(many ? L.dlFileOf(curFile + 1, files.length) : f.info ? L.dlYearFile(f.year || L.dlNoYear, f.part) : L.dlOne, (partNo ? L.dlFiles(partNo) : ""));
           };
           back(); return;
         }
