@@ -1599,8 +1599,9 @@
     "#dlb:focus-visible,#dla:focus-visible,#dlt:focus-visible,#dlstop:focus-visible{outline:4px solid transparent;box-shadow:0 0 0 4px var(--focus);transition:box-shadow .1s ease-in-out}" +
     "#dlb:focus-visible,#dla:focus-visible{background:#e0f0ff;border-color:var(--blue-dark);color:var(--blue-dark)}" +
     "#dlb.gone{visibility:hidden}body.narrow #dlb.gone{display:none}body.narrow #dlb,body.narrow #dla{width:100%}" +
-    // headings: h4 style
-    "#dlx #dlh,#dlt{font-family:var(--raleway);font-weight:700;font-size:24px;line-height:36px;letter-spacing:.5px}#dlx #dlh{margin:0 0 12px}body.narrow #dlx #dlh,body.narrow #dlt{font-size:20px;line-height:30px;letter-spacing:.48px}" +
+    // headings, from the top down: "Results" (h2), "Download your results" (h4 style), "Download by effective year" (h5 style), a year
+    "#dlx #dlh{font-family:var(--raleway);font-weight:700;font-size:24px;line-height:36px;letter-spacing:.5px;margin:0 0 12px}body.narrow #dlx #dlh{font-size:20px;line-height:30px;letter-spacing:.48px}" +
+    "#dlt{font-family:var(--raleway);font-weight:700;font-size:19px;line-height:28.5px;letter-spacing:.4px}body.narrow #dlt{font-size:18px;line-height:28px;letter-spacing:.48px}" +
     "#dlx .dlbox{border:0;margin:0 0 24px;padding:0 0 0 16px}body.narrow #dlx .dlbox{padding:0}#dlx>.hr{display:none}" +
     // progress of a download: a short text, "Cancel download" as a link, and a bar (ODS has none: ours, in its colours and spacing)
     "#dlslot{align-self:stretch;display:grid;min-height:48px}body.narrow #dlslot{min-height:96px}#dlslot>*{grid-area:1/1;min-width:0}#dlg{width:max-content;min-width:min(480px,100%);max-width:100%;box-sizing:border-box}body.narrow #dlg{width:auto}#dlone>#dlg{margin:0 0 24px;min-height:44px}#dlg.al{width:auto}#dlg [hidden]{display:none!important}" +
@@ -1613,15 +1614,16 @@
     "body.narrow #dlal .ah svg{width:32px;height:32px}body.narrow #dlal .at{font-size:20px;line-height:30px;letter-spacing:.48px}body.narrow #dlal p{margin-left:0}" +
     // accordion
     "#dlacc{border-top:2px solid #ccc;border-bottom:2px solid #ccc;margin:0 0 40px}#dlx .h5.y{margin:0}#dlt{display:flex;align-items:flex-start;gap:8px;box-sizing:border-box;width:100%;margin:0;padding:12px 8px;border:0;background:none;color:var(--blue);text-align:left;cursor:pointer}" +
-    "#dlt svg{flex:0 0 auto;width:28px;height:28px;margin-top:4px}body.narrow #dlt svg{margin-top:1px}#dlt[aria-expanded=true] svg{transform:rotate(180deg)}#dlt:hover,#dlt:focus-visible{background:#f2f2f2;color:var(--blue-dark)}#dlt:focus-visible{box-shadow:inset 0 0 0 4px var(--focus)}#dlt:active{color:var(--blue-active)}" +
+    "#dlt svg{flex:0 0 auto;width:28px;height:28px}#dlt[aria-expanded=true] svg{transform:rotate(180deg)}#dlt:hover,#dlt:focus-visible{background:#f2f2f2;color:var(--blue-dark)}#dlt:focus-visible{box-shadow:inset 0 0 0 4px var(--focus)}#dlt:active{color:var(--blue-active)}" +
     "#dlyc{padding:12px 12px 32px;margin-left:32px}body.narrow #dlyc{margin-left:0}#dlx.shut #dlyc{display:none}@media (max-width:340px){#dlyc{padding-left:0;padding-right:0}}" +
-    "#dlx .yr{padding:16px 0}#dlx .yr h4{margin:0 0 8px}#dlx .yr li{padding-left:16px}body.narrow #dlx .yr li{padding-left:0}#dlx .yr .lnk{gap:4px}#dlx .more{margin:16px 0 0}" +
+    "#dlx .yr{padding:16px 0}#dlx .yr h5{margin:0 0 8px;font-size:16px;line-height:25.6px;font-weight:400}#dlx .yr li{padding-left:16px}body.narrow #dlx .yr li{padding-left:0}#dlx .yr .lnk{gap:4px}#dlx .more{margin:16px 0 0}" +
     "@media (forced-colors:active){#dlb:focus-visible,#dla:focus-visible,#dlt:focus-visible,#dlstop:focus-visible{outline-color:Highlight}#dlg .bar{border:1px solid CanvasText}#dlg .bar i{background:Highlight}}";
   // "Download by effective year" is an accordion: the heading holds a button that opens and closes the years. A download
   // goes on while they are closed.
   function initYearsHead() {
-    var h = $("dlyh"), b = el("button"), box = el("div"), c = el("div");
-    b.id = "dlt"; b.type = "button"; b.innerHTML = ICON.chev; b.appendChild(el("span", "", L.dlYears)); h.textContent = ""; h.appendChild(b);
+    var old = $("dlyh"), h = el("h4", old.className), b = el("button"), box = el("div"), c = el("div");
+    old.parentNode.replaceChild(h, old); h.id = "dlyh";   // one level below "Download your results", with the years below it
+    b.id = "dlt"; b.type = "button"; b.innerHTML = ICON.chev; b.appendChild(el("span", "", L.dlYears)); h.appendChild(b);
     box.id = "dlacc"; c.id = "dlyc"; h.parentNode.insertBefore(box, h); box.appendChild(h); box.appendChild(c);
     [$("dlyp"), $("dlyl"), $("dlmore")].forEach(function (x) { c.appendChild(x); });
     c.setAttribute("role", "region"); c.setAttribute("aria-labelledby", "dlt"); b.setAttribute("aria-controls", "dlyc");
@@ -1790,7 +1792,7 @@
     paintButton();
     var box = $("dlyl"); box.textContent = "";
     Y.groups.forEach(function (g) {
-      var li = el("li", "yr"), h = el("h4"), ul = el("ul");
+      var li = el("li", "yr"), h = el(R.panel ? "h5" : "h4"), ul = el("ul");
       h.appendChild(el("b", "", g.year || L.dlNoYear)); h.appendChild(document.createTextNode(L.dlCount(g.n))); li.appendChild(h);
       g.files.forEach(function (f) {
         var row = el("li"), b = el("button", "lnk"); b.type = "button"; b.innerHTML = ICON.dl;
